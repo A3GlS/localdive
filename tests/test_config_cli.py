@@ -10,6 +10,7 @@ from types import SimpleNamespace
 from typing import Any
 
 import pytest
+from click import unstyle
 from typer.testing import CliRunner
 
 from localdive import api, cli
@@ -444,7 +445,8 @@ def test_up_rejects_unknown_listen_mode() -> None:
     result = CliRunner().invoke(cli.app, ["up", "--headless", "--listen", "sometimes"])
 
     assert result.exit_code == 2
-    assert "always, push_to_talk, or off" in result.output
+    output = " ".join(unstyle(result.output).split())
+    assert "always, push_to_talk, or off" in output
 
 
 def test_do_prints_live_steps_and_asks_in_terminal(monkeypatch: pytest.MonkeyPatch) -> None:

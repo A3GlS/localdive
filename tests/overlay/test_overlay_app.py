@@ -116,7 +116,10 @@ def test_controls_call_the_duplex_session(qapp, backdrop, pump) -> None:
         prompt="Send this message?",
         options=["Allow", "Deny"],
     )
-    pump(0.05)
+    for _ in range(100):
+        if app.pill.reply.confirm is not None:
+            break
+        pump(0.01)
     assert app.pill.reply.confirm is not None
     app.pill.reply.confirm.buttons[0].click()
 

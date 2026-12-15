@@ -87,6 +87,8 @@ def test_overlay_states_render_at_two_times_scale(qapp, desktop_scene) -> None:
             pill.adjust_for_content()
             pill.move((desktop_scene.width() - pill.width()) // 2, 860 - pill.height())
             qapp.processEvents()
+            if state == "confirm":
+                assert pill.reply.height() >= pill.reply.sizeHint().height()
             path = output / f"overlay-{mode}-{state}@2x.png"
             render_2x(desktop_scene, path)
             assert path.stat().st_size > 10_000

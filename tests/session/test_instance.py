@@ -1,9 +1,11 @@
 from __future__ import annotations
 
+import os
 import stat
 import threading
 from pathlib import Path
 
+from localdive.session import instance
 from localdive.session.instance import InstanceControl, notify_instance
 
 
@@ -19,7 +21,9 @@ def test_second_instance_shows_the_first_and_exits(tmp_path: Path) -> None:
     try:
         assert second.start(on_show=lambda: None, on_stop=lambda: None) is False
         assert wait_for(shown)
-        assert stat.S_IMODE((tmp_path / "instance.lock").stat().st_mode) == 0o600
+        # Windows relies on the current user's LocalAppData ACL instead of POSIX mode bits.
+        if os.name == "posix":
+            assert stat.S_IMODE((tmp_path / "instance.lock").stat().st_mode) == 0o600
     finally:
         second.close()
         first.close()
@@ -58,3 +62,12 @@ def test_unknown_instance_command_is_rejected(tmp_path: Path) -> None:
         assert notify_instance("delete", directory=tmp_path) is False
     finally:
         control.close()
+
+
+def test_unqueryable_pid_is_treated_as_dead(monkeypatch) -> None:
+    def fail_kill(pid: int, signal: int) -> None:
+        raise OSError(87, "The parameter is incorrect")
+
+    monkeypatch.setattr(instance.os, "kill", fail_kill)
+
+    assert instance._pid_is_alive(999999999) is False

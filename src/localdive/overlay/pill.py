@@ -79,7 +79,6 @@ class GlassPanel(QWidget):
     def paintEvent(self, event) -> None:  # noqa: N802
         painter = QPainter(self)
         painter.setRenderHint(QPainter.RenderHint.Antialiasing)
-        theme.draw_shadow(painter, self.body_rect, self.radius, self.palette.shadow)
         theme.draw_glass(
             painter,
             self.body_rect,
@@ -480,6 +479,7 @@ class ReplyCard(GlassPanel):
         confirm.answered.connect(self._on_confirm_answered)
         self.confirm = confirm
         self._confirm_slot.addWidget(confirm)
+        confirm.show()
         self.show()
         confirm.setFocus(Qt.FocusReason.OtherFocusReason)
 
@@ -688,7 +688,7 @@ class Pill(QWidget):
 
         self._close = QToolButton(self._bar)
         self._close.setObjectName("iconButton")
-        self._close.setFixedSize(34, 34)
+        self._close.setFixedSize(36, 36)
         self._close.setAccessibleName("Close localdive")
         self._close.setToolTip("Close")
         self._close.clicked.connect(self.close_requested)
@@ -831,6 +831,9 @@ class Pill(QWidget):
     def adjust_for_content(self) -> None:
         if self._is_collapsed:
             return
+        reply_layout = self.reply.layout()
+        if reply_layout is not None:
+            reply_layout.activate()
         self.layout().activate()
         reply_height = self.reply.sizeHint().height() if self.reply.isVisible() else 0
         spacing = self.layout().spacing() if self.reply.isVisible() else 0
@@ -871,6 +874,9 @@ class Pill(QWidget):
             or self.reply.confirm is not None
         )
         self.reply.setVisible(restore_reply)
+        reply_layout = self.reply.layout()
+        if reply_layout is not None:
+            reply_layout.activate()
         self.layout().activate()
         reply_height = self.reply.sizeHint().height() if restore_reply else 0
         spacing = self.layout().spacing() if restore_reply else 0

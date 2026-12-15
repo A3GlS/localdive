@@ -23,6 +23,7 @@ def test_bar_has_the_duplex_controls_and_accessible_names(pill: Pill) -> None:
     assert pill._close.accessibleName() == "Close localdive"
     assert pill._field.placeholderText() == "Type a request"
     assert pill.bar_radius == 28
+    assert pill._voice.size() == pill._close.size()
 
 
 def test_window_is_frameless_translucent_and_always_on_top(qapp) -> None:
@@ -133,12 +134,16 @@ def test_reply_uses_four_collapsed_lines_and_longer_answer_retention(pill: Pill)
     assert pill.reply.expanded is True
 
 
-def test_confirm_is_inline_and_returns_the_selected_option(pill: Pill) -> None:
+def test_confirm_is_inline_and_returns_the_selected_option(pill: Pill, qapp) -> None:
     answers: list[tuple[str, str]] = []
     pill.confirm_answered.connect(lambda response_id, choice: answers.append((response_id, choice)))
 
+    pill.begin_response("r7", "act")
+    qapp.processEvents()
     pill.show_confirm("r7", "Send this message?", ["Allow", "Deny"])
     assert pill.reply.confirm is not None
+    assert pill.reply.confirm.isVisible()
+    assert pill.reply.confirm.buttons[0].isVisible()
     pill.reply.confirm.buttons[0].click()
 
     assert answers == [("r7", "Allow")]
