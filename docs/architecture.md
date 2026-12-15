@@ -1,6 +1,6 @@
 # Architecture
 
-localdive separates screen capture, planning, visual grounding, policy and input. The Python API connects those parts to the CLI, MCP server and Hermes plugin.
+localdive separates screen capture, accessibility snapshots, action decisions, visual grounding, language generation, policy and input. The Python API connects those parts to the CLI, MCP server and Hermes plugin.
 
 ```mermaid
 flowchart LR
@@ -13,18 +13,28 @@ flowchart LR
     MCP --> API
     API --> Runtime[Shared runtime]
     Runtime --> Screen[Screen capture]
+    Runtime --> A11y[OS accessibility tree]
     Runtime --> Agent[Agent loop]
     Runtime --> Voice[Voice session]
     Voice --> Bus[Event bus]
     Bus --> Agent
     Bus --> Desktop
-    Agent --> Brain[Brain client]
-    Agent --> Grounder[Grounding adapter]
-    Brain --> Endpoint[Local OpenAI-compatible endpoint]
-    Grounder --> Endpoint
     Screen --> Agent
-    Agent --> Policy[Safety policy]
+    A11y --> Agent
+    Agent --> Options[Labeled action options]
+    Options --> Decider[One decision forward pass]
+    Decider --> Gate{Confidence gate}
+    Gate -->|At or above threshold| Policy[Safety policy]
+    Gate -->|Below threshold| Ask[Ask the user]
+    Ask --> Desktop
     Policy --> Actuator[Native actuator]
+    Actuator --> Change[Check for a screen change]
+    Change --> Agent
+    Agent --> Brain[Language model for replies and text]
+    Agent --> Grounder[Deixis grounding fallback]
+    Decider --> Endpoint[Configured model endpoints]
+    Brain --> Endpoint
+    Grounder --> Endpoint
     Agent --> Log[JSONL action log]
 ```
 
@@ -33,10 +43,12 @@ flowchart LR
 | Path | Responsibility |
 |---|---|
 | `src/localdive/api.py` | Shared Python facade for the CLI, MCP server and Hermes plugin |
-| `src/localdive/agent/` | Tool registry, prompts and the capture-decide-act loop |
+| `src/localdive/agent/` | Decision-loop orchestration and the older language-model planner |
+| `src/localdive/decide/` | Labeled option decisions, first-token probabilities and calibration |
+| `src/localdive/a11y/` | UI Automation, AX and AT-SPI element snapshots |
 | `src/localdive/perception/` | Monitor capture and display metadata |
 | `src/localdive/grounding/` | Model-specific target parsing and coordinate mapping |
-| `src/localdive/providers/` | OpenAI-compatible requests, runtime discovery and Ollama model management |
+| `src/localdive/providers/` | Decision requests with logprobs, language and grounding requests, runtime discovery and Ollama model management |
 | `src/localdive/actions/` | Native application, pointer and keyboard input |
 | `src/localdive/safety/` | Risk policy, confirmation decisions and stop state |
 | `src/localdive/overlay/` | Qt pill, pointer layers and confirmation dialog |
@@ -47,24 +59,30 @@ flowchart LR
 
 ## Request path
 
-1. The CLI, overlay, MCP server or Hermes plugin calls the Python API with a goal.
-2. The runtime creates the screen, brain, grounder, actuator and policy from the effective configuration.
-3. The agent captures a monitor, downscales the image to `max_side` and includes the active window title with the goal and short history. The default longest side is 1280 pixels.
-4. The brain returns a native tool call or a strict JSON action.
-5. For a described target, the grounding adapter locates coordinates and maps them through downscaling, monitor origin and display scale.
-6. The safety policy evaluates the action and its text against the active window. A risky action needs confirmation or an explicit override.
-7. The actuator performs the input, the event bus emits progress and the loop captures the next frame.
+1. The CLI, overlay, MCP server or Hermes plugin calls the Python API with a goal. The runtime creates the screen, accessibility source, decider, language client, grounder, actuator and policy from the effective configuration.
+2. The agent captures a monitor and takes an accessibility snapshot of the active window. The snapshot contains element names, roles, values and boxes from UI Automation, AX or AT-SPI. Screenshots are downscaled to `max_side`, whose default longest side is 1280 pixels.
+3. The goal, short history, active window and current elements become a short list of labeled options.
+4. The decision model scores the options in one forward pass. localdive reads the probabilities from the first answer token's logprobs and selects an option. A fitted temperature is applied when calibration is configured.
+5. The confidence gate compares the chosen option's probability with `act_min_confidence`. At or above the threshold, the action continues to the safety policy. Below it, localdive asks the user and waits.
+6. For a described target, localdive uses the center of its accessible element box. Deixis supplies coordinates from the screenshot when the accessibility tree has nothing usable. The grounding adapter maps those coordinates through downscaling, monitor origin and display scale.
+7. The language client runs only when the chosen action needs words: an answer, text to type that was not quoted in the request, or a spoken status line. The safety policy then evaluates the action and its text against the active window. A risky action needs confirmation or an explicit override.
+8. The actuator performs the input and the event bus emits progress. localdive checks whether the screen changed, then captures the next state.
 
-The loop stops on `done`, `fail`, the configured step limit, a stop event or three consecutive failures. Show mode filters the registry to pointing, speech, waiting, questions and completion tools. [Do and Show me](modes.md) lists the tools available in each mode.
+The loop stops on `done`, `fail`, the configured step limit, a stop event or three consecutive failures. Show mode limits decisions to pointing, speech, waiting, questions and completion. [Do and Show me](modes.md) lists the available actions and the request router.
+
+The older capture-and-tool-call loop remains available with `planner = "llm"` or `localdive do --planner llm`. In that loop, the language model returns a native tool call or a strict JSON action at each step. The default is `planner = "decision"`.
 
 ## Runtime roles
 
-- **Brain:** an OpenAI-compatible chat-completions client with image parts and tools.
-- **Eyes:** a VLM plus a Deixis, Holo, UI-TARS or generic JSON adapter.
+- **Decider:** scores labeled options in one forward pass and reads first-token logprobs.
+- **Accessibility source:** reads named elements, roles, values and boxes through UI Automation, AX or AT-SPI.
+- **Confidence gate:** acts at or above `act_min_confidence` and asks below it.
+- **Brain:** the existing OpenAI-compatible client, used for replies, generated text to type and spoken status lines. The older `llm` planner also uses it for tool calls.
+- **Eyes:** Deixis with its grounding adapter when accessibility has no usable target. Holo, UI-TARS and generic JSON adapters remain available for custom grounding setups.
 - **Screen:** monitor capture with physical pixels, origin and scale metadata.
 - **Actuator:** native pointer and keyboard input with a stop check before each low-level event.
 - **Policy:** deterministic risk evaluation outside the model.
-- **Event bus:** thread-safe status, transcript, step, action, point, confirmation, speech, completion, error and stop events.
+- **Event bus:** thread-safe status, transcript, step, decision, action, point, confirmation, speech, completion, error and stop events. A decision event carries the question, option probabilities, choice, confidence and calibration state.
 
 ## Screen and coordinate contracts
 
@@ -72,13 +90,13 @@ The loop stops on `done`, `fail`, the configured step limit, a stop event or thr
 
 `Point` contains global input coordinates, a `found` flag, an optional bounding box and an optional note. Actuators consume these global coordinates directly.
 
-Each grounding adapter parses its model's output, including missing-target and malformed responses. It then reverses image downscaling, adds the monitor origin and applies the display scale. This keeps model-specific formats out of the agent loop and actuators. The shared `Screen`, `Grounder`, `Brain`, `Actuator`, `STT`, `TTS` and `Overlay` protocols live in `src/localdive/interfaces.py`.
+Each grounding adapter parses its model's output, including missing-target and malformed responses. It then reverses image downscaling, adds the monitor origin and applies the display scale. This keeps model-specific formats out of the agent loop and actuators. Accessibility element boxes use the same global input coordinates as the actuators. The shared `Screen`, `Grounder`, `Brain`, `Actuator`, `STT`, `TTS` and `Overlay` protocols live in `src/localdive/interfaces.py`. Decision and accessibility protocols live in `src/localdive/decide/types.py` and `src/localdive/a11y/types.py`.
 
 ## Providers and model profiles
 
-Provider discovery checks loopback services for Ollama, LM Studio, llama.cpp, vLLM and mlx-vlm. The OpenAI-compatible provider sends chat completions, image data and tool schemas over HTTP. Ollama model downloads happen only through the explicit model-pull command.
+Provider discovery checks loopback services for Ollama, LM Studio, llama.cpp, vLLM and mlx-vlm. The decision runtime needs first-token logprobs and requires Ollama 0.12.11 or newer with the shipped Ollama configuration. The OpenAI-compatible provider handles language generation, image data and the older planner's tool schemas. Ollama model downloads happen only through the explicit model-pull command.
 
-`src/localdive/models.toml` defines the `tiny`, `balanced`, `max` and `hermes` profiles. Each profile selects a brain, eyes and grounding adapter, plus speech recognition and speech output. [Models](models.md) explains the hardware targets and selection commands.
+`src/localdive/models.toml` defines the `tiny`, `balanced`, `max` and `hermes` profiles. Each profile selects a brain, eyes and grounding adapter, plus speech recognition and speech output. Its brain model is also the default decider, so the decision loop needs no extra model download. Deem-4B is the trained option with built-in calibration. [Models](models.md) explains the hardware targets, calibration and selection commands.
 
 ## Voice
 
@@ -116,6 +134,6 @@ The user config directory holds `config.toml`. The user data directory holds `ac
 
 ## Tests
 
-Unit tests use fake screens, scripted brains, recorded grounding responses and recording actuators. They cover model output parsing without loading a model. Overlay tests use Qt's offscreen platform, and voice tests replace audio devices and speech engines with fakes.
+Unit tests use fake screens, accessibility sources, scripted deciders and brains, recorded grounding responses and recording actuators. They cover decisions, calibration and model output parsing without loading a model. Overlay tests use Qt's offscreen platform, and voice tests replace audio devices and speech engines with fakes.
 
 The X11 integration test under `tests/integration/` creates a small desktop window, uses a scripted grounder and sends real pointer input under Xvfb. CI runs lint, unit tests across Windows, macOS and Linux, the X11 integration test, and package builds.
