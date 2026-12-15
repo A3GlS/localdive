@@ -119,6 +119,24 @@ def test_doctor_reports_runtime_models_and_display(monkeypatch: pytest.MonkeyPat
     assert "Traceback" not in result.stdout
 
 
+def test_doctor_reports_audio_server_failure(monkeypatch: pytest.MonkeyPatch) -> None:
+    from localdive.voice.audio import AudioError
+
+    def fail_devices() -> list[object]:
+        raise AudioError("audio is unavailable (PulseAudio_Initialize failed)")
+
+    monkeypatch.setattr(cli.importlib.util, "find_spec", lambda name: object())
+    monkeypatch.setattr("localdive.voice.audio.list_devices", fail_devices)
+
+    checks = cli._voice_checks()
+
+    assert len(checks) == 1
+    assert checks[0].name == "Audio devices"
+    assert checks[0].ok is False
+    assert "PulseAudio_Initialize failed" in checks[0].detail
+    assert "audio service" in checks[0].fix
+
+
 def test_do_passes_mode_and_safety_flags(monkeypatch: pytest.MonkeyPatch) -> None:
     captured: dict[str, Any] = {}
 

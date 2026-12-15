@@ -5,7 +5,6 @@ import shlex
 import shutil
 import subprocess
 import sys
-import time
 from dataclasses import dataclass
 from typing import Any
 
@@ -295,33 +294,31 @@ def _voice_checks() -> list[Check]:
         "sherpa_onnx"
     ) is None:
         return [Check("Voice", False, "Voice extras are missing", 'Install "localdive[voice]".')]
-    import sounddevice as sd
+    from localdive.voice import audio
 
     checks: list[Check] = []
     try:
-        devices = list(sd.query_devices())
-        inputs = [device for device in devices if device.get("max_input_channels", 0) > 0]
+        devices = audio.list_devices()
+        inputs = [device for device in devices if device.inputs > 0]
         checks.append(
             Check(
                 "Microphone",
                 bool(inputs),
-                f"{len(inputs)} input devices: {', '.join(device['name'] for device in inputs)}",
+                f"{len(inputs)} input devices: {', '.join(device.name for device in inputs)}",
                 "Connect a microphone and grant microphone permission to the host app.",
             )
         )
         if inputs:
-            started = time.monotonic()
-            sd.rec(800, samplerate=16000, channels=1, dtype="float32")
-            sd.wait()
-            latency = (time.monotonic() - started) * 1000
+            latency = audio.measure_latency(device=inputs[0].index)
             checks.append(Check("Audio latency", True, f"{latency:.1f} ms round trip"))
-    except Exception as exc:
+    except audio.AudioError as exc:
         checks.append(
             Check(
                 "Audio devices",
                 False,
                 str(exc),
-                "Check microphone permissions and drivers.",
+                "Start the audio service (PulseAudio or PipeWire on Linux, WASAPI on Windows), "
+                "then check microphone permissions and drivers.",
             )
         )
     return checks

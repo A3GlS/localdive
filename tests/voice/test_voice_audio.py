@@ -1,3 +1,6 @@
+import subprocess
+import sys
+
 import numpy as np
 import pytest
 
@@ -72,10 +75,40 @@ class FakePortAudio:
             self.outputs[-1].active = False
 
 
+def test_voice_modules_import_without_an_audio_server() -> None:
+    script = """
+import builtins
+
+class PortAudioError(Exception):
+    pass
+
+original_import = builtins.__import__
+
+def blocked_import(name, *args, **kwargs):
+    if name == "sounddevice":
+        raise PortAudioError("Error initializing PortAudio: PulseAudio_Initialize failed")
+    return original_import(name, *args, **kwargs)
+
+builtins.__import__ = blocked_import
+import localdive.voice.audio
+import localdive.voice.ptt
+import localdive.voice.session
+import localdive.voice.tts
+"""
+    result = subprocess.run(
+        [sys.executable, "-c", script],
+        capture_output=True,
+        text=True,
+        check=False,
+    )
+
+    assert result.returncode == 0, result.stderr
+
+
 @pytest.fixture
 def pa(monkeypatch: pytest.MonkeyPatch) -> FakePortAudio:
     fake = FakePortAudio()
-    monkeypatch.setattr(audio, "sd", fake)
+    monkeypatch.setattr(audio, "_portaudio", lambda: fake)
     return fake
 
 
@@ -91,12 +124,46 @@ def test_list_devices(pa: FakePortAudio) -> None:
     )
 
 
-def test_missing_portaudio_is_reported_plainly(monkeypatch: pytest.MonkeyPatch) -> None:
-    monkeypatch.setattr(audio, "sd", None)
-    monkeypatch.setattr(audio, "_SD_ERROR", OSError("PortAudio library not found"))
+def test_missing_sounddevice_module_is_reported_plainly(monkeypatch: pytest.MonkeyPatch) -> None:
+    import builtins
+
+    real_import = builtins.__import__
+
+    def blocked(name: str, *args: object, **kwargs: object) -> object:
+        if name == "sounddevice":
+            raise ImportError("No module named 'sounddevice'")
+        return real_import(name, *args, **kwargs)
+
+    monkeypatch.setattr(builtins, "__import__", blocked)
+    monkeypatch.setattr(audio, "_sd_loaded", False)
+    monkeypatch.setattr(audio, "_sd", None)
 
     with pytest.raises(AudioError, match=r"localdive\[voice\]"):
         list_devices()
+
+
+def test_portaudio_initialization_failure_is_an_audio_error(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    import builtins
+
+    real_import = builtins.__import__
+
+    def blocked(name: str, *args: object, **kwargs: object) -> object:
+        if name == "sounddevice":
+            raise RuntimeError(
+                "Error initializing PortAudio: PulseAudio_Initialize: Can't connect to server"
+            )
+        return real_import(name, *args, **kwargs)
+
+    monkeypatch.setattr(builtins, "__import__", blocked)
+    monkeypatch.setattr(audio, "_sd_loaded", False)
+    monkeypatch.setattr(audio, "_sd", None)
+
+    with pytest.raises(AudioError, match="PulseAudio_Initialize") as info:
+        list_devices()
+
+    assert "Can't connect to server" in str(info.value)
 
 
 def test_recorder_opens_one_mono_16khz_stream(pa: FakePortAudio) -> None:

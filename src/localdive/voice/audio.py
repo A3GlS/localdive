@@ -1,7 +1,8 @@
 """Microphone capture and playback through sounddevice (PortAudio).
 
-sounddevice raises OSError at import time when the PortAudio library is missing, so the import
-is guarded and every entry point reports a plain AudioError instead.
+sounddevice opens PortAudio when it is imported, which fails without an audio server
+(headless machines, CI, SSH). The import is deferred until audio is opened, so importing
+localdive never touches the audio hardware. A PortAudio failure surfaces as AudioError.
 """
 
 from __future__ import annotations
@@ -15,30 +16,49 @@ from types import ModuleType
 
 import numpy as np
 
-try:
-    import sounddevice as sd
-except (ImportError, OSError) as exc:  # PortAudio missing, or the voice extra is not installed
-    sd = None
-    _SD_ERROR: Exception | None = exc
-else:
-    _SD_ERROR = None
-
 SAMPLE_RATE = 16_000
 BLOCK = 512
 _POLL = 0.02
+
+_sd: ModuleType | None = None
+_SD_ERROR: BaseException | None = None
+_sd_loaded = False
 
 
 class AudioError(RuntimeError):
     """Audio I/O is unavailable on this machine."""
 
 
+def _load_sounddevice() -> None:
+    """Import sounddevice once. Its import opens PortAudio, so it stays out of module import."""
+    global _sd, _SD_ERROR, _sd_loaded
+    if _sd_loaded:
+        return
+    _sd_loaded = True
+    try:
+        import sounddevice
+    except Exception as exc:  # a missing library or a dead audio server
+        _sd = None
+        _SD_ERROR = exc
+    else:
+        _sd = sounddevice
+        _SD_ERROR = None
+
+
 def _portaudio() -> ModuleType:
-    if sd is None:
-        raise AudioError(
-            f"audio is unavailable ({_SD_ERROR}). Install the voice extra "
-            "(pip install localdive[voice]) and make sure PortAudio is present"
+    _load_sounddevice()
+    if _sd is None:
+        raise AudioError(_audio_unavailable_text()) from _SD_ERROR
+    return _sd
+
+
+def _audio_unavailable_text() -> str:
+    if isinstance(_SD_ERROR, ImportError):
+        return (
+            "audio is unavailable: sounddevice is not installed. "
+            "Install the voice extra (pip install localdive[voice])"
         )
-    return sd
+    return f"audio is unavailable: {_SD_ERROR}"
 
 
 @dataclass(frozen=True)
@@ -52,7 +72,11 @@ class Device:
 
 def list_devices() -> list[Device]:
     """Every input and output PortAudio can see."""
-    devices = _portaudio().query_devices()
+    pa = _portaudio()
+    try:
+        devices = pa.query_devices()
+    except Exception as exc:
+        raise AudioError(f"audio is unavailable: {exc}") from exc
     return [
         Device(
             index=index,
@@ -63,6 +87,18 @@ def list_devices() -> list[Device]:
         )
         for index, info in enumerate(devices)
     ]
+
+
+def measure_latency(device: int | None = None) -> float:
+    """Round-trip milliseconds of a short capture, for ``localdive doctor --voice``."""
+    pa = _portaudio()
+    started = time.monotonic()
+    try:
+        pa.rec(800, samplerate=SAMPLE_RATE, channels=1, dtype="float32", device=device)
+        pa.wait()
+    except Exception as exc:
+        raise AudioError(f"audio is unavailable: {exc}") from exc
+    return (time.monotonic() - started) * 1000.0
 
 
 class Recorder:
