@@ -4,24 +4,18 @@ All notable changes to localdive are recorded here. The format follows [Keep a C
 
 ## [Unreleased]
 
-### Added
-
-- Decision loop with one forward pass per action, first-token probabilities, optional fitted calibration and a confidence gate that acts or asks.
-- OS accessibility snapshots through UI Automation, AX and AT-SPI, with Deixis as the visual target fallback.
-- `localdive run` request routing across `act`, `show`, `answer` and `ask`.
-- `--planner decision|llm`, with the older language-model tool-call loop available through `llm`.
-
-### Fixed
-
-- `point` and Show me tasks open a temporary pointer when `localdive up` is absent. Headless runs print the coordinates, target box and a hint about starting the overlay.
-- Qt import and startup failures print one warning with an install hint. `do` and `point` continue without the overlay, `up` exits cleanly, and `doctor` reports the failure.
-
-## 0.1.0 - 2026-12-15
+## [0.1.0] - 2026-12-15
 
 ### Added
 
 - Cross-platform CLI for setup, diagnostics, model selection, configuration, tasks, pointing and MCP.
 - Do and Show me agent modes with local brain and grounding runtimes.
+- Resident duplex sessions with always-listening voice, typed input, on-screen replies, optional spoken replies, interruption and correction.
+- A floating overlay, pointer, confirmation prompts, tray controls and start-at-login support.
+- Decision loop with one forward pass per action, first-token probabilities, optional fitted calibration and a confidence gate that acts or asks.
+- OS accessibility snapshots through UI Automation, AX and AT-SPI, with Deixis as the visual target fallback.
+- `localdive run` request routing across `act`, `show`, `answer` and `ask`.
+- `--planner decision|llm`, with the older language-model tool-call loop available through `llm`.
 - Deixis, Holo, UI-TARS and generic JSON grounding adapters.
 - Ollama, LM Studio, llama.cpp, mlx-vlm, vLLM and custom OpenAI-compatible endpoint support.
 - Tiny, balanced, max and Hermes model profiles.
@@ -30,5 +24,10 @@ All notable changes to localdive are recorded here. The format follows [Keep a C
 - sherpa-onnx speech recognition, speech synthesis, VAD, push-to-talk and interruption support.
 - SHA-256 checked voice model downloads in the platform cache.
 - Risk confirmation, dry-run previews, stop controls and JSONL action logging.
-- POSIX shell and PowerShell installers with GitHub and local-wheel installation paths.
+- Homebrew, Scoop, uv and pipx installation paths.
 - User documentation, integration presets, contribution guidance and CI checks.
+
+### Fixed
+
+- `point` and Show me tasks open a temporary pointer when `localdive up` is absent. Headless runs print the coordinates, target box and a hint about starting the overlay.
+- Qt import and startup failures print one warning with an install hint. `do` and `point` continue without the overlay, `up` exits cleanly, and `doctor` reports the failure.
