@@ -43,7 +43,7 @@ jobs:
           python-version: ${{ matrix.python }}
           enable-cache: true
       - name: Install
-        run: uv sync --all-extras
+        run: uv sync --all-extras --no-extra voxcpm
       - name: Lint
         run: uv run ruff check .
       - name: Test
@@ -73,7 +73,7 @@ jobs:
           python-version: "3.13"
           enable-cache: true
       - name: Install
-        run: uv sync --all-extras
+        run: uv sync --all-extras --no-extra voxcpm
       - name: Run integration tests
         run: xvfb-run -a uv run pytest tests/integration -q
 
