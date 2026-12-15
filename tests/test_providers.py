@@ -71,6 +71,31 @@ def test_openai_compat_reports_server_down() -> None:
         brain.step([], [])
 
 
+def test_openai_compat_streams_text_deltas() -> None:
+    seen: dict[str, Any] = {}
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        seen.update(json.loads(request.content))
+        body = (
+            'data: {"choices":[{"delta":{"content":"Hello"}}]}\n\n'
+            'data: {"choices":[{"delta":{"content":" there"}}]}\n\n'
+            "data: [DONE]\n\n"
+        )
+        return httpx.Response(200, text=body)
+
+    brain = OpenAICompatBrain(
+        "http://127.0.0.1:1234/v1",
+        "test-model",
+        transport=httpx.MockTransport(handler),
+    )
+
+    assert list(brain.stream([{"role": "user", "content": "Hi"}], [])) == [
+        "Hello",
+        " there",
+    ]
+    assert seen["stream"] is True
+
+
 def test_detect_runtimes_and_models() -> None:
     def handler(request: httpx.Request) -> httpx.Response:
         if request.url.port == 11434:

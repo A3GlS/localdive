@@ -1,5 +1,6 @@
 import base64
 import json
+from collections.abc import Iterator
 from io import BytesIO
 from typing import Any
 
@@ -87,6 +88,48 @@ class OpenAICompatBrain:
             tool_calls=tool_calls,
             raw=data,
         )
+
+    def stream(self, messages: list[dict], tools: list[dict]) -> Iterator[str]:
+        """Yield text deltas from an OpenAI-compatible SSE response."""
+        payload: dict[str, Any] = {
+            "model": self.model,
+            "messages": messages,
+            "stream": True,
+        }
+        if tools:
+            payload["tools"] = tools
+            payload["tool_choice"] = "auto"
+        try:
+            with self._client.stream(
+                "POST",
+                f"{self.base_url}/chat/completions",
+                json=payload,
+            ) as response:
+                response.raise_for_status()
+                for line in response.iter_lines():
+                    if not line.startswith("data:"):
+                        continue
+                    raw = line.removeprefix("data:").strip()
+                    if raw == "[DONE]":
+                        return
+                    data = json.loads(raw)
+                    content = data["choices"][0]["delta"].get("content")
+                    if isinstance(content, str) and content:
+                        yield content
+        except httpx.ConnectError as exc:
+            raise ProviderError(
+                f"Cannot connect to the model server at {self.base_url}. Start it and try again."
+            ) from exc
+        except httpx.TimeoutException as exc:
+            message = f"The model server timed out after {self.timeout:g} seconds."
+            raise ProviderError(message) from exc
+        except httpx.HTTPStatusError as exc:
+            detail = exc.response.text[:300].strip()
+            raise ProviderError(
+                f"The model server returned HTTP {exc.response.status_code}: {detail}"
+            ) from exc
+        except (httpx.RequestError, ValueError, KeyError, IndexError, TypeError) as exc:
+            raise ProviderError(f"The model server returned an invalid stream: {exc}") from exc
 
     def close(self) -> None:
         self._client.close()

@@ -5,7 +5,7 @@ from __future__ import annotations
 import re
 from collections.abc import Iterable
 
-STOP_WORDS = ("stop",)
+STOP_WORDS = ("stop", "cancel", "wait", "dur", "durdur", "iptal", "stopp", "abbrechen", "halt")
 
 
 def is_stop_phrase(text: str, stop_words: Iterable[str] = STOP_WORDS) -> bool:

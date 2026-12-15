@@ -182,6 +182,21 @@ def test_dark_mode_switch_uses_accessibility_element() -> None:
     assert decider.calls[0][0]["step"] == "1 of 25"
 
 
+def test_accessibility_click_publishes_point_before_input() -> None:
+    button = Element(0, "button", "Compose", None, (10, 20, 30, 40))
+    source = FakeElements(snapshot_with(button))
+    bus = EventBus()
+    order: list[str] = []
+    bus.on("point", lambda **data: order.append("point"))
+    loop, actuator, _ = make_loop(source, ["e0", "done"], bus=bus)
+    actuator.on_click = lambda: order.append("click")
+
+    result = loop.run("Click Compose")
+
+    assert result.ok
+    assert order[:2] == ["point", "click"]
+
+
 def test_todo_text_is_typed_once_then_enter_then_done() -> None:
     field = Element(0, "textbox", "New task", "", (10, 10, 100, 20), focused=True)
     source = FakeElements(snapshot_with(field))

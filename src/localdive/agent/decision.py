@@ -497,7 +497,6 @@ class DecisionLoop:
         dry_run = self.policy.dry_run
         if option.kind == "eyes":
             point = self.grounder.locate(shot, goal)
-            self.bus.emit("point", point=point, target=goal, note=point.note)
             if not point.found:
                 self._eyes_available = False
                 return "vision target not found"
@@ -527,7 +526,6 @@ class DecisionLoop:
     def _execute_show(self, option: ActionOption, goal: str, shot: Shot) -> str:
         if option.kind == "eyes":
             point = self.grounder.locate(shot, goal)
-            self.bus.emit("point", point=point, target=goal, note=point.note)
             if not point.found:
                 self._eyes_available = False
                 return "vision target not found"
@@ -543,6 +541,7 @@ class DecisionLoop:
         return option.text
 
     def _show(self, point: Point, label: str) -> None:
+        self.bus.emit("point", point=point, target=label, note=point.note)
         if self.overlay is not None:
             self.overlay.show_point(point, label)
 
