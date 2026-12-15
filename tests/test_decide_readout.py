@@ -76,6 +76,26 @@ def test_builtin_calibration_group_fallbacks() -> None:
     assert temperature_for(None, "choice", "en") == 1.0
 
 
+def test_builtin_karar_calibration() -> None:
+    calibration = load_calibration("builtin:karar-4b")
+
+    assert calibration is not None
+    assert calibration["fitted_on"] == "JevAlt held-out decision data, 3224 rows"
+    assert calibration["auto_threshold"] == {"choice": 0.0, "noul": 0.05, "score": 0.2}
+    assert temperature_for(calibration, "choice", "tr") == 1.1066
+    assert temperature_for(calibration, "noul", "tr") == 1.0049
+
+
+def test_builtin_wahler_calibration() -> None:
+    calibration = load_calibration("builtin:wahler-4b")
+
+    assert calibration is not None
+    assert calibration["fitted_on"] == "JevAlt held-out decision data, 3224 rows"
+    assert calibration["auto_threshold"] == {"choice": 0.25, "noul": 0.0, "score": 0.0}
+    assert temperature_for(calibration, "choice", "de") == 1.1128
+    assert temperature_for(calibration, "noul", "de") == 1.2321
+
+
 def test_rescale_applies_temperature_and_preserves_argmax() -> None:
     probs = [0.7, 0.2, 0.1]
     logs = [math.log(prob) / 2.0 for prob in probs]

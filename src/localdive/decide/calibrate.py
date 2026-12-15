@@ -40,9 +40,10 @@ def load_calibration(reference: str | Path | None) -> dict[str, object] | None:
     if reference is None:
         return None
     if isinstance(reference, str) and reference.startswith("builtin:"):
-        if reference != "builtin:deem-4b":
+        name = reference.removeprefix("builtin:")
+        if name not in {"deem-4b", "karar-4b", "wahler-4b"}:
             raise ValueError(f"unknown built-in calibration: {reference}")
-        source = resources.files("localdive.decide").joinpath("calibration/deem-4b.json")
+        source = resources.files("localdive.decide").joinpath(f"calibration/{name}.json")
         with source.open("r", encoding="utf-8") as handle:
             data = json.load(handle)
     else:
