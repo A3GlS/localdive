@@ -25,6 +25,6 @@ def make_source() -> ElementSource:
             from localdive.a11y.atspi import AtspiSource
 
             return AtspiSource()
-    except ImportError as exc:
+    except (ImportError, ValueError) as exc:
         return NullSource(f"Accessibility backend is unavailable: {exc}")
     return NullSource(f"No accessibility backend is available for {sys.platform}")

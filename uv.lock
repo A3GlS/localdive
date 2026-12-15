@@ -426,7 +426,7 @@ name = "librt"
 version = "0.17.0"
 source = { registry = "https://pypi.org/simple" }
 dependencies = [
-    { name = "mypy-extensions" },
+    { name = "mypy-extensions", marker = "python_full_version < '3.15' or platform_python_implementation != 'PyPy'" },
 ]
 sdist = { url = "https://files.pythonhosted.org/packages/ed/82/9b31a8cd0fe33fde43132f43d2dab766976afc0d3d0763ea6082c4385b22/librt-0.17.0.tar.gz", hash = "sha256:fd18d1f708f78577556a7d76505048b9e3ad6ff61b8d9c91616a5a3f1e6c770b", size = 240190, upload-time = "2026-11-19T14:10:49.327Z" }
 wheels = [
@@ -562,7 +562,12 @@ dependencies = [
 ]
 
 [package.optional-dependencies]
+a11y = [
+    { name = "comtypes", marker = "sys_platform == 'win32'" },
+    { name = "pyobjc-framework-applicationservices", marker = "sys_platform == 'darwin'" },
+]
 all = [
+    { name = "comtypes", marker = "sys_platform == 'win32'" },
     { name = "pyobjc-framework-applicationservices", marker = "sys_platform == 'darwin'" },
     { name = "pyobjc-framework-cocoa", marker = "sys_platform == 'darwin'" },
     { name = "pyobjc-framework-quartz", marker = "sys_platform == 'darwin'" },
@@ -597,6 +602,8 @@ dev = [
 
 [package.metadata]
 requires-dist = [
+    { name = "comtypes", marker = "sys_platform == 'win32' and extra == 'a11y'", specifier = ">=1.2" },
+    { name = "comtypes", marker = "sys_platform == 'win32' and extra == 'all'", specifier = ">=1.2" },
     { name = "httpx", specifier = ">=0.27" },
     { name = "mcp", specifier = ">=1.30,<2" },
     { name = "mss", specifier = ">=9.0" },
@@ -605,6 +612,7 @@ requires-dist = [
     { name = "platformdirs", specifier = ">=4.0" },
     { name = "pynput", specifier = ">=1.7" },
     { name = "pyobjc-framework-applicationservices", marker = "sys_platform == 'darwin'", specifier = ">=10.0" },
+    { name = "pyobjc-framework-applicationservices", marker = "sys_platform == 'darwin' and extra == 'a11y'", specifier = ">=10.0" },
     { name = "pyobjc-framework-applicationservices", marker = "sys_platform == 'darwin' and extra == 'all'", specifier = ">=10.0" },
     { name = "pyobjc-framework-applicationservices", marker = "sys_platform == 'darwin' and extra == 'macos'", specifier = ">=10.0" },
     { name = "pyobjc-framework-cocoa", marker = "sys_platform == 'darwin'", specifier = ">=10.0" },
@@ -626,7 +634,7 @@ requires-dist = [
     { name = "uiautomation", marker = "sys_platform == 'win32' and extra == 'all'", specifier = ">=2.0" },
     { name = "uiautomation", marker = "sys_platform == 'win32' and extra == 'windows'", specifier = ">=2.0" },
 ]
-provides-extras = ["voice", "ui", "macos", "windows", "all"]
+provides-extras = ["voice", "ui", "a11y", "macos", "windows", "all"]
 
 [package.metadata.requires-dev]
 dev = [
@@ -1287,10 +1295,10 @@ name = "pyobjc-framework-applicationservices"
 version = "13.1"
 source = { registry = "https://pypi.org/simple" }
 dependencies = [
-    { name = "pyobjc-core" },
-    { name = "pyobjc-framework-cocoa" },
-    { name = "pyobjc-framework-coretext" },
-    { name = "pyobjc-framework-quartz" },
+    { name = "pyobjc-core", marker = "sys_platform != 'win32'" },
+    { name = "pyobjc-framework-cocoa", marker = "sys_platform != 'win32'" },
+    { name = "pyobjc-framework-coretext", marker = "sys_platform != 'win32'" },
+    { name = "pyobjc-framework-quartz", marker = "sys_platform != 'win32'" },
 ]
 sdist = { url = "https://files.pythonhosted.org/packages/8c/8c/6f3dbf13629bde36e0a12d1885c938fa6b5c3bbf5ab656c89c7c0a261bcd/pyobjc_framework_applicationservices-13.1.tar.gz", hash = "sha256:efb69395fafc2014602ffc76f942625d473e685d7f7cc2e38a800e5bcbff5169", size = 108713, upload-time = "2026-11-24T20:24:48.319Z" }
 wheels = [
@@ -1309,7 +1317,7 @@ name = "pyobjc-framework-cocoa"
 version = "13.1"
 source = { registry = "https://pypi.org/simple" }
 dependencies = [
-    { name = "pyobjc-core" },
+    { name = "pyobjc-core", marker = "sys_platform != 'win32'" },
 ]
 sdist = { url = "https://files.pythonhosted.org/packages/8d/f9/20f550e334092a7e762fc9a9e8214ea4750b622c08b594c20782910daa31/pyobjc_framework_cocoa-13.1.tar.gz", hash = "sha256:2f373dedbfffc236ed2f6278b45ea5f053940e621a486b2e9f4d23a06b06ba22", size = 3135708, upload-time = "2026-11-24T20:25:04.293Z" }
 wheels = [
@@ -1328,9 +1336,9 @@ name = "pyobjc-framework-coretext"
 version = "13.1"
 source = { registry = "https://pypi.org/simple" }
 dependencies = [
-    { name = "pyobjc-core" },
-    { name = "pyobjc-framework-cocoa" },
-    { name = "pyobjc-framework-quartz" },
+    { name = "pyobjc-core", marker = "sys_platform != 'win32'" },
+    { name = "pyobjc-framework-cocoa", marker = "sys_platform != 'win32'" },
+    { name = "pyobjc-framework-quartz", marker = "sys_platform != 'win32'" },
 ]
 sdist = { url = "https://files.pythonhosted.org/packages/fc/28/dcb35a9eacc724862bd3b3c2458ab8bcb7ff740492efe0b2eef385426b49/pyobjc_framework_coretext-13.1.tar.gz", hash = "sha256:9f5fbf067ad6990c178d79b888ed6da0ed7547c428f589ab3d905e1bca1f5d09", size = 98143, upload-time = "2026-11-24T20:25:20.733Z" }
 wheels = [
@@ -1349,8 +1357,8 @@ name = "pyobjc-framework-quartz"
 version = "13.1"
 source = { registry = "https://pypi.org/simple" }
 dependencies = [
-    { name = "pyobjc-core" },
-    { name = "pyobjc-framework-cocoa" },
+    { name = "pyobjc-core", marker = "sys_platform != 'win32'" },
+    { name = "pyobjc-framework-cocoa", marker = "sys_platform != 'win32'" },
 ]
 sdist = { url = "https://files.pythonhosted.org/packages/76/07/8593e98a622f08b80b0d7622d1598be25ccdb506fce1bb38f5d46a2e6aec/pyobjc_framework_quartz-13.1.tar.gz", hash = "sha256:08ac31f4193e8f433cadc53d4e3681cc39021c5846de75424a317e51d20885b1", size = 3396157, upload-time = "2026-11-24T20:26:22.141Z" }
 wheels = [
@@ -1912,7 +1920,7 @@ name = "uiautomation"
 version = "2.0.29"
 source = { registry = "https://pypi.org/simple" }
 dependencies = [
-    { name = "comtypes" },
+    { name = "comtypes", marker = "sys_platform == 'win32'" },
 ]
 sdist = { url = "https://files.pythonhosted.org/packages/bc/23/8238b5cb73e54c3618ce4d443c1830a2749264a0d61a9b61637096b8dc7a/uiautomation-2.0.29.tar.gz", hash = "sha256:3c169112043ce21065aead1d79c3baebdafc9cf03bd24ded02b2db11d423d88d", size = 203970, upload-time = "2025-08-05T05:14:41.194Z" }
 wheels = [
