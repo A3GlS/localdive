@@ -4,17 +4,17 @@ localdive uses [sherpa-onnx](https://github.com/k2-fsa/sherpa-onnx) for speech r
 
 The `localdive[all]` installation includes the voice extra. The manual extra is `localdive[voice]` when you build a smaller installation.
 
-## Push-to-talk
+## Listening modes
 
-Hold the push-to-talk key, speak, then release it to transcribe and send the request.
+Always-listening mode is the default. Silero VAD segments complete utterances while the microphone stays open, including while localdive acts or speaks. Push-to-talk and microphone-off modes are available through configuration or `localdive up --listen`.
 
 | Action | Windows and Linux | macOS |
 |---|---|---|
-| Push-to-talk | Ctrl+Alt+Space | Ctrl+Option+Space |
+| Talk or mute control | Ctrl+Alt+Space | Ctrl+Option+Space |
 | Open the text box | Ctrl+Alt+L | Ctrl+Alt+L |
 | Stop | Escape twice within 600 ms | Escape twice within 600 ms |
 
-Takes shorter than 250 ms are discarded as accidental taps. The default recorder captures mono float32 audio at 16 kHz.
+In push-to-talk mode, hold the talk key, speak, then release it. The default recorder captures mono float32 audio at 16 kHz.
 
 Start the desktop interface with:
 
@@ -64,11 +64,11 @@ For continuation-style voice cloning, add `prompt_wav = "/path/to/speaker.wav"` 
 
 The first use downloads the model weights. VoxCPM generates a complete waveform before playback, and stop interrupts playback.
 
-## Interruption and hands-free input
+## Interruption and echo handling
 
-Press the push-to-talk key or say "stop" to cut speech and stop the current task. New instructions also interrupt spoken output.
+Speech can interrupt reply audio while the microphone stays open. A stop word cancels the current task. Any other utterance cancels it and starts a correction with the previous request as context.
 
-Hands-free mode uses Silero VAD to detect utterances. It is opt-in and does not provide an always-on wake word. Push-to-talk remains the default interaction.
+There is no acoustic echo cancellation. Automatic barge-in uses a higher VAD threshold during TTS and drops transcripts that closely match the sentence being played. Use headphones for reliable hands-free interruption. See [duplex sessions](duplex.md) for settings, event order and current limits.
 
 ## Model downloads and cache
 

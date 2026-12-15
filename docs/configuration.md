@@ -34,6 +34,15 @@ cursor_speed = 0.2
 dry_run = false
 allow_risky = false
 
+[listen]
+mode = "always"
+barge_in = "auto"
+partial_transcripts = false
+partial_interval = 0.6
+
+[reply]
+voice = true
+
 [brain]
 runtime = "ollama"
 model = "qwen3.5:4b"
@@ -78,6 +87,23 @@ stop = "escape escape"
 Use `allow_risky` for a persistent configuration choice. The CLI sets `yolo` for the current invocation when you pass `--yolo`. Both are false by default. See [safety](safety.md) before enabling either one.
 
 The default action log is `actions.jsonl` below the `localdive` directory in the platformdirs user data directory. It stays on your machine.
+
+## Duplex keys
+
+| Key | Type and default | Meaning |
+|---|---|---|
+| `listen.mode` | String, `always` | `always`, `push_to_talk` or `off` |
+| `listen.barge_in` | String, `auto` | `auto`, `always` or `off` interruption behavior during TTS |
+| `listen.partial_transcripts` | Boolean, `false` | Run interim STT while speech is active |
+| `listen.partial_interval` | Float, `0.6` | Minimum seconds between interim STT passes |
+| `listen.model` | String, voice registry default | Optional STT registry key |
+| `listen.input_device` | Integer, system default | Optional PortAudio input device index |
+| `reply.voice` | Boolean, `true` | Speak replies when the voice extra and cached TTS model are available |
+| `reply.model` | String, voice registry default | Optional TTS registry key |
+| `reply.voice_name` | String, model default | Optional TTS speaker name |
+| `reply.output_device` | Integer, system default | Optional PortAudio output device index |
+
+The CLI flags `localdive up --listen`, `--voice` and `--no-voice` override these values for one process. Text replies remain enabled when reply voice is off. See [duplex sessions](duplex.md) for interruption, echo handling and the event contract.
 
 ## Decider keys
 
@@ -146,7 +172,7 @@ See [voice](voice.md) for registry behavior and [models](models.md) for every pr
 
 | Key | Shipped value | Meaning |
 |---|---|---|
-| `hotkeys.push_to_talk` | `ctrl+alt+space` | Hold to record, release to transcribe |
+| `hotkeys.push_to_talk` | `ctrl+alt+space` | Talk key in push-to-talk mode; mute control in always-listening mode |
 | `hotkeys.text_box` | `ctrl+alt+l` | Open the overlay text box |
 | `hotkeys.stop` | `escape escape` | Stop with a double Escape press |
 
