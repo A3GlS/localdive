@@ -15,14 +15,6 @@ The tags below come directly from `src/localdive/models.toml`.
 
 The default `planner = "decision"` uses each profile's brain model as its decider. No extra model download is needed. The brain client is separate from the decision runtime and writes words only when they are needed. The tiny profile is designed to keep only one model active at a time. The Hermes profile uses the Deixis eyes to supply screen coordinates because its brain has no vision input.
 
-## Decision model and calibration
-
-A decider receives labeled options and returns first-token logprobs. localdive converts those values into option probabilities and chooses one action without generating free text. Ollama 0.12.11 or newer is required because the decider reads logprobs.
-
-Set a profile's `[<profile>.decider]` table to override its default model. The trained option is `mertkayacs/deem-4b`, built-in calibration identifier `builtin:deem-4b`. [Deem-4B](https://huggingface.co/eschatialabs/Deem-4B) is Apache-2.0 licensed.
-
-Calibration applies fitted temperatures to the probabilities by decision group. Deem-4B's built-in temperatures were fitted on 3,224 rows of JevAlt held-out decision data. That fitting data contains no GUI data yet, so it does not establish calibrated confidence for desktop actions. A model without a fitted temperature produces uncalibrated confidence scores. See [configuration](configuration.md) for a decider example and the confidence-gate setting.
-
 List the profiles before downloading anything:
 
 ```sh
@@ -36,6 +28,14 @@ localdive models pull balanced
 ```
 
 `localdive setup` recommends `tiny` below 16 GB RAM, `balanced` at 16 GB or more, and `max` when it detects a 24 GB GPU or Apple Silicon with 32 GB RAM. `localdive setup --yes` approves the displayed pulls and saves the recommendation.
+
+## Decision model and calibration
+
+A decider receives labeled options and returns first-token logprobs. localdive converts those values into option probabilities and chooses one action without generating free text. Ollama 0.12.11 or newer is required because the decider reads logprobs.
+
+Set a profile's `[<profile>.decider]` table to override its default model. The trained option is `mertkayacs/deem-4b`, built-in calibration identifier `builtin:deem-4b`. [Deem-4B](https://huggingface.co/eschatialabs/Deem-4B) is Apache-2.0 licensed.
+
+Calibration applies fitted temperatures to the probabilities by decision group. Deem-4B's built-in temperatures were fitted on 3,224 rows of JevAlt held-out decision data. That fitting data contains no GUI data yet, so it does not establish calibrated confidence for desktop actions. A model without a fitted temperature produces uncalibrated confidence scores. See [configuration](configuration.md) for a decider example and the confidence-gate setting.
 
 ## Voice models in profiles
 
