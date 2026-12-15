@@ -15,6 +15,7 @@
   <img src="https://img.shields.io/badge/python-3.11%20%7C%203.12%20%7C%203.13-3776ab" alt="Python 3.11, 3.12, 3.13">
   <img src="https://img.shields.io/badge/platforms-macOS%20%7C%20Windows%20%7C%20Linux-176b58" alt="macOS, Windows, Linux">
   <a href="https://github.com/EschatiaLabs/localdive/stargazers"><img src="https://img.shields.io/github/stars/EschatiaLabs/localdive?style=flat" alt="스타"></a>
+  <a href="https://github.com/EschatiaLabs/localdive/releases"><img src="https://img.shields.io/endpoint?url=https%3A%2F%2Fraw.githubusercontent.com%2FEschatiaLabs%2Flocaldive%2Fbadges%2Fdownloads.json" alt="다운로드"></a>
   <a href="https://github.com/EschatiaLabs/localdive/discussions"><img src="https://img.shields.io/badge/GitHub-Discussions-blue" alt="토론"></a>
   <a href="https://localdive.mertkayacs.com"><img src="https://img.shields.io/badge/site-localdive.mertkayacs.com-176b58" alt="웹사이트"></a>
 </p>
@@ -51,34 +52,39 @@
 
 ## 빠른 시작
 
-기본 모델 프로필을 사용하려면 [Ollama](https://ollama.com) 0.12.11 이상을 설치하고 실행하세요. 의사결정 모델은 첫 token의 logprobs를 읽습니다. 그런 다음 명령 하나로 localdive를 설치합니다.
+기본 모델 프로필을 사용하려면 [Ollama](https://ollama.com) 0.12.11 이상을 설치하고 실행하세요. 의사결정 모델은 첫 token의 logprobs를 읽습니다. 그런 다음 localdive를 설치합니다.
 
 ### macOS 및 Linux
 
 ```sh
-curl -fsSL https://localdive.mertkayacs.com/install.sh | sh
+brew install eschatialabs/tap/localdive
 ```
 
-### Windows PowerShell
+### Windows
 
 ```powershell
-irm https://localdive.mertkayacs.com/install.ps1 | iex
+scoop bucket add eschatialabs https://github.com/EschatiaLabs/scoop-bucket
+scoop install localdive
 ```
 
-GitHub에서 직접 설치하려면 다음 명령을 사용하세요.
+### uv를 사용할 수 있는 모든 운영체제
 
 ```sh
 uv tool install "localdive[all] @ git+https://github.com/EschatiaLabs/localdive"
 ```
 
-PyPI 패키지와 `uvx localdive`는 첫 PyPI 릴리스에서 제공됩니다.
+### pipx를 사용할 수 있는 모든 운영체제
 
-권장 프로필을 확인하고, 모델 다운로드를 승인한 다음 설치 상태를 점검하세요.
+```sh
+pipx install "localdive[all] @ git+https://github.com/EschatiaLabs/localdive"
+```
+
+PyPI 및 npm 패키지는 곧 제공됩니다.
+
+권장 프로필을 확인하고 모델 다운로드를 승인하세요.
 
 ```sh
 localdive setup
-localdive setup --yes
-localdive doctor
 ```
 
 어시스턴트는 한 번만 시작합니다.

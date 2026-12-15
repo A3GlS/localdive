@@ -15,6 +15,7 @@
   <img src="https://img.shields.io/badge/python-3.11%20%7C%203.12%20%7C%203.13-3776ab" alt="Python 3.11, 3.12 y 3.13">
   <img src="https://img.shields.io/badge/platforms-macOS%20%7C%20Windows%20%7C%20Linux-176b58" alt="macOS, Windows y Linux">
   <a href="https://github.com/EschatiaLabs/localdive/stargazers"><img src="https://img.shields.io/github/stars/EschatiaLabs/localdive?style=flat" alt="Estrellas"></a>
+  <a href="https://github.com/EschatiaLabs/localdive/releases"><img src="https://img.shields.io/endpoint?url=https%3A%2F%2Fraw.githubusercontent.com%2FEschatiaLabs%2Flocaldive%2Fbadges%2Fdownloads.json" alt="Descargas"></a>
   <a href="https://github.com/EschatiaLabs/localdive/discussions"><img src="https://img.shields.io/badge/GitHub-Discussions-blue" alt="Debates"></a>
   <a href="https://localdive.mertkayacs.com"><img src="https://img.shields.io/badge/site-localdive.mertkayacs.com-176b58" alt="Sitio web"></a>
 </p>
@@ -51,34 +52,39 @@
 
 ## Inicio rápido
 
-Instala e inicia [Ollama](https://ollama.com) 0.12.11 o una versión posterior para usar los perfiles predeterminados. El modelo de decisión lee los logprobs del primer token. Después, instala localdive con un solo comando.
+Instala e inicia [Ollama](https://ollama.com) 0.12.11 o una versión posterior para usar los perfiles predeterminados. El modelo de decisión lee los logprobs del primer token. Después, instala localdive.
 
 ### macOS y Linux
 
 ```sh
-curl -fsSL https://localdive.mertkayacs.com/install.sh | sh
+brew install eschatialabs/tap/localdive
 ```
 
-### Windows PowerShell
+### Windows
 
 ```powershell
-irm https://localdive.mertkayacs.com/install.ps1 | iex
+scoop bucket add eschatialabs https://github.com/EschatiaLabs/scoop-bucket
+scoop install localdive
 ```
 
-También puedes instalarlo manualmente desde GitHub:
+### Cualquier sistema operativo con uv
 
 ```sh
 uv tool install "localdive[all] @ git+https://github.com/EschatiaLabs/localdive"
 ```
 
-PyPI y `uvx localdive` estarán disponibles con la primera publicación en PyPI.
+### Cualquier sistema operativo con pipx
 
-Revisa el perfil recomendado, aprueba las descargas de modelos y comprueba la instalación:
+```sh
+pipx install "localdive[all] @ git+https://github.com/EschatiaLabs/localdive"
+```
+
+Los paquetes de PyPI y npm estarán disponibles próximamente.
+
+Revisa el perfil recomendado y aprueba las descargas de modelos:
 
 ```sh
 localdive setup
-localdive setup --yes
-localdive doctor
 ```
 
 Inicia el asistente una vez:

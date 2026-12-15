@@ -15,6 +15,7 @@
   <img src="https://img.shields.io/badge/python-3.11%20%7C%203.12%20%7C%203.13-3776ab" alt="Python 3.11, 3.12 ve 3.13">
   <img src="https://img.shields.io/badge/platforms-macOS%20%7C%20Windows%20%7C%20Linux-176b58" alt="macOS, Windows ve Linux">
   <a href="https://github.com/EschatiaLabs/localdive/stargazers"><img src="https://img.shields.io/github/stars/EschatiaLabs/localdive?style=flat" alt="Yıldızlar"></a>
+  <a href="https://github.com/EschatiaLabs/localdive/releases"><img src="https://img.shields.io/endpoint?url=https%3A%2F%2Fraw.githubusercontent.com%2FEschatiaLabs%2Flocaldive%2Fbadges%2Fdownloads.json" alt="İndirmeler"></a>
   <a href="https://github.com/EschatiaLabs/localdive/discussions"><img src="https://img.shields.io/badge/GitHub-Discussions-blue" alt="Tartışmalar"></a>
   <a href="https://localdive.mertkayacs.com"><img src="https://img.shields.io/badge/site-localdive.mertkayacs.com-176b58" alt="Site"></a>
 </p>
@@ -49,34 +50,39 @@
 
 ## Hızlı başlangıç
 
-Varsayılan model profilleri için [Ollama](https://ollama.com) 0.12.11 veya daha yeni bir sürümü kurup başlatın. Karar modeli ilk token logproblarını okur. Ardından localdive'ı tek komutla kurun.
+Varsayılan model profilleri için [Ollama](https://ollama.com) 0.12.11 veya daha yeni bir sürümü kurup başlatın. Karar modeli ilk token logproblarını okur. Ardından localdive'ı kurun.
 
 ### macOS ve Linux
 
 ```sh
-curl -fsSL https://localdive.mertkayacs.com/install.sh | sh
+brew install eschatialabs/tap/localdive
 ```
 
-### Windows PowerShell
+### Windows
 
 ```powershell
-irm https://localdive.mertkayacs.com/install.ps1 | iex
+scoop bucket add eschatialabs https://github.com/EschatiaLabs/scoop-bucket
+scoop install localdive
 ```
 
-GitHub'dan elle kurmak isterseniz:
+### uv bulunan tüm işletim sistemleri
 
 ```sh
 uv tool install "localdive[all] @ git+https://github.com/EschatiaLabs/localdive"
 ```
 
-PyPI paketi ve `uvx localdive` komutu ilk PyPI sürümüyle gelecek.
+### pipx bulunan tüm işletim sistemleri
 
-Önerilen profili inceleyin, model indirmelerini onaylayın ve kurulumu denetleyin:
+```sh
+pipx install "localdive[all] @ git+https://github.com/EschatiaLabs/localdive"
+```
+
+PyPI ve npm paketleri yakında kullanıma sunulacak.
+
+Önerilen profili inceleyin ve model indirmelerini onaylayın:
 
 ```sh
 localdive setup
-localdive setup --yes
-localdive doctor
 ```
 
 Asistanı bir kez başlatın:

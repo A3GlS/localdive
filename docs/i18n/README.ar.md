@@ -17,6 +17,7 @@
   <img src="https://img.shields.io/badge/python-3.11%20%7C%203.12%20%7C%203.13-3776ab" alt="Python 3.11 و3.12 و3.13">
   <img src="https://img.shields.io/badge/platforms-macOS%20%7C%20Windows%20%7C%20Linux-176b58" alt="macOS وWindows وLinux">
   <a href="https://github.com/EschatiaLabs/localdive/stargazers"><img src="https://img.shields.io/github/stars/EschatiaLabs/localdive?style=flat" alt="النجوم"></a>
+  <a href="https://github.com/EschatiaLabs/localdive/releases"><img src="https://img.shields.io/endpoint?url=https%3A%2F%2Fraw.githubusercontent.com%2FEschatiaLabs%2Flocaldive%2Fbadges%2Fdownloads.json" alt="التنزيلات"></a>
   <a href="https://github.com/EschatiaLabs/localdive/discussions"><img src="https://img.shields.io/badge/GitHub-Discussions-blue" alt="النقاشات"></a>
   <a href="https://localdive.mertkayacs.com"><img src="https://img.shields.io/badge/site-localdive.mertkayacs.com-176b58" alt="الموقع"></a>
 </p>
@@ -53,34 +54,39 @@
 
 ## البدء السريع
 
-ثبّت [Ollama](https://ollama.com) 0.12.11 أو إصداراً أحدث وشغّله لاستخدام ملفات تعريف النماذج الافتراضية. يقرأ نموذج القرار قيم logprobs لأول token. بعد ذلك ثبّت localdive بأمر واحد.
+ثبّت [Ollama](https://ollama.com) 0.12.11 أو إصداراً أحدث وشغّله لاستخدام ملفات تعريف النماذج الافتراضية. يقرأ نموذج القرار قيم logprobs لأول token. بعد ذلك ثبّت localdive.
 
 ### macOS وLinux
 
 ```sh
-curl -fsSL https://localdive.mertkayacs.com/install.sh | sh
+brew install eschatialabs/tap/localdive
 ```
 
-### Windows PowerShell
+### Windows
 
 ```powershell
-irm https://localdive.mertkayacs.com/install.ps1 | iex
+scoop bucket add eschatialabs https://github.com/EschatiaLabs/scoop-bucket
+scoop install localdive
 ```
 
-للتثبيت يدوياً من GitHub:
+### أي نظام تشغيل مع uv
 
 ```sh
 uv tool install "localdive[all] @ git+https://github.com/EschatiaLabs/localdive"
 ```
 
-ستتوفر حزمة PyPI والأمر `uvx localdive` مع أول إصدار على PyPI.
+### أي نظام تشغيل مع pipx
 
-راجع ملف التعريف المقترح، ووافق على تنزيل النماذج، ثم افحص التثبيت:
+```sh
+pipx install "localdive[all] @ git+https://github.com/EschatiaLabs/localdive"
+```
+
+ستتوفر حزمتا PyPI وnpm قريباً.
+
+راجع ملف التعريف المقترح ووافق على تنزيل النماذج:
 
 ```sh
 localdive setup
-localdive setup --yes
-localdive doctor
 ```
 
 شغّل المساعد مرة واحدة:

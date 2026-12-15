@@ -15,6 +15,7 @@
   <img src="https://img.shields.io/badge/python-3.11%20%7C%203.12%20%7C%203.13-3776ab" alt="Python 3.11, 3.12 और 3.13">
   <img src="https://img.shields.io/badge/platforms-macOS%20%7C%20Windows%20%7C%20Linux-176b58" alt="macOS, Windows और Linux">
   <a href="https://github.com/EschatiaLabs/localdive/stargazers"><img src="https://img.shields.io/github/stars/EschatiaLabs/localdive?style=flat" alt="स्टार"></a>
+  <a href="https://github.com/EschatiaLabs/localdive/releases"><img src="https://img.shields.io/endpoint?url=https%3A%2F%2Fraw.githubusercontent.com%2FEschatiaLabs%2Flocaldive%2Fbadges%2Fdownloads.json" alt="डाउनलोड"></a>
   <a href="https://github.com/EschatiaLabs/localdive/discussions"><img src="https://img.shields.io/badge/GitHub-Discussions-blue" alt="चर्चाएँ"></a>
   <a href="https://localdive.mertkayacs.com"><img src="https://img.shields.io/badge/site-localdive.mertkayacs.com-176b58" alt="वेबसाइट"></a>
 </p>
@@ -51,34 +52,39 @@
 
 ## तुरंत शुरू करें
 
-डिफ़ॉल्ट मॉडल प्रोफ़ाइल के लिए [Ollama](https://ollama.com) 0.12.11 या नया संस्करण इंस्टॉल करके चलाएँ। निर्णय मॉडल पहले token के logprobs पढ़ता है। इसके बाद एक कमांड से localdive इंस्टॉल करें।
+डिफ़ॉल्ट मॉडल प्रोफ़ाइल के लिए [Ollama](https://ollama.com) 0.12.11 या नया संस्करण इंस्टॉल करके चलाएँ। निर्णय मॉडल पहले token के logprobs पढ़ता है। इसके बाद localdive इंस्टॉल करें।
 
 ### macOS और Linux
 
 ```sh
-curl -fsSL https://localdive.mertkayacs.com/install.sh | sh
+brew install eschatialabs/tap/localdive
 ```
 
-### Windows PowerShell
+### Windows
 
 ```powershell
-irm https://localdive.mertkayacs.com/install.ps1 | iex
+scoop bucket add eschatialabs https://github.com/EschatiaLabs/scoop-bucket
+scoop install localdive
 ```
 
-GitHub से मैन्युअल इंस्टॉल करने के लिए:
+### uv वाला कोई भी ऑपरेटिंग सिस्टम
 
 ```sh
 uv tool install "localdive[all] @ git+https://github.com/EschatiaLabs/localdive"
 ```
 
-PyPI पैकेज और `uvx localdive` पहले PyPI रिलीज़ के साथ उपलब्ध होंगे।
+### pipx वाला कोई भी ऑपरेटिंग सिस्टम
 
-सुझाई गई प्रोफ़ाइल देखें, मॉडल डाउनलोड की अनुमति दें और इंस्टॉलेशन जाँचें:
+```sh
+pipx install "localdive[all] @ git+https://github.com/EschatiaLabs/localdive"
+```
+
+PyPI और npm पैकेज जल्द उपलब्ध होंगे।
+
+सुझाई गई प्रोफ़ाइल देखें और मॉडल डाउनलोड की अनुमति दें:
 
 ```sh
 localdive setup
-localdive setup --yes
-localdive doctor
 ```
 
 असिस्टेंट को एक बार शुरू करें:

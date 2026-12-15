@@ -15,6 +15,7 @@
   <img src="https://img.shields.io/badge/python-3.11%20%7C%203.12%20%7C%203.13-3776ab" alt="Python 3.11、3.12 和 3.13">
   <img src="https://img.shields.io/badge/platforms-macOS%20%7C%20Windows%20%7C%20Linux-176b58" alt="macOS、Windows 和 Linux">
   <a href="https://github.com/EschatiaLabs/localdive/stargazers"><img src="https://img.shields.io/github/stars/EschatiaLabs/localdive?style=flat" alt="Star"></a>
+  <a href="https://github.com/EschatiaLabs/localdive/releases"><img src="https://img.shields.io/endpoint?url=https%3A%2F%2Fraw.githubusercontent.com%2FEschatiaLabs%2Flocaldive%2Fbadges%2Fdownloads.json" alt="下载量"></a>
   <a href="https://github.com/EschatiaLabs/localdive/discussions"><img src="https://img.shields.io/badge/GitHub-Discussions-blue" alt="讨论"></a>
   <a href="https://localdive.mertkayacs.com"><img src="https://img.shields.io/badge/site-localdive.mertkayacs.com-176b58" alt="网站"></a>
 </p>
@@ -51,34 +52,39 @@
 
 ## 快速开始
 
-使用默认模型配置前，请安装并启动 [Ollama](https://ollama.com) 0.12.11 或更高版本。决策模型会读取首个 token 的 logprobs。然后用一条命令安装 localdive。
+使用默认模型配置前，请安装并启动 [Ollama](https://ollama.com) 0.12.11 或更高版本。决策模型会读取首个 token 的 logprobs。然后安装 localdive。
 
 ### macOS 和 Linux
 
 ```sh
-curl -fsSL https://localdive.mertkayacs.com/install.sh | sh
+brew install eschatialabs/tap/localdive
 ```
 
-### Windows PowerShell
+### Windows
 
 ```powershell
-irm https://localdive.mertkayacs.com/install.ps1 | iex
+scoop bucket add eschatialabs https://github.com/EschatiaLabs/scoop-bucket
+scoop install localdive
 ```
 
-也可以从 GitHub 手动安装：
+### 任何装有 uv 的操作系统
 
 ```sh
 uv tool install "localdive[all] @ git+https://github.com/EschatiaLabs/localdive"
 ```
 
-PyPI 软件包和 `uvx localdive` 将随首个 PyPI 版本发布。
+### 任何装有 pipx 的操作系统
 
-查看推荐配置，批准模型下载，然后检查安装：
+```sh
+pipx install "localdive[all] @ git+https://github.com/EschatiaLabs/localdive"
+```
+
+PyPI 和 npm 软件包即将推出。
+
+查看推荐配置并批准模型下载：
 
 ```sh
 localdive setup
-localdive setup --yes
-localdive doctor
 ```
 
 只需启动助手一次：
