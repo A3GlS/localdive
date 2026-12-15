@@ -28,12 +28,17 @@ _TOGGLE_ROLES = {"checkbox", "radio", "switch"}
 _WORDS = re.compile(r"[a-z0-9]+")
 
 
+class ConfirmationUnavailable(RuntimeError):
+    pass
+
+
 @dataclass(frozen=True)
 class ActionOption:
     value: str
     text: str
     kind: str
     element: Element | None = None
+    target: str = ""
 
 
 def _tokens(text: str) -> set[str]:
@@ -110,6 +115,7 @@ def build_options(
                 "eyes",
                 "click what the vision model points to for the goal",
                 "eyes",
+                target=goal,
             )
         )
 
@@ -276,7 +282,11 @@ class DecisionLoop:
                     if not self._has_confirmer():
                         return self._finish(False, self._low_confidence(options, field), step)
                     prompt = self._confidence_prompt(option, field.confidence)
-                    if not self._ask(prompt, option.value):
+                    try:
+                        approved = self._ask(prompt, option.value)
+                    except ConfirmationUnavailable:
+                        return self._finish(False, self._low_confidence(options, field), step)
+                    if not approved:
                         return self._finish(False, "Action declined", step, "User declined")
 
                 if option.kind == "done":
@@ -447,7 +457,7 @@ class DecisionLoop:
 
     def _option_action(self, option: ActionOption, text_to_type: str) -> tuple[str, dict[str, Any]]:
         element = option.element
-        target = (element.name or element.role) if element is not None else ""
+        target = option.target or ((element.name or element.role) if element is not None else "")
         if option.kind == "type_element":
             return "type_text", {"target": target, "text": text_to_type}
         if option.kind == "type":

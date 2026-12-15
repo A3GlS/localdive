@@ -9,6 +9,7 @@ from mcp.types import ImageContent, TextContent
 from pydantic import BaseModel
 
 from localdive import api
+from localdive.agent.decision import ConfirmationUnavailable
 from localdive.perception.screen import active_window
 from localdive.safety.policy import SafetyPolicy
 
@@ -22,6 +23,14 @@ async def _elicit(ctx: Context, prompt: str) -> bool:
         result = await ctx.elicit(prompt, RiskConfirmation)
     except Exception:
         return False
+    return result.action == "accept" and bool(result.data and result.data.approved)
+
+
+async def _task_elicit(ctx: Context, prompt: str) -> bool:
+    try:
+        result = await ctx.elicit(prompt, RiskConfirmation)
+    except Exception as exc:
+        raise ConfirmationUnavailable from exc
     return result.action == "accept" and bool(result.data and result.data.approved)
 
 
@@ -186,7 +195,7 @@ def create_server(
         event_loop = asyncio.get_running_loop()
 
         def confirm(prompt: str) -> bool:
-            future = asyncio.run_coroutine_threadsafe(_elicit(ctx, prompt), event_loop)
+            future = asyncio.run_coroutine_threadsafe(_task_elicit(ctx, prompt), event_loop)
             return future.result()
 
         with api._with_task_confirmer(confirm):

@@ -262,6 +262,23 @@ def test_empty_snapshot_uses_deixis_eyes() -> None:
     assert actuator.events == [("click", 40, 50, "left", False)]
 
 
+def test_deixis_click_uses_goal_in_safety_policy() -> None:
+    source = FakeElements(Snapshot("TestApp", "Canvas", (), "none"))
+    prompts: list[str] = []
+
+    def deny(prompt: str) -> bool:
+        prompts.append(prompt)
+        return False
+
+    loop, actuator, _ = make_loop(source, ["eyes"], confirm=deny)
+    result = loop.run("Click Send")
+
+    assert not result.ok
+    assert actuator.events == []
+    assert len(prompts) == 1
+    assert "Allow click?" in prompts[0]
+
+
 def test_missing_deixis_point_drops_eyes_on_the_next_step() -> None:
     source = FakeElements(Snapshot("TestApp", "Canvas", (), "none"))
     grounder = FakeGrounder(Point(0, 0, found=False))

@@ -8,6 +8,8 @@ from mcp.types import ElicitResult, ImageContent, TextContent
 from PIL import Image
 
 from localdive import api
+from localdive.a11y.types import Element, Snapshot
+from localdive.decide.types import Decision, FieldResult
 from localdive.interfaces import Point, Shot
 from localdive.mcp_server import create_server
 
@@ -140,3 +142,43 @@ def test_mcp_run_task_accepts_auto(monkeypatch: Any) -> None:
 
     asyncio.run(scenario())
     assert calls == [("What is open?", "auto", 25)]
+
+
+class LowConfidenceDecider:
+    def decide(self, state: dict[str, object], questions: dict[str, Any]) -> Decision:
+        result = FieldResult("e0", {"e0": 0.48, "enter": 0.3, "done": 0.12}, 0.48)
+        return Decision({"action": result}, "fake", 0.0, False)
+
+
+class FakeElements:
+    def snapshot(self, max_elements: int = 200, timeout_s: float = 1.5) -> Snapshot:
+        button = Element(0, "button", "Save", None, (0, 0, 10, 10))
+        return Snapshot("TestApp", "Editor", (button,), "fake")
+
+
+def test_mcp_low_confidence_without_elicitation_lists_options(tmp_path: Path) -> None:
+    actuator = FakeActuator()
+    api.use_runtime(
+        api.Runtime(
+            {"action_log": str(tmp_path / "actions.jsonl")},
+            screen=FakeScreen(),
+            actuator=actuator,
+            grounder=FakeGrounder(),
+            decider=LowConfidenceDecider(),
+            elements=FakeElements(),
+        )
+    )
+    server = create_server()
+
+    async def scenario() -> None:
+        async with create_connected_server_and_client_session(server) as session:
+            await session.initialize()
+            result = await session.call_tool("run_task", {"goal": "Save the document"})
+            payload = structured(result)
+            assert not payload["ok"]
+            assert 'click button "Save" (48%)' in payload["error"]
+            assert "press enter (30%)" in payload["error"]
+            assert "the goal is complete (12%)" in payload["error"]
+
+    asyncio.run(scenario())
+    assert actuator.clicks == []
