@@ -21,4 +21,4 @@ npx -y localdive setup
 }
 ```
 
-See the [localdive repository](https://github.com/EschatiaLabs/localdive) for the install script, voice, and the overlay.
+See the [localdive repository](https://github.com/EschatiaLabs/localdive) for installation options, voice, and the overlay.

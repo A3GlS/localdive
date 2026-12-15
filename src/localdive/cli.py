@@ -160,7 +160,18 @@ def up(
 
 
 @app.callback(invoke_without_command=True)
-def root(ctx: typer.Context) -> None:
+def root(
+    ctx: typer.Context,
+    show_version: bool = typer.Option(
+        False,
+        "--version",
+        help="Print the localdive version and exit.",
+        is_eager=True,
+    ),
+) -> None:
+    if show_version:
+        typer.echo(__version__)
+        raise typer.Exit
     if ctx.invoked_subcommand is None:
         up()
 

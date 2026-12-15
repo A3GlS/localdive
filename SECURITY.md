@@ -25,7 +25,7 @@ Remove private screen content and paths before you send logs.
 - Input injection: text or keys from an untrusted source reaching the actuator.
 - Permission misuse: an action that runs without the confirmation the policy promises.
 - Prompt injection: on-screen text or a web page that makes the agent take a risky action.
-- Supply chain: dependencies, model downloads, checksums, install scripts.
+- Supply chain: dependencies, model downloads, checksums, and installation paths.
 - Unsafe defaults in config, model profiles or the MCP server.
 
 Out of scope: model answer quality, missing features, and behavior in `--yolo` or `--dry-run` that matches the documented design.

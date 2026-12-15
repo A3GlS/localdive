@@ -2,60 +2,36 @@
 
 localdive supports Windows, macOS and Linux. Python 3.11 or newer is required. The default profiles also need [Ollama](https://ollama.com) running on the same machine.
 
-## One-line install
-
-The installer installs [uv](https://docs.astral.sh/uv/) when it is missing. It then checks PyPI and installs `localdive[all]`. Until the first PyPI release, it installs directly from GitHub.
+## Install
 
 ### macOS and Linux
 
 ```sh
-curl -fsSL https://localdive.mertkayacs.com/install.sh | sh
+brew install eschatialabs/tap/localdive
 ```
-
-The script uses the official uv installer at `https://astral.sh/uv/install.sh` and supports macOS and Linux through POSIX `sh`.
 
 ### Windows
 
-Open PowerShell and run:
-
 ```powershell
-irm https://localdive.mertkayacs.com/install.ps1 | iex
+scoop bucket add eschatialabs https://github.com/EschatiaLabs/scoop-bucket
+scoop install localdive
 ```
 
-The script uses the official uv PowerShell installer at `https://astral.sh/uv/install.ps1`.
-
-Both scripts print `localdive setup` as the next command. If your shell cannot find `localdive`, open a new shell or add uv's tool bin directory to `PATH`. The usual location is `$HOME/.local/bin` on macOS and Linux, and `$env:USERPROFILE\.local\bin` on Windows.
-
-## Manual install
-
-Install uv, then install every optional extra directly from GitHub:
+### Any OS with uv
 
 ```sh
 uv tool install "localdive[all] @ git+https://github.com/EschatiaLabs/localdive"
 ```
 
-PyPI and `uvx localdive` arrive with the first PyPI release.
-
-The `all` extra includes the PySide6 overlay, sherpa-onnx voice support, sounddevice and the platform frameworks. The base package includes the CLI, MCP server, local runtime clients, screen capture, actions and agent loop.
-
-## Install a local path or wheel
-
-`LOCALDIVE_SPEC` overrides the package source. Use a local project path, a wheel path or another requirement string accepted by `uv tool install`.
-
-macOS and Linux:
+### Any OS with pipx
 
 ```sh
-LOCALDIVE_SPEC="$PWD/dist/localdive-0.1.0-py3-none-any.whl" sh scripts/install.sh
+pipx install "localdive[all] @ git+https://github.com/EschatiaLabs/localdive"
 ```
 
-Windows PowerShell:
+PyPI and npm packages are coming.
 
-```powershell
-$env:LOCALDIVE_SPEC = "$PWD\dist\localdive-0.1.0-py3-none-any.whl"
-& .\scripts\install.ps1
-```
-
-Remove the environment variable after a local test if you want later installs to use the normal package source.
+The `all` extra includes the PySide6 overlay, sherpa-onnx voice support, sounddevice and the platform frameworks. The base package includes the CLI, MCP server, local runtime clients, screen capture, actions and agent loop.
 
 ## Set up models
 
@@ -65,12 +41,6 @@ Start Ollama before using a default profile. Review the profile and exact `ollam
 localdive setup
 ```
 
-Approve those commands and save the profile:
-
-```sh
-localdive setup --yes
-```
-
 `setup` downloads only the brain and eyes models from Ollama. The default decider reuses the brain model, so the decision loop needs no extra download. Voice assets download through the sherpa-onnx registry when the voice code first needs them. You can also choose a profile yourself:
 
 ```sh
@@ -78,11 +48,11 @@ localdive models list
 localdive models pull balanced
 ```
 
-Finish with:
+Start localdive once. It stays running in the background and keeps listening. Mute it any time. Enable start at login if you want it ready after a restart:
 
 ```sh
-localdive doctor
-localdive version
+localdive up
+localdive autostart enable
 ```
 
 ## macOS permissions

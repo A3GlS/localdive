@@ -22,6 +22,12 @@ def test_cli_help() -> None:
     assert "open source alternative" in result.stdout
 
 
+def test_cli_version_option() -> None:
+    result = CliRunner().invoke(app, ["--version"])
+    assert result.exit_code == 0
+    assert result.stdout.strip() == "0.1.0"
+
+
 def test_every_command_has_one_line_help() -> None:
     commands = [
         (["up", "--help"], "Start the overlay"),

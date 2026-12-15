@@ -5,7 +5,7 @@ localdive is small enough that a careful patch gets reviewed quickly. Here is th
 ## Fast path
 
 1. Fork the repository and clone your fork.
-2. Install uv if you do not have it. macOS and Linux: `curl -LsSf https://astral.sh/uv/install.sh | sh`. Windows: `powershell -c "irm https://astral.sh/uv/install.ps1 | iex"`.
+2. Install uv using the [official instructions](https://docs.astral.sh/uv/getting-started/installation/).
 3. `uv sync --all-extras`
 4. `uv run pytest`
 5. Run the app on your OS: `uv run localdive doctor`, then `uv run localdive up`.

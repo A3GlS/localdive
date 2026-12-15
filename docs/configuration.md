@@ -179,7 +179,3 @@ See [voice](voice.md) for registry behavior and [models](models.md) for every pr
 On macOS, the voice session names the push-to-talk chord `ctrl+option+space`. The listener treats Option as Alt. Stop uses a 600 ms double-tap window.
 
 Hotkey modifiers are `ctrl`, `alt`, `shift` and `cmd`. Common aliases such as `control`, `option`, `command`, `win`, `return` and `escape` are normalized by the listener.
-
-## Installer environment variable
-
-`LOCALDIVE_SPEC` is read by `scripts/install.sh` and `scripts/install.ps1`. It overrides the package source with a local path, wheel or another requirement accepted by `uv tool install`. It is not a localdive runtime configuration key.
