@@ -83,21 +83,29 @@ def _shoot_playwright(pages: dict[str, Path], outs: dict[str, Path], scale: floa
         for theme, html in pages.items():
             page.goto(html.as_uri(), wait_until="load")
             page.evaluate("document.fonts.ready")
-            page.screenshot(path=str(outs[theme]), clip={"x": 0, "y": 0, "width": 1280, "height": 400})
+            clip = {"x": 0, "y": 0, "width": 1280, "height": 400}
+            page.screenshot(path=str(outs[theme]), clip=clip)
         browser.close()
     return True
 
 
 def _shoot_chrome(pages: dict[str, Path], outs: dict[str, Path], scale: float) -> bool:
-    chrome = shutil.which("google-chrome") or shutil.which("chromium") or shutil.which("chromium-browser")
+    names = ("google-chrome", "chromium", "chromium-browser")
+    chrome = next((path for path in map(shutil.which, names) if path), None)
     if not chrome:
         return False
     for theme, html in pages.items():
         subprocess.run(
             [
-                chrome, "--headless=new", "--no-sandbox", "--disable-gpu", "--hide-scrollbars",
-                f"--force-device-scale-factor={scale}", "--window-size=1280,400",
-                f"--screenshot={outs[theme]}", html.as_uri(),
+                chrome,
+                "--headless=new",
+                "--no-sandbox",
+                "--disable-gpu",
+                "--hide-scrollbars",
+                f"--force-device-scale-factor={scale}",
+                "--window-size=1280,400",
+                f"--screenshot={outs[theme]}",
+                html.as_uri(),
             ],
             check=True,
             capture_output=True,
@@ -116,7 +124,7 @@ def render(font_dir: Path, scale: float) -> None:
             outs[theme] = ROOT / spec["out"]
             outs[theme].parent.mkdir(parents=True, exist_ok=True)
         if not (_shoot_playwright(pages, outs, scale) or _shoot_chrome(pages, outs, scale)):
-            sys.exit("install Playwright (uvx --from playwright ...) or Google Chrome to render the banner")
+            sys.exit("install Playwright or Google Chrome to render the banner")
     for out in outs.values():
         print(f"Wrote {out.relative_to(ROOT)}")
 
@@ -124,7 +132,9 @@ def render(font_dir: Path, scale: float) -> None:
 def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--font-dir", type=Path, default=DEFAULT_FONT_DIR)
-    parser.add_argument("--scale", type=float, default=2.0, help="2 exports 2560x800 for a 1280x400 slot")
+    parser.add_argument(
+        "--scale", type=float, default=2.0, help="2 exports 2560x800 for a 1280x400 slot"
+    )
     args = parser.parse_args()
     if not (args.font_dir / "archivo-og.ttf").exists():
         sys.exit(f"Archivo font not found in {args.font_dir}")
