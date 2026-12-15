@@ -37,7 +37,32 @@ The default registry entry is `stt-moonshine-tiny-en`. Profile metadata in `src/
 
 The default TTS registry entry is `tts-kokoro-en`, an English Kokoro v0.19 int8 model with 11 voices and an Apache-2.0 license. `tts-piper-amy` is the lighter English Piper option. Its package is MIT licensed, with dataset terms described by the model card.
 
-Speech synthesis starts playback as chunks arrive. A stop interrupts the current sentence and clears queued speech.
+Sherpa-onnx speech synthesis starts playback as chunks arrive. A stop interrupts the current sentence and clears queued speech.
+
+## VoxCPM
+
+OpenBMB's [VoxCPM](https://github.com/OpenBMB/VoxCPM) is an Apache-2.0 speech engine with multilingual synthesis and voice cloning. It needs PyTorch and runs best on a GPU or Apple Silicon. The default model is `openbmb/VoxCPM2`.
+
+Install the voice and VoxCPM extras:
+
+```sh
+uv tool install "localdive[voice,voxcpm]"
+```
+
+Select VoxCPM in `config.toml`:
+
+```toml
+[tts]
+engine = "voxcpm"
+model = "openbmb/VoxCPM2"
+cfg_value = 2.0
+inference_timesteps = 10
+normalize = false
+```
+
+For continuation-style voice cloning, add `prompt_wav = "/path/to/speaker.wav"` and the exact `prompt_text` transcript. VoxCPM2 also accepts `reference_wav` for reference-only cloning. The other generation settings are `min_len`, `max_len`, `denoise`, `retry_badcase`, `retry_badcase_max_times` and `retry_badcase_ratio_threshold`. Set `denoise = true` to load and use the denoiser for prompt or reference audio.
+
+The first use downloads the model weights. VoxCPM generates a complete waveform before playback, and stop interrupts playback.
 
 ## Interruption and hands-free input
 
