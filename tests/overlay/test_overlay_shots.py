@@ -5,6 +5,7 @@ from pathlib import Path
 
 from PySide6.QtCore import QRect
 from PySide6.QtGui import QImage
+from PySide6.QtWidgets import QWidget
 
 from localdive.overlay import theme
 from localdive.overlay.pill import Pill
@@ -94,5 +95,24 @@ def test_overlay_states_render_at_two_times_scale(qapp, desktop_scene) -> None:
         pill.hide()
         pill.deleteLater()
         qapp.processEvents()
+
+    compact = QWidget()
+    compact.setFixedSize(390, 844)
+    compact.setStyleSheet("background: #DCE4EF")
+    compact_pill = Pill(
+        compact,
+        window=False,
+        palette=theme.Palette.for_mode("dark"),
+    )
+    compact_pill.resize(366, compact_pill.sizeHint().height())
+    apply_state(compact_pill, pointer, "listening")
+    compact_pill.adjust_for_content()
+    compact_pill.move(12, compact.height() - compact_pill.height() - 20)
+    compact_pill.show()
+    compact.show()
+    qapp.processEvents()
+    compact_path = output / "overlay-compact-dark@2x.png"
+    render_2x(compact, compact_path)
+    assert compact_path.stat().st_size > 5_000
 
     theme.set_reduced_motion(None)

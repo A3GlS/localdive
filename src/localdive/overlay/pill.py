@@ -16,7 +16,7 @@ from PySide6.QtCore import (
     QVariantAnimation,
     Signal,
 )
-from PySide6.QtGui import QColor, QIcon, QPainter, QPen, QScreen
+from PySide6.QtGui import QColor, QIcon, QLinearGradient, QPainter, QPen, QScreen
 from PySide6.QtWidgets import (
     QAbstractButton,
     QHBoxLayout,
@@ -145,6 +145,26 @@ class CommandLineEdit(QLineEdit):
             self.cancel_pressed.emit()
             return
         super().keyPressEvent(event)
+
+
+class FadingLabel(QLabel):
+    """A word-wrapped label that softens clipped text at its lower edge."""
+
+    def __init__(self, palette: Palette, parent: QWidget | None = None) -> None:
+        super().__init__(parent)
+        self._p = palette
+        self.fade_enabled = True
+
+    def paintEvent(self, event) -> None:  # noqa: N802
+        super().paintEvent(event)
+        if not self.fade_enabled or self.sizeHint().height() <= self.maximumHeight():
+            return
+        fade_height = min(18, self.height())
+        gradient = QLinearGradient(0, self.height() - fade_height, 0, self.height())
+        gradient.setColorAt(0.0, rgba(self._p.panel, 0))
+        gradient.setColorAt(1.0, self._p.panel)
+        painter = QPainter(self)
+        painter.fillRect(0, self.height() - fade_height, self.width(), fade_height, gradient)
 
 
 class MicWaveButton(QAbstractButton):
@@ -308,7 +328,7 @@ class ReplyCard(GlassPanel):
         header.addStretch(1)
         header.addWidget(self._route)
 
-        self._text = QLabel("", self)
+        self._text = FadingLabel(palette, self)
         self._text.setObjectName("replyText")
         self._text.setWordWrap(True)
         self._text.setTextInteractionFlags(Qt.TextInteractionFlag.TextSelectableByMouse)
@@ -447,6 +467,7 @@ class ReplyCard(GlassPanel):
 
     def _set_line_limit(self) -> None:
         lines = 14 if self.expanded else self.collapsed_line_limit
+        self._text.fade_enabled = not self.expanded
         self._text.setMaximumHeight(self._text.fontMetrics().lineSpacing() * lines + 4)
 
     def _clear_actions(self) -> None:
