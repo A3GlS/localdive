@@ -40,7 +40,6 @@
 
 <p align="center">
   <a href="#quick-start">Install</a>&nbsp;&nbsp;
-  <a href="#demo">Demo</a>&nbsp;&nbsp;
   <a href="docs/duplex.md">Duplex voice</a>&nbsp;&nbsp;
   <a href="#how-it-works">How it works</a>&nbsp;&nbsp;
   <a href="#models">Models</a>&nbsp;&nbsp;
@@ -132,13 +131,6 @@ Speakers can make localdive hear its own voice. Headphones work best. Read [dupl
   </tr>
 </table>
 <p align="center"><sub>Rendered from the built-in FakeSession. The resident bar expands for a request and collapses to an idle orb between requests.</sub></p>
-
-## Demo
-
-<p align="center">
-  <img src="docs/demo/localdive-show-me.gif" alt="Asked where to turn on dark mode, localdive draws a ring around the dark mode toggle" width="900">
-</p>
-<p align="center"><sub>Real-time recording on Linux, cropped: <code>localdive point "where do I turn on dark mode"</code> with Deixis-0.8B as the eyes.</sub></p>
 
 ## What it does
 

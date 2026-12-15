@@ -41,7 +41,6 @@
 
 <p align="center">
   <a href="#빠른-시작">설치</a>&nbsp;&nbsp;
-  <a href="#데모">데모</a>&nbsp;&nbsp;
   <a href="../duplex.md">양방향 음성</a>&nbsp;&nbsp;
   <a href="#작동-방식">작동 방식</a>&nbsp;&nbsp;
   <a href="#모델">모델</a>&nbsp;&nbsp;
@@ -133,13 +132,6 @@ localdive do "Open https://github.com/EschatiaLabs/localdive in my browser"
   </tr>
 </table>
 <p align="center"><sub>내장 FakeSession으로 렌더링했습니다. 상주 바는 요청이 들어오면 펼쳐지고 요청 사이에는 작은 대기 오브로 접힙니다.</sub></p>
-
-## 데모
-
-<p align="center">
-  <img src="../demo/localdive-show-me.gif" alt="다크 모드를 어디에서 켜는지 물으면 localdive가 해당 스위치 주위에 원을 그립니다" width="900">
-</p>
-<p align="center"><sub>Linux에서 실시간으로 녹화한 뒤 잘라낸 영상입니다. Deixis-0.8B를 시각 모델로 사용해 <code>localdive point "where do I turn on dark mode"</code>를 실행합니다.</sub></p>
 
 ## 주요 기능
 

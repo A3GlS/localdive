@@ -41,7 +41,6 @@
 
 <p align="center">
   <a href="#クイックスタート">インストール</a>&nbsp;&nbsp;
-  <a href="#デモ">デモ</a>&nbsp;&nbsp;
   <a href="../duplex.md">双方向音声</a>&nbsp;&nbsp;
   <a href="#仕組み">仕組み</a>&nbsp;&nbsp;
   <a href="#モデル">モデル</a>&nbsp;&nbsp;
@@ -133,13 +132,6 @@ OSの権限、X11とWaylandに関する注意点、インストーラーのオ�
   </tr>
 </table>
 <p align="center"><sub>内蔵のFakeSessionからレンダリングしています。常駐バーはリクエスト時に展開し、リクエストの間は小さな待機中のオーブに戻ります。</sub></p>
-
-## デモ
-
-<p align="center">
-  <img src="../demo/localdive-show-me.gif" alt="ダークモードを有効にする場所を尋ねると、localdiveがスイッチを丸で囲みます" width="900">
-</p>
-<p align="center"><sub>Linuxでのリアルタイム録画を切り抜いたものです。視覚モデルにDeixis-0.8Bを使い、<code>localdive point "where do I turn on dark mode"</code>を実行しています。</sub></p>
 
 ## できること
 

@@ -41,7 +41,6 @@
 
 <p align="center">
   <a href="#দ্রুত-শুরু">ইনস্টল</a>&nbsp;&nbsp;
-  <a href="#ডেমো">ডেমো</a>&nbsp;&nbsp;
   <a href="../duplex.md">ডুপ্লেক্স ভয়েস</a>&nbsp;&nbsp;
   <a href="#কীভাবে-কাজ-করে">কীভাবে কাজ করে</a>&nbsp;&nbsp;
   <a href="#মডেল">মডেল</a>&nbsp;&nbsp;
@@ -133,13 +132,6 @@ localdive do "Open https://github.com/EschatiaLabs/localdive in my browser"
   </tr>
 </table>
 <p align="center"><sub>অন্তর্ভুক্ত FakeSession দিয়ে রেন্ডার করা হয়েছে। স্থায়ী বার অনুরোধ এলে প্রসারিত হয় এবং অনুরোধের মাঝে ছোট নিষ্ক্রিয় নির্দেশকে সংকুচিত হয়।</sub></p>
-
-## ডেমো
-
-<p align="center">
-  <img src="../demo/localdive-show-me.gif" alt="ডার্ক মোড কোথায় চালু করতে হবে জিজ্ঞেস করলে localdive সুইচটির চারপাশে বৃত্ত আঁকে" width="900">
-</p>
-<p align="center"><sub>Linux-এ রিয়েল-টাইম রেকর্ডিং, ক্রপ করা: <code>localdive point "where do I turn on dark mode"</code>, যেখানে Deixis-0.8B ভিশন মডেল।</sub></p>
 
 ## এটি যা করে
 

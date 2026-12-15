@@ -41,7 +41,6 @@
 
 <p align="center">
   <a href="#démarrage-rapide">Installer</a>&nbsp;&nbsp;
-  <a href="#démo">Démo</a>&nbsp;&nbsp;
   <a href="../duplex.md">Voix duplex</a>&nbsp;&nbsp;
   <a href="#fonctionnement">Fonctionnement</a>&nbsp;&nbsp;
   <a href="#modèles">Modèles</a>&nbsp;&nbsp;
@@ -133,13 +132,6 @@ Avec des haut-parleurs, localdive peut entendre sa propre voix. Un casque donne 
   </tr>
 </table>
 <p align="center"><sub>Rendu avec la FakeSession intégrée. La barre résidente s'agrandit pour une demande et se réduit à un petit indicateur d'attente entre les demandes.</sub></p>
-
-## Démo
-
-<p align="center">
-  <img src="../demo/localdive-show-me.gif" alt="À la question sur l'activation du mode sombre, localdive entoure le bouton correspondant" width="900">
-</p>
-<p align="center"><sub>Enregistrement en temps réel sous Linux, recadré : <code>localdive point "where do I turn on dark mode"</code> avec Deixis-0.8B comme modèle visuel.</sub></p>
 
 ## Ce que localdive fait
 

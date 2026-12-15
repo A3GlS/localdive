@@ -41,7 +41,6 @@
 
 <p align="center">
   <a href="#快速开始">安装</a>&nbsp;&nbsp;
-  <a href="#演示">演示</a>&nbsp;&nbsp;
   <a href="../duplex.md">全双工语音</a>&nbsp;&nbsp;
   <a href="#工作原理">工作原理</a>&nbsp;&nbsp;
   <a href="#模型">模型</a>&nbsp;&nbsp;
@@ -133,13 +132,6 @@ localdive do "Open https://github.com/EschatiaLabs/localdive in my browser"
   </tr>
 </table>
 <p align="center"><sub>使用内置 FakeSession 渲染。常驻栏在收到请求时展开，在请求之间收起为一个小型空闲指示点。</sub></p>
-
-## 演示
-
-<p align="center">
-  <img src="../demo/localdive-show-me.gif" alt="询问在哪里开启深色模式时，localdive 会在开关周围画一个圆圈" width="900">
-</p>
-<p align="center"><sub>Linux 上的实时录制，画面经过裁剪：<code>localdive point "where do I turn on dark mode"</code>，视觉模型为 Deixis-0.8B。</sub></p>
 
 ## 功能
 

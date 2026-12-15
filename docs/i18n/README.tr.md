@@ -39,7 +39,6 @@
 
 <p align="center">
   <a href="#hızlı-başlangıç">Kurulum</a>&nbsp;&nbsp;
-  <a href="#demo">Demo</a>&nbsp;&nbsp;
   <a href="../duplex.md">Çift yönlü ses</a>&nbsp;&nbsp;
   <a href="#nasıl-çalışır">Nasıl çalışır?</a>&nbsp;&nbsp;
   <a href="#modeller">Modeller</a>&nbsp;&nbsp;
@@ -131,13 +130,6 @@ Hoparlör kullanıldığında localdive kendi sesini duyabilir. Kulaklık en iyi
   </tr>
 </table>
 <p align="center"><sub>Yerleşik FakeSession ile oluşturuldu. Kalıcı çubuk bir istek geldiğinde genişler ve isteklerin arasında küçük bir boşta simgesine dönüşür.</sub></p>
-
-## Demo
-
-<p align="center">
-  <img src="../demo/localdive-show-me.gif" alt="Karanlık modun nereden açılacağı sorulduğunda localdive karanlık mod düğmesinin çevresine bir halka çizer" width="900">
-</p>
-<p align="center"><sub>Linux'ta gerçek zamanlı, kırpılmış kayıt: göz olarak Deixis-0.8B ile <code>localdive point "where do I turn on dark mode"</code>.</sub></p>
 
 ## Neler yapar?
 

@@ -41,7 +41,6 @@
 
 <p align="center">
   <a href="#kuanza-haraka">Sakinisha</a>&nbsp;&nbsp;
-  <a href="#onyesho">Onyesho</a>&nbsp;&nbsp;
   <a href="../duplex.md">Sauti ya pande mbili</a>&nbsp;&nbsp;
   <a href="#jinsi-inavyofanya-kazi">Jinsi inavyofanya kazi</a>&nbsp;&nbsp;
   <a href="#modeli">Modeli</a>&nbsp;&nbsp;
@@ -133,13 +132,6 @@ Spika zinaweza kufanya localdive isikie sauti yake. Vipokea sauti hufanya kazi v
   </tr>
 </table>
 <p align="center"><sub>Imechorwa kwa FakeSession iliyojengewa ndani. Upau wa kudumu hupanuka kwa ombi na kujikunja kuwa kiashiria kidogo cha kusubiri kati ya maombi.</sub></p>
-
-## Onyesho
-
-<p align="center">
-  <img src="../demo/localdive-show-me.gif" alt="Ikulizwa mahali pa kuwasha hali ya giza, localdive huchora duara kuzunguka swichi yake" width="900">
-</p>
-<p align="center"><sub>Rekodi ya moja kwa moja kwenye Linux, imepunguzwa: <code>localdive point "where do I turn on dark mode"</code> ikitumia Deixis-0.8B kama modeli ya kuona.</sub></p>
 
 ## Inachofanya
 

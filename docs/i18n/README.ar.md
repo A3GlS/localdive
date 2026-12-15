@@ -43,7 +43,6 @@
 
 <p align="center">
   <a href="#البدء-السريع">التثبيت</a>&nbsp;&nbsp;
-  <a href="#العرض-التوضيحي">العرض</a>&nbsp;&nbsp;
   <a href="../duplex.md">صوت مزدوج الاتجاه</a>&nbsp;&nbsp;
   <a href="#كيف-يعمل">كيف يعمل</a>&nbsp;&nbsp;
   <a href="#النماذج">النماذج</a>&nbsp;&nbsp;
@@ -135,13 +134,6 @@ localdive do "Open https://github.com/EschatiaLabs/localdive in my browser"
   </tr>
 </table>
 <p align="center"><sub>عُرضت باستخدام FakeSession المضمّنة. يتسع الشريط المقيم عند ورود طلب وينكمش إلى مؤشر خمول صغير بين الطلبات.</sub></p>
-
-## العرض التوضيحي
-
-<p align="center">
-  <img src="../demo/localdive-show-me.gif" alt="عند السؤال عن مكان تشغيل الوضع الداكن يرسم localdive حلقة حول مفتاح الوضع الداكن" width="900">
-</p>
-<p align="center"><sub>تسجيل آني مقصوص على Linux: <code>localdive point "where do I turn on dark mode"</code> مع Deixis-0.8B كنموذج للرؤية.</sub></p>
 
 ## ما الذي يفعله؟
 

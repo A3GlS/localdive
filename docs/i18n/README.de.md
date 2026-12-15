@@ -39,7 +39,6 @@
 
 <p align="center">
   <a href="#schnellstart">Installation</a>&nbsp;&nbsp;
-  <a href="#demo">Demo</a>&nbsp;&nbsp;
   <a href="../duplex.md">Duplex-Sprache</a>&nbsp;&nbsp;
   <a href="#so-funktioniert-es">Funktionsweise</a>&nbsp;&nbsp;
   <a href="#modelle">Modelle</a>&nbsp;&nbsp;
@@ -131,13 +130,6 @@ Starten Sie `localdive up` einmal und sprechen Sie. localdive bleibt im Hintergr
   </tr>
 </table>
 <p align="center"><sub>Mit der integrierten FakeSession gerendert. Die dauerhafte Leiste wird bei einer Anfrage größer und zwischen Anfragen zu einem kleinen Bereitschaftspunkt.</sub></p>
-
-## Demo
-
-<p align="center">
-  <img src="../demo/localdive-show-me.gif" alt="Auf die Frage nach dem Dunkelmodus zeichnet localdive einen Ring um den Schalter für den Dunkelmodus" width="900">
-</p>
-<p align="center"><sub>Echtzeitaufnahme unter Linux, zugeschnitten: <code>localdive point "where do I turn on dark mode"</code> mit Deixis-0.8B als Augenmodell.</sub></p>
 
 ## Funktionen
 
