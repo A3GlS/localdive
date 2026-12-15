@@ -1,0 +1,37 @@
+{
+  "name": "localdive",
+  "version": "0.1.0",
+  "description": "The open source alternative to OpenAI Skydive. Runs the localdive Python CLI through uv.",
+  "license": "Apache-2.0",
+  "homepage": "https://localdive.mertkayacs.com",
+  "bugs": {
+    "url": "https://github.com/EschatiaLabs/localdive/issues"
+  },
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/EschatiaLabs/localdive.git",
+    "directory": "npm"
+  },
+  "keywords": [
+    "computer-use",
+    "mcp",
+    "local-ai",
+    "skydive-alternative",
+    "ollama"
+  ],
+  "mcpName": "io.github.EschatiaLabs/localdive",
+  "bin": {
+    "localdive": "bin/localdive.js"
+  },
+  "files": [
+    "bin/",
+    "README.md",
+    "LICENSE"
+  ],
+  "engines": {
+    "node": ">=18"
+  },
+  "scripts": {
+    "test": "node --test"
+  }
+}
