@@ -1,0 +1,63 @@
+name: Translation review
+description: Report a wrong, unclear or unnatural sentence in a translated README.
+title: "[translation]: "
+labels: ["documentation", "good first issue"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Each translated README is listed in [docs/i18n/README.md](https://github.com/EschatiaLabs/localdive/blob/main/docs/i18n/README.md).
+        English, Turkish and German are the primary versions. Every other language is marked "Translated from English. Corrections welcome."
+  - type: dropdown
+    id: language
+    attributes:
+      label: Language
+      options:
+        - Español
+        - Français
+        - Português (Brasil)
+        - العربية
+        - Kiswahili
+        - हिन्दी
+        - বাংলা
+        - 简体中文
+        - 日本語
+        - 한국어
+        - Türkçe
+        - Deutsch
+        - English
+    validations:
+      required: true
+  - type: input
+    id: file
+    attributes:
+      label: File
+      description: The path in the repository.
+      placeholder: "e.g. docs/i18n/README.es.md"
+    validations:
+      required: true
+  - type: textarea
+    id: current
+    attributes:
+      label: Current text
+      description: Paste the sentence or paragraph as it reads today.
+    validations:
+      required: true
+  - type: textarea
+    id: proposed
+    attributes:
+      label: Suggested text
+      description: What it should say. Write it in the language of the file.
+    validations:
+      required: true
+  - type: textarea
+    id: reason
+    attributes:
+      label: Why
+      description: A wrong meaning, a term that reads oddly, or a sentence a native speaker would phrase differently.
+  - type: checkboxes
+    id: pull_request
+    attributes:
+      label: Contribution
+      options:
+        - label: I can open a pull request with this fix.

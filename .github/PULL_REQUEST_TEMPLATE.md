@@ -20,6 +20,8 @@
 - [ ] `uv run ruff check .` passes
 - [ ] `uv run pytest` passes
 - [ ] Docs or config comments updated if behavior changed
+- [ ] `uv run python scripts/check_docs.py` passes when docs changed
 - [ ] No secrets, tokens or private screen content in the diff
 
 <!-- Risky changes (permissions, input synthesis, model downloads) need a note in Why. -->
+<!-- Translation PRs: link the English section you translated from in What. -->
