@@ -1,5 +1,8 @@
 <p align="center">
-  <img src="../brand/png/localdive-banner.png" alt="localdive : parlez à votre ordinateur. Il écoute, répond et effectue la tâche." width="1280">
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="../brand/png/localdive-banner-dark.png">
+    <img src="../brand/png/localdive-banner.png" alt="localdive : parlez à votre ordinateur. Il écoute, répond et effectue la tâche." width="1280">
+  </picture>
 </p>
 
 <h1 align="center">localdive</h1>

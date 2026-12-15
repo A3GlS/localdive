@@ -1,5 +1,8 @@
 <p align="center">
-  <img src="../brand/png/localdive-banner.png" alt="localdive: 컴퓨터에 말하면 듣고, 답하고, 작업을 수행합니다." width="1280">
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="../brand/png/localdive-banner-dark.png">
+    <img src="../brand/png/localdive-banner.png" alt="localdive: 컴퓨터에 말하면 듣고, 답하고, 작업을 수행합니다." width="1280">
+  </picture>
 </p>
 
 <h1 align="center">localdive</h1>
