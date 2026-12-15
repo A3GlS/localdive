@@ -1,4 +1,5 @@
 import importlib.util
+import json
 import os
 import platform
 import shlex
@@ -6,8 +7,9 @@ import shutil
 import subprocess
 import sys
 import time
+from collections.abc import Callable
 from dataclasses import dataclass
-from typing import Any
+from typing import Any, TextIO
 
 import typer
 
@@ -29,7 +31,69 @@ app.add_typer(models_app, name="models")
 app.add_typer(config_app, name="config")
 
 
-def up() -> None:
+def run_headless(
+    session: Any,
+    *,
+    stream: TextIO | None = None,
+    until: Callable[[Any], bool] | None = None,
+) -> None:
+    """Print the duplex event stream as one JSON object per line."""
+    output = stream or sys.stdout
+    subscriber = session.bus.subscribe()
+    session.start()
+    try:
+        while True:
+            event = subscriber.get()
+            output.write(
+                json.dumps(
+                    {"type": event.type, "data": event.data, "ts": event.ts},
+                    ensure_ascii=False,
+                    separators=(",", ":"),
+                )
+                + "\n"
+            )
+            output.flush()
+            if until is not None and until(event):
+                return
+    except KeyboardInterrupt:
+        return
+    finally:
+        session.stop()
+
+
+def up(
+    *,
+    headless: bool = False,
+    listen: str | None = None,
+    voice: bool | None = None,
+) -> None:
+    if listen is not None and listen not in {"always", "push_to_talk", "off"}:
+        raise typer.BadParameter(
+            "listen mode must be always, push_to_talk, or off",
+            param_hint="--listen",
+        )
+    config = load_config()
+    if listen is not None:
+        config["listen"]["mode"] = listen
+    if voice is not None:
+        config["reply"]["voice"] = voice
+    api.configure(config)
+
+    if headless:
+        from localdive.session.duplex import create_local_session
+
+        try:
+            session = create_local_session(
+                config,
+                listen_mode=str(config["listen"]["mode"]),
+                reply_voice=voice,
+            )
+            run_headless(session)
+        except Exception as error:
+            typer.echo(str(error))
+            raise typer.Exit(1) from None
+        return
+
     if not _display_available():
         typer.echo(
             "The overlay needs a desktop display. On Linux, use an X11 session or set DISPLAY."
@@ -42,8 +106,6 @@ def up() -> None:
         _warn_qt(error)
         raise typer.Exit(1) from None
 
-    config = load_config()
-    api.configure(config)
     try:
         run_up(config)
     except Exception as error:
@@ -58,9 +120,13 @@ def root(ctx: typer.Context) -> None:
 
 
 @app.command("up")
-def up_command() -> None:
+def up_command(
+    headless: bool = typer.Option(False, "--headless"),
+    listen: str | None = typer.Option(None, "--listen"),
+    voice: bool | None = typer.Option(None, "--voice/--no-voice"),
+) -> None:
     """Start the overlay, voice input, and hotkeys."""
-    up()
+    up(headless=headless, listen=listen, voice=voice)
 
 
 def _exit_with_error(result: dict[str, Any]) -> None:

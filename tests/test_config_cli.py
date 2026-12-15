@@ -1,4 +1,6 @@
 import builtins
+import io
+import json
 import re
 import sys
 from pathlib import Path
@@ -20,6 +22,8 @@ from localdive.config import (
 from localdive.events import EventBus
 from localdive.interfaces import Point
 from localdive.providers.detect import RuntimeInfo
+from localdive.session.events import Event
+from localdive.session.events import EventBus as SessionEventBus
 
 
 def test_profiles_are_complete_and_verified() -> None:
@@ -85,6 +89,13 @@ def test_config_round_trip_and_deep_merge(tmp_path: Path) -> None:
     assert loaded["planner"] == "decision"
     assert loaded["act_min_confidence"] == 0.6
     assert loaded["hotkeys"]["text_box"] == "ctrl+alt+l"
+    assert loaded["listen"] == {
+        "mode": "always",
+        "barge_in": "auto",
+        "partial_transcripts": False,
+        "partial_interval": 0.6,
+    }
+    assert loaded["reply"]["voice"] is True
 
 
 def test_profile_recommendation() -> None:
@@ -265,6 +276,70 @@ def test_no_command_runs_up(monkeypatch: pytest.MonkeyPatch) -> None:
 
     assert result.exit_code == 0
     assert called == [True]
+
+
+class FakeDuplexSession:
+    def __init__(self) -> None:
+        self.bus = SessionEventBus()
+        self.stopped = False
+
+    def start(self) -> None:
+        self.bus.publish(Event("session.state", {"listening": True}))
+        self.bus.publish(
+            Event("response.done", {"response_id": "response-1", "status": "completed"})
+        )
+
+    def stop(self) -> None:
+        self.stopped = True
+
+
+def test_headless_session_prints_one_json_object_per_event() -> None:
+    session = FakeDuplexSession()
+    output = io.StringIO()
+
+    cli.run_headless(
+        session,
+        stream=output,
+        until=lambda event: event.type == "response.done",
+    )
+
+    lines = [json.loads(line) for line in output.getvalue().splitlines()]
+    assert [line["type"] for line in lines] == ["session.state", "response.done"]
+    assert lines[0]["data"] == {"listening": True}
+    assert isinstance(lines[0]["ts"], float)
+    assert session.stopped is True
+
+
+def test_up_headless_passes_listen_and_voice_flags(monkeypatch: pytest.MonkeyPatch) -> None:
+    captured: dict[str, Any] = {}
+    session = FakeDuplexSession()
+    monkeypatch.setattr(api, "configure", lambda config: captured.update(config=config))
+
+    def create(config: dict[str, Any], *, listen_mode: str, reply_voice: bool) -> object:
+        captured.update(listen_mode=listen_mode, reply_voice=reply_voice)
+        return session
+
+    monkeypatch.setattr("localdive.session.duplex.create_local_session", create)
+    monkeypatch.setattr(cli, "run_headless", lambda current: captured.update(session=current))
+
+    result = CliRunner().invoke(
+        cli.app,
+        ["up", "--headless", "--listen", "off", "--no-voice"],
+    )
+
+    assert result.exit_code == 0
+    assert captured["listen_mode"] == "off"
+    assert captured["reply_voice"] is False
+    assert captured["config"]["listen"]["mode"] == "off"
+    assert captured["config"]["reply"]["voice"] is False
+    assert captured["session"] is session
+
+
+def test_up_rejects_unknown_listen_mode() -> None:
+    result = CliRunner().invoke(cli.app, ["up", "--headless", "--listen", "sometimes"])
+
+    assert result.exit_code == 2
+    assert "always, push_to_talk, or off" in result.output
 
 
 def test_do_prints_live_steps_and_asks_in_terminal(monkeypatch: pytest.MonkeyPatch) -> None:

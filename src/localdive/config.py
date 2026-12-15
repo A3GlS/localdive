@@ -22,6 +22,13 @@ _DEFAULTS: dict[str, Any] = {
     "cursor_speed": 0.2,
     "dry_run": False,
     "allow_risky": False,
+    "listen": {
+        "mode": "always",
+        "barge_in": "auto",
+        "partial_transcripts": False,
+        "partial_interval": 0.6,
+    },
+    "reply": {"voice": True},
     "hotkeys": {
         "push_to_talk": "ctrl+alt+space",
         "text_box": "ctrl+alt+l",
