@@ -1,3 +1,5 @@
+import builtins
+import sys
 from pathlib import Path
 from types import SimpleNamespace
 from typing import Any
@@ -354,6 +356,120 @@ def test_do_show_headless_prints_box_and_up_hint(monkeypatch: pytest.MonkeyPatch
     assert "Grounded Save at 20,30" in result.stdout
     assert "Target box: (10, 20, 30, 40)" in result.stdout
     assert "Run `localdive up` to see the pointer on screen." in result.stdout
+
+
+def fake_qt_import_failure(monkeypatch: pytest.MonkeyPatch) -> None:
+    real_import = builtins.__import__
+    real_find_spec = cli.importlib.util.find_spec
+
+    def fail_import(name: str, *args: Any, **kwargs: Any) -> Any:
+        if name == "PySide6.QtWidgets":
+            raise ImportError("libEGL.so.1: cannot open shared object file")
+        return real_import(name, *args, **kwargs)
+
+    monkeypatch.setattr(builtins, "__import__", fail_import)
+    monkeypatch.setattr(
+        cli.importlib.util,
+        "find_spec",
+        lambda name: object() if name == "PySide6" else real_find_spec(name),
+    )
+    monkeypatch.setenv("QT_QPA_PLATFORM", "offscreen")
+
+
+def test_point_qt_import_failure_is_headless_with_fix(monkeypatch: pytest.MonkeyPatch) -> None:
+    runtime = SimpleNamespace(bus=EventBus(), overlay=None)
+    fake_qt_import_failure(monkeypatch)
+    monkeypatch.setattr(api, "configure", lambda config: None)
+    monkeypatch.setattr(api, "_get_runtime", lambda: runtime)
+    monkeypatch.setattr(
+        api,
+        "locate",
+        lambda what: {
+            "ok": True,
+            "x": 20,
+            "y": 30,
+            "box": (10, 20, 30, 40),
+            "note": "",
+        },
+    )
+
+    result = CliRunner().invoke(cli.app, ["point", "Save"])
+
+    assert result.exit_code == 0
+    assert result.output.count("Warning: Qt is unavailable:") == 1
+    assert "libEGL.so.1" in result.output
+    assert "apt install libegl1" in result.output
+    assert "Pointed at 20,30" in result.output
+    assert "Traceback" not in result.output
+
+
+def test_do_qt_import_failure_runs_headless_with_fix(monkeypatch: pytest.MonkeyPatch) -> None:
+    runtime = SimpleNamespace(bus=EventBus(), overlay=None)
+    fake_qt_import_failure(monkeypatch)
+    monkeypatch.setattr(api, "configure", lambda config: None)
+    monkeypatch.setattr(api, "_get_runtime", lambda: runtime)
+    monkeypatch.setattr(
+        api,
+        "run_task",
+        lambda task, **kwargs: {"ok": True, "summary": "Finished"},
+    )
+
+    result = CliRunner().invoke(cli.app, ["do", "Click Save", "--yolo"])
+
+    assert result.exit_code == 0
+    assert result.output.count("Warning: Qt is unavailable:") == 1
+    assert "libEGL.so.1" in result.output
+    assert "apt install libegl1" in result.output
+    assert "Finished" in result.output
+    assert "Traceback" not in result.output
+
+
+def test_up_qt_import_failure_exits_cleanly_with_fix(monkeypatch: pytest.MonkeyPatch) -> None:
+    fake_qt_import_failure(monkeypatch)
+
+    result = CliRunner().invoke(cli.app, ["up"])
+
+    assert result.exit_code == 1
+    assert result.output.count("Warning: Qt is unavailable:") == 1
+    assert "libEGL.so.1" in result.output
+    assert "apt install libegl1" in result.output
+    assert "Traceback" not in result.output
+
+
+def test_doctor_reports_qt_import_failure_and_fix(monkeypatch: pytest.MonkeyPatch) -> None:
+    fake_qt_import_failure(monkeypatch)
+    monkeypatch.setattr(cli, "detect_runtimes", lambda: [])
+    monkeypatch.setattr(cli, "load_config", lambda: profile_config("tiny"))
+
+    result = CliRunner().invoke(cli.app, ["doctor"])
+
+    assert result.exit_code == 0
+    assert "FIX Overlay:" in result.output
+    assert "libEGL.so.1" in result.output
+    assert "apt install libegl1" in result.output
+    assert "Traceback" not in result.output
+
+
+def test_up_qt_platform_failure_exits_cleanly(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setenv("QT_QPA_PLATFORM", "offscreen")
+
+    def fail_start() -> Any:
+        raise RuntimeError('could not load the Qt platform plugin "xcb"')
+
+    monkeypatch.setattr(cli, "_qt_application", fail_start)
+    monkeypatch.setitem(
+        sys.modules,
+        "localdive.overlay.app",
+        SimpleNamespace(run_up=lambda config: 0),
+    )
+
+    result = CliRunner().invoke(cli.app, ["up"])
+
+    assert result.exit_code == 1
+    assert result.output.count("Warning: Qt is unavailable:") == 1
+    assert "could not load the Qt platform plugin" in result.output
+    assert "Install the Qt system libraries" in result.output
+    assert "Traceback" not in result.output
 
 
 def test_models_pull_runs_ollama_for_each_profile_model(

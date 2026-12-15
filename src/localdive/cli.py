@@ -30,14 +30,25 @@ app.add_typer(config_app, name="config")
 
 
 def up() -> None:
-    if importlib.util.find_spec("PySide6") is None:
-        typer.echo('PySide6 is missing. Install it with: uv tool install "localdive[ui]"')
+    if not _display_available():
+        typer.echo(
+            "The overlay needs a desktop display. On Linux, use an X11 session or set DISPLAY."
+        )
         raise typer.Exit(1)
-    from localdive.overlay.app import run_up
+    try:
+        _qt_application()
+        from localdive.overlay.app import run_up
+    except Exception as error:
+        _warn_qt(error)
+        raise typer.Exit(1) from None
 
     config = load_config()
     api.configure(config)
-    run_up(config)
+    try:
+        run_up(config)
+    except Exception as error:
+        _warn_qt(error)
+        raise typer.Exit(1) from None
 
 
 @app.callback(invoke_without_command=True)
@@ -77,6 +88,26 @@ def _qt_application() -> Any:
     return QApplication.instance() or QApplication([])
 
 
+def _qt_detail(error: Exception) -> str:
+    return " ".join(str(error).split()) or type(error).__name__
+
+
+def _qt_fix(detail: str) -> str:
+    if "No module named" in detail and "PySide6" in detail:
+        return 'Install the UI extra with: uv tool install "localdive[ui]".'
+    if "libEGL.so" in detail:
+        return "Install libegl1 (Debian/Ubuntu: apt install libegl1)."
+    return (
+        "Install the Qt system libraries for your OS and check the Qt platform plugin "
+        "and display settings."
+    )
+
+
+def _warn_qt(error: Exception) -> None:
+    detail = _qt_detail(error)
+    typer.echo(f"Warning: Qt is unavailable: {detail} Fix: {_qt_fix(detail)}")
+
+
 class _TemporaryOverlay:
     def __init__(self, application: Any, pointer: Any) -> None:
         self._application = application
@@ -84,7 +115,9 @@ class _TemporaryOverlay:
         self._shown = False
         self.failed = False
 
-    def _fail(self) -> None:
+    def _fail(self, error: Exception) -> None:
+        if not self.failed:
+            _warn_qt(error)
         self.failed = True
         try:
             self._pointer.clear()
@@ -101,8 +134,8 @@ class _TemporaryOverlay:
                 self._pointer.show_box(point.box, label or point.note)
             self._shown = True
             self._application.processEvents()
-        except Exception:
-            self._fail()
+        except Exception as error:
+            self._fail(error)
 
     def show_box(self, box: tuple[int, int, int, int], label: str = "") -> None:
         if self.failed:
@@ -111,8 +144,8 @@ class _TemporaryOverlay:
             self._pointer.show_box(box, label)
             self._shown = True
             self._application.processEvents()
-        except Exception:
-            self._fail()
+        except Exception as error:
+            self._fail(error)
 
     def clear(self) -> None:
         if self.failed:
@@ -120,8 +153,8 @@ class _TemporaryOverlay:
         try:
             self._pointer.clear()
             self._application.processEvents()
-        except Exception:
-            self._fail()
+        except Exception as error:
+            self._fail(error)
 
     def set_status(self, status: str) -> None:
         pass
@@ -140,8 +173,8 @@ class _TemporaryOverlay:
                     time.sleep(0.02)
             self._pointer.clear()
             self._application.processEvents()
-        except Exception:
-            self._fail()
+        except Exception as error:
+            self._fail(error)
 
 
 def _attach_temporary_overlay(runtime: api.Runtime) -> _TemporaryOverlay | None:
@@ -153,7 +186,8 @@ def _attach_temporary_overlay(runtime: api.Runtime) -> _TemporaryOverlay | None:
 
         pointer = PointerOverlay()
         pointer.sync_screens()
-    except Exception:
+    except Exception as error:
+        _warn_qt(error)
         return None
     overlay = _TemporaryOverlay(application, pointer)
     runtime.overlay = overlay
@@ -218,7 +252,7 @@ def do(
     runtime = api._get_runtime()
     _attach_live_log(runtime)
     had_overlay = runtime.overlay is not None
-    temporary = _attach_temporary_overlay(runtime) if show and not had_overlay else None
+    temporary = _attach_temporary_overlay(runtime) if not had_overlay else None
     try:
         with api._with_task_confirmer(_terminal_confirm):
             result = api.run_task(
@@ -389,6 +423,28 @@ class Check:
     fix: str = ""
 
 
+def _overlay_check() -> Check:
+    try:
+        if importlib.util.find_spec("PySide6") is None:
+            return Check(
+                "Overlay",
+                True,
+                "Optional extra ui is not installed",
+                'Install "localdive[ui]".',
+            )
+        if not _display_available():
+            return Check(
+                "Overlay",
+                True,
+                "PySide6 is installed; Qt startup was not checked without a display",
+            )
+        _qt_application()
+    except Exception as error:
+        detail = _qt_detail(error)
+        return Check("Overlay", False, f"Qt could not start: {detail}", _qt_fix(detail))
+    return Check("Overlay", True, "PySide6 and Qt startup are available")
+
+
 def _permission_checks() -> list[Check]:
     if sys.platform == "win32":
         import ctypes
@@ -535,6 +591,9 @@ def doctor_checks(voice: bool = False) -> list[Check]:
         ("Overlay", "PySide6", "ui"),
         ("Voice runtime", "sherpa_onnx", "voice"),
     ):
+        if name == "Overlay":
+            checks.append(_overlay_check())
+            continue
         installed = importlib.util.find_spec(module) is not None
         optional = bool(extra)
         checks.append(
