@@ -1,0 +1,66 @@
+- name: bug
+  color: "b25f5f"
+  description: Something does not work as expected.
+- name: enhancement
+  color: "5f8a6b"
+  description: A new capability or an improvement to an existing one.
+- name: documentation
+  color: "5f7d9a"
+  description: Docs, guides and examples.
+- name: good first issue
+  color: "7a9a7e"
+  description: Small, scoped and ready for a newcomer.
+- name: help wanted
+  color: "7f6f99"
+  description: Needs a contributor with time and context.
+- name: question
+  color: "6f8a8a"
+  description: A question that needs an answer.
+- name: duplicate
+  color: "8a8f94"
+  description: Already reported or tracked elsewhere.
+- name: wontfix
+  color: "9a8c7a"
+  description: Out of scope or not planned.
+- name: roadmap
+  color: "5d6f8c"
+  description: A larger direction that spans several changes.
+- name: "platform: windows"
+  color: "5d7a99"
+  description: Windows specific.
+- name: "platform: macos"
+  color: "5d8a8a"
+  description: macOS specific.
+- name: "platform: linux"
+  color: "6f8a6f"
+  description: Linux specific, including display server behavior.
+- name: "area: voice"
+  color: "a08a6a"
+  description: Speech to text, text to speech, VAD, push to talk.
+- name: "area: overlay"
+  color: "a08a6a"
+  description: Pill, pointer layer, confirm dialog, theme.
+- name: "area: grounding"
+  color: "a08a6a"
+  description: Turning a target description into coordinates.
+- name: "area: agent"
+  color: "a08a6a"
+  description: Agent loop, tools and prompts.
+- name: "area: mcp"
+  color: "a08a6a"
+  description: MCP server and client snippets.
+- name: "area: hermes"
+  color: "a08a6a"
+  description: Hermes Agent plugin and profile.
+- name: "area: docs"
+  color: "a08a6a"
+  description: Written documentation and site pages.
+- name: "area: install"
+  color: "a08a6a"
+  description: Packaging, installers and setup.
+- name: model support
+  color: "8a7f9a"
+  description: A model or runtime that should work with localdive.
+- name: needs repro
+  color: "a98b5f"
+  description: Waiting for a reproduction or more detail.

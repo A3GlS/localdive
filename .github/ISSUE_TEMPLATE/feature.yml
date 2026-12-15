@@ -1,0 +1,43 @@
+name: Feature request
+description: Suggest a change or a new capability.
+title: "[feature]: "
+labels: ["enhancement"]
+body:
+  - type: textarea
+    id: problem
+    attributes:
+      label: The problem
+      description: What are you trying to do that localdive cannot do today?
+    validations:
+      required: true
+  - type: textarea
+    id: proposal
+    attributes:
+      label: What you want
+      description: Describe the behavior you expect. One concrete example helps.
+    validations:
+      required: true
+  - type: textarea
+    id: workaround
+    attributes:
+      label: Workarounds tried
+      description: Other tools, config changes or manual steps you use now.
+  - type: dropdown
+    id: platform
+    attributes:
+      label: Where this matters
+      options:
+        - All platforms
+        - Windows
+        - macOS
+        - Linux
+        - Not platform specific
+    validations:
+      required: true
+  - type: textarea
+    id: security
+    attributes:
+      label: Privacy and security implications
+      description: Would this send data off the machine, request new permissions, or act without confirmation?
+    validations:
+      required: true

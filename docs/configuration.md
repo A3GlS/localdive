@@ -1,0 +1,133 @@
+# Configuration
+
+localdive reads TOML from the platform-specific user config directory. Print the exact path on your system:
+
+```sh
+localdive config path
+```
+
+Inspect the effective configuration after profile defaults and your overrides are merged:
+
+```sh
+localdive config show
+```
+
+Create or edit the file with:
+
+```sh
+localdive config edit
+```
+
+The edit command uses `EDITOR`, splitting its value into a command and arguments. It falls back to `vi`.
+
+## Example
+
+This example selects the balanced profile and shows its shipped model values. You can keep only the keys you want to override. Missing profile sections and values come from `src/localdive/models.toml` and `src/localdive/config.py`.
+
+```toml
+profile = "balanced"
+max_side = 1280
+max_steps = 25
+cursor_speed = 0.2
+dry_run = false
+allow_risky = false
+
+[brain]
+runtime = "ollama"
+model = "qwen3.5:4b"
+vision = true
+
+[eyes]
+runtime = "ollama"
+model = "mertkayacs/deixis-4b:q4_k_m"
+adapter = "deixis"
+vision = true
+
+[stt]
+engine = "sherpa-onnx"
+model = "csukuangfj/sherpa-onnx-moonshine-base-en-int8"
+
+[tts]
+engine = "sherpa-onnx"
+model = "csukuangfj/kokoro-int8-multi-lang-v1_1"
+voice = "af_heart"
+
+[hotkeys]
+push_to_talk = "ctrl+alt+space"
+text_box = "ctrl+alt+l"
+stop = "escape escape"
+```
+
+## General keys
+
+| Key | Type and default | Meaning |
+|---|---|---|
+| `profile` | String, `balanced` | Selects `tiny`, `balanced`, `max` or `hermes` |
+| `max_side` | Integer, `1280` | Longest screenshot side sent to a model, in pixels |
+| `max_steps` | Integer, `25` | Maximum agent steps for `localdive do` |
+| `cursor_speed` | Float, `0.2` | Ghost cursor movement setting for the overlay |
+| `dry_run` | Boolean, `false` | Plan actions without sending mouse or keyboard input |
+| `allow_risky` | Boolean, `false` | Allow actions that would otherwise need confirmation |
+| `yolo` | Boolean, unset | Additional risk override used by the CLI and policy |
+| `action_log` | String, platform data path | Overrides the JSONL action log location |
+
+Use `allow_risky` for a persistent configuration choice. The CLI sets `yolo` for the current invocation when you pass `--yolo`. Both are false by default. See [safety](safety.md) before enabling either one.
+
+The default action log is `actions.jsonl` below the `localdive` directory in the platformdirs user data directory. It stays on your machine.
+
+## Brain keys
+
+| Key | Type and default | Meaning |
+|---|---|---|
+| `brain.runtime` | String, `ollama` | Runtime name used to select a loopback endpoint |
+| `brain.model` | String, profile value | Model identifier supplied to the server |
+| `brain.vision` | Boolean, profile value | Whether screenshot image parts are sent to the brain |
+| `brain.base_url` | String, runtime default | OpenAI-compatible `/v1` base URL override |
+| `brain.timeout` | Float, `60.0` | Request timeout in seconds |
+
+Known runtime names are `ollama`, `lmstudio`, `llama.cpp`, `mlx-vlm` and `vllm`. A custom runtime requires `base_url`.
+
+## Eyes keys
+
+| Key | Type and default | Meaning |
+|---|---|---|
+| `eyes.runtime` | String, `ollama` | Runtime used by the grounding model |
+| `eyes.model` | String, profile value | Grounding model identifier |
+| `eyes.adapter` | String, `deixis` in shipped profiles | Output parser: `deixis`, `holo`, `uitars` or `generic-json` |
+| `eyes.vision` | Boolean, `true` in shipped profiles | Enables image input for the eyes |
+| `eyes.base_url` | String, runtime default | OpenAI-compatible `/v1` base URL override |
+| `eyes.timeout` | Float, `60.0` | Request timeout in seconds |
+
+See [models](models.md) for a custom server example. The runtime API can also reuse the brain with `generic-json` when it receives an empty eyes mapping directly.
+
+## Profile verification metadata
+
+The `verified` key appears inside `brain`, `eyes`, `stt` and `tts` in shipped profiles. It is a boolean source-verification marker from `models.toml`. Each section also preserves this value in the effective configuration. It does not change runtime behavior.
+
+## Voice keys
+
+| Key | Type and default | Meaning |
+|---|---|---|
+| `stt.engine` | String, `sherpa-onnx` | Speech recognition engine |
+| `stt.model` | String, profile value | STT model tag |
+| `tts.engine` | String, `sherpa-onnx` | Speech synthesis engine |
+| `tts.model` | String, profile value | TTS model tag |
+| `tts.voice` | String, profile value | Speaker or voice name |
+
+See [voice](voice.md) for registry behavior and [models](models.md) for every profile tag.
+
+## Hotkey keys
+
+| Key | Shipped value | Meaning |
+|---|---|---|
+| `hotkeys.push_to_talk` | `ctrl+alt+space` | Hold to record, release to transcribe |
+| `hotkeys.text_box` | `ctrl+alt+l` | Open the overlay text box |
+| `hotkeys.stop` | `escape escape` | Stop with a double Escape press |
+
+On macOS, the voice session names the push-to-talk chord `ctrl+option+space`. The listener treats Option as Alt. Stop uses a 600 ms double-tap window.
+
+Hotkey modifiers are `ctrl`, `alt`, `shift` and `cmd`. Common aliases such as `control`, `option`, `command`, `win`, `return` and `escape` are normalized by the listener.
+
+## Installer environment variable
+
+`LOCALDIVE_SPEC` is read by `scripts/install.sh` and `scripts/install.ps1`. It overrides the package source with a local path, wheel or another requirement accepted by `uv tool install`. It is not a localdive runtime configuration key.

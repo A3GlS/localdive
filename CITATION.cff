@@ -1,0 +1,19 @@
+cff-version: 1.2.0
+message: "If you use localdive in research, cite it as below."
+title: "localdive"
+abstract: "An open source, local computer-use agent for Windows, macOS and Linux. Local models see the screen, point, click, type, listen and talk."
+type: software
+authors:
+  - family-names: "Kaya"
+    given-names: "Mert"
+    affiliation: "Eschatia Labs"
+license: "Apache-2.0"
+repository-code: "https://github.com/EschatiaLabs/localdive"
+url: "https://localdive.mertkayacs.com"
+version: "0.1.0"
+keywords:
+  - "computer use"
+  - "desktop automation"
+  - "local models"
+  - "voice assistant"
+  - "MCP"

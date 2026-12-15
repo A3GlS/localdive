@@ -1,0 +1,51 @@
+name: Model support
+description: Ask for a model or runtime to work with localdive.
+title: "[model]: "
+labels: ["model support"]
+body:
+  - type: input
+    id: model
+    attributes:
+      label: Model name and tag
+      description: Use the exact tag from the model page.
+      placeholder: "e.g. eschatialabs/Deixis-0.8B-GGUF:Q4_K_M"
+    validations:
+      required: true
+  - type: input
+    id: size
+    attributes:
+      label: Download size and memory use
+      placeholder: "e.g. 0.9 GB download, about 2 GB RAM"
+    validations:
+      required: true
+  - type: input
+    id: runtime
+    attributes:
+      label: Runtime and version
+      placeholder: "e.g. Ollama 0.12.3, llama.cpp b6018, mlx-vlm 0.1.8"
+    validations:
+      required: true
+  - type: input
+    id: link
+    attributes:
+      label: Model card link
+      placeholder: "https://huggingface.co/..."
+    validations:
+      required: true
+  - type: textarea
+    id: role
+    attributes:
+      label: What it should do in localdive
+      description: Brain, eyes (grounding), speech to text, text to speech, or several roles.
+    validations:
+      required: true
+  - type: textarea
+    id: tried
+    attributes:
+      label: What you tried
+      description: Prompts, adapter names and output you saw. Remove private text.
+  - type: input
+    id: hardware
+    attributes:
+      label: Hardware
+      placeholder: "e.g. RTX 4070 12 GB, Apple M2 16 GB, Ryzen 7 CPU only"

@@ -1,0 +1,36 @@
+title: "[Idea] "
+labels: ["enhancement"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Big ideas are welcome here. A clear problem and one example beat a long spec.
+        Small, concrete tasks can go straight to the feature request form.
+  - type: textarea
+    id: problem
+    attributes:
+      label: The problem
+      description: What does the user struggle with today?
+    validations:
+      required: true
+  - type: textarea
+    id: idea
+    attributes:
+      label: The idea
+      description: What should happen, and what stays the same?
+    validations:
+      required: true
+  - type: textarea
+    id: tradeoffs
+    attributes:
+      label: Tradeoffs
+      description: Local compute, permissions, privacy, maintenance. What gets harder?
+  - type: dropdown
+    id: scope
+    attributes:
+      label: Scope
+      options:
+        - Small change to an existing feature
+        - New feature in the current architecture
+        - New subsystem or platform
+        - Not sure

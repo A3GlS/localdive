@@ -1,0 +1,45 @@
+# Frequently asked questions
+
+## Is there a free alternative to OpenAI Skydive?
+
+localdive is free and Apache-2.0 licensed. It runs models on your hardware and needs no subscription or account. Hardware and power costs remain yours, and model weights can have separate terms. See the [Skydive comparison](comparison.md).
+
+## Does localdive work on Windows, macOS and Linux?
+
+Yes. Windows standard and elevated permission boundaries are documented in [install](install.md). macOS needs Screen Recording and Accessibility, plus Microphone for voice. Linux supports X11, with X11 or XWayland recommended under Wayland.
+
+## Which models does localdive need?
+
+The shipped profiles pair Qwen or Hermes brains with Deixis eyes through Ollama. `tiny` targets 8 GB RAM, `balanced` and `hermes` target 16 GB, and `max` targets a 24 GB GPU or Apple Silicon with 32 GB RAM. Exact tags are listed in [models](models.md).
+
+You can use another OpenAI-compatible server and select a matching grounding adapter.
+
+## Does anything leave my computer?
+
+With local endpoints, localdive sends screenshots, audio and prompts only to processes on your machine. It has no telemetry and needs no account. Installation and initial model downloads require network access.
+
+A remote model endpoint receives the prompts and images you send it. An MCP client receives tool results, so a hosted agent can also send screenshots or transcripts to its provider. Apps controlled by localdive retain their own network behavior.
+
+## Does localdive work offline?
+
+After the application, Ollama models and required voice assets are downloaded, local endpoints can run offline. The first installation and model downloads need a connection. There is no cloud fallback or account check.
+
+## Can Claude, Codex, OpenCode or Hermes use localdive?
+
+Yes. They can start localdive as a local MCP server. Claude Desktop, Cursor, VS Code, Windsurf, Zed, Goose, Continue and LM Studio also have snippets indexed in [docs/integrations](integrations/README.md). Hermes Agent has an additional native plugin documented in [hermes](hermes.md).
+
+## How is localdive different from Clicky?
+
+The open source Clicky repository is a macOS voice companion and tutor whose documented pipeline uses Claude, AssemblyAI and ElevenLabs. localdive runs its model and voice pipeline locally, supports three desktop operating systems, combines Do with Show me, and exposes MCP and Hermes integrations. The separate HeyClicky service has its own product behavior and pricing. See [comparison](comparison.md).
+
+## Can localdive click without asking first?
+
+Low-risk actions can run directly under your task. The policy requires confirmation for actions such as sending, deleting, paying, installing, terminal input and credential entry. `--dry-run` previews input. `--yolo`, `--allow-risky` and the persistent risk config remove confirmation, so use them deliberately.
+
+## How do I stop a task?
+
+Press Escape twice within 600 ms, click Stop, press Ctrl+C or say "stop" in a voice session. The actuator checks the stop flag before each low-level input event.
+
+## What works on Wayland?
+
+This release supports X11 fully. Under Wayland, use an X11 session or XWayland and run `localdive doctor`. Native portal and ydotool backends are on the [roadmap](../ROADMAP.md).

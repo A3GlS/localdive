@@ -1,0 +1,14 @@
+extensions:
+  localdive:
+    name: localdive
+    type: stdio
+    cmd: uvx
+    args:
+      - --from
+      - localdive @ git+https://github.com/EschatiaLabs/localdive
+      - localdive
+      - mcp
+    # After the first PyPI release:
+    # args: [localdive, mcp]
+    enabled: true
+    timeout: 300

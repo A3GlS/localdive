@@ -1,0 +1,9 @@
+{
+  "mcpServers": {
+    "localdive": {
+      "type": "stdio",
+      "command": "uvx",
+      "args": ["--from", "localdive @ git+https://github.com/EschatiaLabs/localdive", "localdive", "mcp"]
+    }
+  }
+}

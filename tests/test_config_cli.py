@@ -1,0 +1,245 @@
+from pathlib import Path
+from types import SimpleNamespace
+from typing import Any
+
+import pytest
+from typer.testing import CliRunner
+
+from localdive import api, cli
+from localdive.config import available_profiles, load_config, profile_config, save_config
+from localdive.events import EventBus
+from localdive.interfaces import Point
+from localdive.providers.detect import RuntimeInfo
+
+
+def test_profiles_are_complete_and_verified() -> None:
+    profiles = available_profiles()
+
+    assert set(profiles) == {"tiny", "balanced", "max", "hermes"}
+    assert {name: profile["brain"]["model"] for name, profile in profiles.items()} == {
+        "tiny": "qwen3.5:2b",
+        "balanced": "qwen3.5:4b",
+        "max": "qwen3.5:27b",
+        "hermes": "hermes3:8b",
+    }
+    for name, profile in profiles.items():
+        for section in ("brain", "eyes", "stt", "tts"):
+            assert profile[section]["verified"] is True
+        assert profile["brain"]["runtime"] == "ollama"
+        assert profile["brain"]["vision"] is (name != "hermes")
+        assert profile["eyes"]["adapter"] == "deixis"
+        assert profile["eyes"]["model"].endswith(":q4_k_m")
+    assert "one model active" in profiles["tiny"]["description"]
+
+
+def test_config_round_trip_and_deep_merge(tmp_path: Path) -> None:
+    path = tmp_path / "config.toml"
+    config = profile_config("tiny")
+    config["max_side"] = 640
+    config["brain"]["timeout"] = 12
+    save_config(config, path)
+
+    loaded = load_config(path)
+
+    assert loaded["profile"] == "tiny"
+    assert loaded["max_side"] == 640
+    assert loaded["brain"]["timeout"] == 12
+    assert loaded["brain"]["model"] == "qwen3.5:2b"
+    assert loaded["eyes"]["adapter"] == "deixis"
+    assert loaded["hotkeys"]["text_box"] == "ctrl+alt+l"
+
+
+def test_profile_recommendation() -> None:
+    assert cli.recommend_profile(8) == "tiny"
+    assert cli.recommend_profile(16) == "balanced"
+    assert cli.recommend_profile(16, 24) == "max"
+    assert cli.recommend_profile(32, apple_silicon=True) == "max"
+
+
+def test_setup_preview_prints_commands_without_pulling(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setattr(cli, "detect_runtimes", lambda: [])
+    monkeypatch.setattr(cli, "system_ram_gb", lambda: 16.0)
+    monkeypatch.setattr(cli, "gpu_memory_gb", lambda: 0.0)
+    monkeypatch.setattr(
+        cli,
+        "_pull_models",
+        lambda profile: pytest.fail("Preview must not pull models"),
+    )
+
+    result = CliRunner().invoke(cli.app, ["setup"])
+
+    assert result.exit_code == 0
+    assert "Recommended profile: balanced" in result.stdout
+    assert "Command: ollama pull qwen3.5:4b" in result.stdout
+    assert "Command: ollama pull mertkayacs/deixis-4b:q4_k_m" in result.stdout
+
+
+def test_setup_yes_pulls_and_saves(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    pulled: list[str] = []
+    monkeypatch.setattr(cli, "detect_runtimes", lambda: [])
+    monkeypatch.setattr(cli, "system_ram_gb", lambda: 8.0)
+    monkeypatch.setattr(cli, "gpu_memory_gb", lambda: 0.0)
+    monkeypatch.setattr(cli, "_pull_models", pulled.append)
+    destination = tmp_path / "config.toml"
+
+    def fake_save(config: dict[str, Any]) -> Path:
+        destination.write_text("saved")
+        return destination
+
+    monkeypatch.setattr(cli, "save_config", fake_save)
+    result = CliRunner().invoke(cli.app, ["setup", "--yes"])
+
+    assert result.exit_code == 0
+    assert pulled == ["tiny"]
+    assert destination.exists()
+
+
+def test_doctor_reports_runtime_models_and_display(monkeypatch: pytest.MonkeyPatch) -> None:
+    config = profile_config("balanced")
+    models = [config["brain"]["model"], config["eyes"]["model"]]
+    monkeypatch.setattr(
+        cli,
+        "detect_runtimes",
+        lambda: [RuntimeInfo("ollama", "http://127.0.0.1:11434/v1", models)],
+    )
+    monkeypatch.setattr(cli, "load_config", lambda: config)
+    monkeypatch.setattr(cli.sys, "platform", "linux")
+    monkeypatch.setenv("DISPLAY", ":99")
+    monkeypatch.delenv("WAYLAND_DISPLAY", raising=False)
+
+    result = CliRunner().invoke(cli.app, ["doctor"])
+
+    assert result.exit_code == 0
+    assert "OK Display: X11" in result.stdout
+    assert "OK Model brain" in result.stdout
+    assert "OK Model eyes" in result.stdout
+    assert "Traceback" not in result.stdout
+
+
+def test_do_passes_mode_and_safety_flags(monkeypatch: pytest.MonkeyPatch) -> None:
+    captured: dict[str, Any] = {}
+
+    def configure(config: dict[str, Any]) -> None:
+        captured["config"] = config
+
+    def run_task(goal: str, mode: str, max_steps: int) -> dict[str, Any]:
+        captured.update(goal=goal, mode=mode, max_steps=max_steps)
+        return {"ok": True, "summary": "Finished"}
+
+    monkeypatch.setattr(api, "configure", configure)
+    monkeypatch.setattr(api, "run_task", run_task)
+    runtime = SimpleNamespace(bus=EventBus(), overlay=None)
+    monkeypatch.setattr(api, "_get_runtime", lambda: runtime)
+
+    result = CliRunner().invoke(
+        cli.app,
+        ["do", "Guide me", "--show", "--dry-run", "--yolo", "--profile", "hermes"],
+    )
+
+    assert result.exit_code == 0
+    assert captured["goal"] == "Guide me"
+    assert captured["mode"] == "show"
+    assert captured["max_steps"] == 25
+    assert captured["config"]["profile"] == "hermes"
+    assert captured["config"]["dry_run"] is True
+    assert captured["config"]["yolo"] is True
+
+
+def test_no_command_runs_up(monkeypatch: pytest.MonkeyPatch) -> None:
+    called: list[bool] = []
+    monkeypatch.setattr(cli, "up", lambda: called.append(True))
+
+    result = CliRunner().invoke(cli.app, [])
+
+    assert result.exit_code == 0
+    assert called == [True]
+
+
+def test_do_prints_live_steps_and_asks_in_terminal(monkeypatch: pytest.MonkeyPatch) -> None:
+    runtime = SimpleNamespace(bus=EventBus(), overlay=None)
+    approved: list[bool] = []
+    monkeypatch.setattr(api, "configure", lambda config: None)
+    monkeypatch.setattr(api, "_get_runtime", lambda: runtime)
+
+    def run_task(goal: str, mode: str, max_steps: int) -> dict[str, Any]:
+        runtime.bus.emit("step", step=1, max_steps=max_steps)
+        runtime.bus.emit("action", status="planned", action="click", step=1)
+        confirmer = api._task_confirmer.get()
+        assert confirmer is not None
+        approved.append(confirmer("Allow click?"))
+        return {"ok": True, "summary": "Finished"}
+
+    monkeypatch.setattr(api, "run_task", run_task)
+    result = CliRunner().invoke(cli.app, ["do", "Click Send"], input="\n")
+
+    assert result.exit_code == 0
+    assert approved == [False]
+    assert "Step 1/25" in result.stdout
+    assert "click: planned" in result.stdout
+    assert "Allow click?" in result.stdout
+    assert "[y/N]" in result.stdout
+
+
+def test_point_supports_safety_flags_and_live_log(monkeypatch: pytest.MonkeyPatch) -> None:
+    captured: dict[str, Any] = {}
+    runtime = SimpleNamespace(bus=EventBus(), overlay=None)
+    monkeypatch.setattr(api, "_get_runtime", lambda: runtime)
+    monkeypatch.setattr(api, "configure", lambda config: captured.update(config))
+
+    def locate(what: str) -> dict[str, Any]:
+        runtime.bus.emit("point", point=Point(4, 5), target=what, note="")
+        return {"ok": True, "x": 4, "y": 5}
+
+    monkeypatch.setattr(api, "point", locate)
+    result = CliRunner().invoke(
+        cli.app,
+        ["point", "Save", "--dry-run", "--yolo", "--profile", "hermes"],
+    )
+
+    assert result.exit_code == 0
+    assert captured["profile"] == "hermes"
+    assert captured["dry_run"] is True
+    assert captured["yolo"] is True
+    assert "Locating Save" in result.stdout
+    assert "Grounded Save at 4,5" in result.stdout
+    assert "Pointed at 4,5" in result.stdout
+
+
+def test_models_pull_runs_ollama_for_each_profile_model(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    commands: list[list[str]] = []
+    monkeypatch.setattr(cli.shutil, "which", lambda name: "/usr/bin/ollama")
+
+    def run(command: list[str], check: bool) -> SimpleNamespace:
+        assert check is False
+        commands.append(command)
+        return SimpleNamespace(returncode=0)
+
+    monkeypatch.setattr(cli.subprocess, "run", run)
+    monkeypatch.setattr(cli, "save_config", lambda config: None)
+    result = CliRunner().invoke(cli.app, ["models", "pull", "balanced"])
+
+    assert result.exit_code == 0
+    assert commands == [
+        ["/usr/bin/ollama", "pull", "qwen3.5:4b"],
+        ["/usr/bin/ollama", "pull", "mertkayacs/deixis-4b:q4_k_m"],
+    ]
+    assert result.stdout.count("Running ollama pull") == 2
+
+
+def test_config_path_show_and_version(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> None:
+    monkeypatch.setattr(cli, "config_path", lambda: tmp_path / "settings.toml")
+    monkeypatch.setattr(cli, "load_config", lambda: profile_config("tiny"))
+    runner = CliRunner()
+
+    path_result = runner.invoke(cli.app, ["config", "path"])
+    show_result = runner.invoke(cli.app, ["config", "show"])
+    version_result = runner.invoke(cli.app, ["version"])
+
+    assert str(tmp_path / "settings.toml") in path_result.stdout
+    assert 'model = "qwen3.5:2b"' in show_result.stdout
+    assert version_result.stdout.strip() == "0.1.0"

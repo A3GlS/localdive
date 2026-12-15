@@ -1,0 +1,44 @@
+name: Integration request
+description: Connect localdive to a tool, client or agent.
+title: "[integration]: "
+labels: ["enhancement"]
+body:
+  - type: input
+    id: tool
+    attributes:
+      label: Tool or agent
+      placeholder: "e.g. Raycast, Goose, Obsidian"
+    validations:
+      required: true
+  - type: input
+    id: link
+    attributes:
+      label: Link to its documentation
+      placeholder: "https://..."
+    validations:
+      required: true
+  - type: dropdown
+    id: direction
+    attributes:
+      label: How it would connect
+      options:
+        - The tool calls localdive tools through MCP
+        - The tool calls localdive through the Python API
+        - localdive calls the tool
+        - Not sure
+    validations:
+      required: true
+  - type: textarea
+    id: how
+    attributes:
+      label: How it would work
+      description: The user story and the calls you expect on each side.
+    validations:
+      required: true
+  - type: textarea
+    id: permissions
+    attributes:
+      label: What the integration would be allowed to do
+      description: Screen capture, clicks, typing, audio, files. Say which parts need confirmation.
+    validations:
+      required: true

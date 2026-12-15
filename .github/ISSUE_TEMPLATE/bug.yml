@@ -1,0 +1,120 @@
+name: Bug report
+description: Report something that does not work as expected.
+title: "[bug]: "
+labels: ["bug", "needs repro"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Run `localdive doctor` first and paste the full output below. It answers most setup questions.
+        Remove private text, user names and paths before posting.
+  - type: dropdown
+    id: os
+    attributes:
+      label: Operating system
+      options:
+        - Windows 11
+        - Windows 10
+        - macOS 15
+        - macOS 14
+        - Linux
+        - Other
+    validations:
+      required: true
+  - type: input
+    id: os_version
+    attributes:
+      label: OS version and architecture
+      placeholder: "e.g. Ubuntu 24.04, x86_64"
+    validations:
+      required: true
+  - type: dropdown
+    id: display
+    attributes:
+      label: Display server
+      description: Linux only. Pick "Not Linux" on other systems.
+      options:
+        - Not Linux
+        - X11
+        - Wayland
+        - Not sure
+    validations:
+      required: true
+  - type: input
+    id: python
+    attributes:
+      label: Python version
+      placeholder: "e.g. 3.12.4"
+    validations:
+      required: true
+  - type: dropdown
+    id: install
+    attributes:
+      label: Install method
+      options:
+        - uv tool install
+        - pipx
+        - pip in a virtual environment
+        - From source with uv sync
+        - Other
+    validations:
+      required: true
+  - type: input
+    id: version
+    attributes:
+      label: localdive version
+      description: Paste the output of `localdive version`.
+      placeholder: "e.g. localdive 0.1.0"
+    validations:
+      required: true
+  - type: dropdown
+    id: profile
+    attributes:
+      label: Model profile
+      options:
+        - tiny
+        - balanced
+        - max
+        - hermes
+        - Custom config
+    validations:
+      required: true
+  - type: input
+    id: runtime
+    attributes:
+      label: Model runtime
+      description: Where the models run, with the version.
+      placeholder: "e.g. Ollama 0.12.3, LM Studio 0.3.29, llama.cpp b6018"
+    validations:
+      required: true
+  - type: textarea
+    id: doctor
+    attributes:
+      label: localdive doctor output
+      description: Paste the full output.
+      render: shell
+    validations:
+      required: true
+  - type: textarea
+    id: steps
+    attributes:
+      label: Steps to reproduce
+      placeholder: |
+        1. Run ...
+        2. Say ...
+        3. ...
+    validations:
+      required: true
+  - type: textarea
+    id: expected
+    attributes:
+      label: Expected behavior
+    validations:
+      required: true
+  - type: textarea
+    id: actual
+    attributes:
+      label: Actual behavior
+      description: Include the error text, a screenshot, or the action log from the data dir printed by `localdive config path`.
+    validations:
+      required: true

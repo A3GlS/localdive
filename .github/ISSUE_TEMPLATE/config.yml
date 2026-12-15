@@ -1,0 +1,8 @@
+blank_issues_enabled: false
+contact_links:
+  - name: Questions and setup help
+    url: https://github.com/EschatiaLabs/localdive/discussions/categories/q-a
+    about: Ask in Discussions. Issues are for bugs and concrete tasks.
+  - name: Security report
+    url: https://github.com/EschatiaLabs/localdive/security/policy
+    about: Report vulnerabilities privately. See SECURITY.md before posting anything public.

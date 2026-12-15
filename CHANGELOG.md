@@ -1,0 +1,22 @@
+# Changelog
+
+All notable changes to localdive are recorded here. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and versioning follows [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
+
+## Unreleased
+
+## 0.1.0 - 2026-12-15
+
+### Added
+
+- Cross-platform CLI for setup, diagnostics, model selection, configuration, tasks, pointing and MCP.
+- Do and Show me agent modes with local brain and grounding runtimes.
+- Deixis, Holo, UI-TARS and generic JSON grounding adapters.
+- Ollama, LM Studio, llama.cpp, mlx-vlm, vLLM and custom OpenAI-compatible endpoint support.
+- Tiny, balanced, max and Hermes model profiles.
+- Screen, click, type, keyboard, scroll, app opening, pointing, speech, listening, task and status tools through MCP.
+- Native Hermes Agent plugin with 12 tools and a catalog draft.
+- sherpa-onnx speech recognition, speech synthesis, VAD, push-to-talk and interruption support.
+- SHA-256 checked voice model downloads in the platform cache.
+- Risk confirmation, dry-run previews, stop controls and JSONL action logging.
+- POSIX shell and PowerShell installers with GitHub and local-wheel installation paths.
+- User documentation, integration presets, contribution guidance and CI checks.

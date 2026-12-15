@@ -1,0 +1,38 @@
+title: "[Integration] "
+labels: ["integration"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Share an integration that works, or ask for help with one you are building.
+        State which side runs localdive: the MCP server, the Python API, or a plugin.
+  - type: input
+    id: tool
+    attributes:
+      label: Tool or agent
+      placeholder: "e.g. Claude Desktop, Cursor, Goose, Hermes Agent"
+    validations:
+      required: true
+  - type: dropdown
+    id: side
+    attributes:
+      label: How it connects
+      options:
+        - localdive MCP server
+        - localdive Python API
+        - Hermes plugin
+        - Other
+    validations:
+      required: true
+  - type: textarea
+    id: setup
+    attributes:
+      label: Setup
+      description: Config snippet, command, and versions.
+    validations:
+      required: true
+  - type: textarea
+    id: limits
+    attributes:
+      label: What works and what does not
+      description: Tools exposed, permissions needed, known failures.

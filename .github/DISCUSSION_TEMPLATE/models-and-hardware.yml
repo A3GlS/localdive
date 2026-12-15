@@ -1,0 +1,46 @@
+title: "[Hardware] "
+labels: ["models and hardware"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Post real results: which model, which runtime, which machine, what worked.
+        There are no official benchmarks yet. Your notes help others pick a profile.
+  - type: input
+    id: hardware
+    attributes:
+      label: Hardware
+      placeholder: "e.g. Apple M2 Pro 32 GB, RTX 3060 12 GB, Ryzen 5 CPU only"
+    validations:
+      required: true
+  - type: input
+    id: models
+    attributes:
+      label: Models and runtimes
+      description: Brain, eyes, speech. Include exact tags and versions.
+    validations:
+      required: true
+  - type: dropdown
+    id: profile
+    attributes:
+      label: Profile
+      options:
+        - tiny
+        - balanced
+        - max
+        - hermes
+        - Custom config
+    validations:
+      required: true
+  - type: textarea
+    id: results
+    attributes:
+      label: Results
+      description: Which tasks worked, which failed, and how it felt to use.
+    validations:
+      required: true
+  - type: textarea
+    id: limits
+    attributes:
+      label: Limits you hit
+      description: Memory, speed, accuracy, permissions, display server.

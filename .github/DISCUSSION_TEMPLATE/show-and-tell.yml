@@ -1,0 +1,32 @@
+title: "[Show] "
+labels: ["show and tell"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Show a task, a setup, a config or a small tool you built around localdive.
+        Say which OS, model and hardware you used so others can judge whether it will work for them.
+  - type: textarea
+    id: what
+    attributes:
+      label: What you made
+      description: The task or setup, in a few sentences.
+    validations:
+      required: true
+  - type: textarea
+    id: setup
+    attributes:
+      label: Setup
+      description: OS, model profile, runtime, hardware, and any config changes.
+    validations:
+      required: true
+  - type: textarea
+    id: notes
+    attributes:
+      label: Notes
+      description: What worked, what failed, and what you would change.
+  - type: input
+    id: link
+    attributes:
+      label: Link
+      description: Repo, gist, video or screenshot. Optional.
