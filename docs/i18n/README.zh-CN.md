@@ -52,6 +52,14 @@
   <a href="../../CONTRIBUTING.md">参与贡献</a>
 </p>
 
+## 赞助商
+
+想支持我们？赞助合作请联系： **[founders@eschatialabs.com](mailto:founders@eschatialabs.com?subject=Sponsorship%20inquiry%3A%20localdive)**
+
+我们需要您的支持，才能把这些成果分享给全世界。 我们也接受 GPU 赞助。
+
+<a href="mailto:founders@eschatialabs.com?subject=Sponsorship%20inquiry%3A%20localdive"><img src="https://raw.githubusercontent.com/EschatiaLabs/.github/main/assets/sponsor/your-logo-zh.svg" alt="您的 Logo 在这里" width="240" height="80"></a>
+
 ## 快速开始
 
 使用默认模型配置前，请安装并启动 [Ollama](https://ollama.com) 0.12.11 或更高版本。决策模型会读取首个 token 的 logprobs。然后安装 localdive。
@@ -452,3 +460,7 @@ localdive 使用 [mss](https://github.com/BoboTiG/python-mss)、[pynput](https:/
 Apache-2.0。模型权重和语音资源各自采用独立许可证，其来源列在模型注册表中。
 
 由 [Eschatia Labs](https://eschatialabs.com) 制作。
+
+---
+
+<sub>喜欢这个项目？[成为赞助商](mailto:founders@eschatialabs.com?subject=Sponsorship%20inquiry%3A%20localdive)，让您的公司或产品出现在这里。</sub>

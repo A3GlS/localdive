@@ -52,6 +52,14 @@
   <a href="../../CONTRIBUTING.md">योगदान</a>
 </p>
 
+## प्रायोजक
+
+हमारा साथ देना चाहते हैं? प्रायोजन से जुड़ी पूछताछ के लिए: **[founders@eschatialabs.com](mailto:founders@eschatialabs.com?subject=Sponsorship%20inquiry%3A%20localdive)**
+
+इस काम को दुनिया तक पहुँचाने के लिए हमें आपके सहयोग की ज़रूरत है। हम GPU प्रायोजन भी स्वीकार करते हैं।
+
+<a href="mailto:founders@eschatialabs.com?subject=Sponsorship%20inquiry%3A%20localdive"><img src="https://raw.githubusercontent.com/EschatiaLabs/.github/main/assets/sponsor/your-logo-hi.svg" alt="आपका लोगो यहाँ" width="240" height="80"></a>
+
 ## तुरंत शुरू करें
 
 डिफ़ॉल्ट मॉडल प्रोफ़ाइल के लिए [Ollama](https://ollama.com) 0.12.11 या नया संस्करण इंस्टॉल करके चलाएँ। निर्णय मॉडल पहले token के logprobs पढ़ता है। इसके बाद localdive इंस्टॉल करें।
@@ -452,3 +460,7 @@ localdive [mss](https://github.com/BoboTiG/python-mss), [pynput](https://github.
 Apache-2.0. मॉडल वेट और वॉइस एसेट के अपने लाइसेंस हैं, जो उनके स्रोतों के साथ मॉडल रजिस्ट्री में दिए गए हैं।
 
 [Eschatia Labs](https://eschatialabs.com) द्वारा निर्मित।
+
+---
+
+<sub>यह प्रोजेक्ट पसंद आया? [प्रायोजक बनें](mailto:founders@eschatialabs.com?subject=Sponsorship%20inquiry%3A%20localdive) और अपनी कंपनी या प्रोडक्ट को यहाँ दिखाएँ।</sub>

@@ -52,6 +52,14 @@
   <a href="../../CONTRIBUTING.md">Changia</a>
 </p>
 
+## Wafadhili
+
+Ungependa kutuunga mkono? Kwa maswali kuhusu udhamini: **[founders@eschatialabs.com](mailto:founders@eschatialabs.com?subject=Sponsorship%20inquiry%3A%20localdive)**
+
+Tunahitaji msaada wako ili kushiriki kazi hii na ulimwengu. Pia tunapokea udhamini wa GPU.
+
+<a href="mailto:founders@eschatialabs.com?subject=Sponsorship%20inquiry%3A%20localdive"><img src="https://raw.githubusercontent.com/EschatiaLabs/.github/main/assets/sponsor/your-logo-sw.svg" alt="Nembo yako hapa" width="240" height="80"></a>
+
 ## Kuanza haraka
 
 Sakinisha na uanzishe [Ollama](https://ollama.com) 0.12.11 au toleo jipya zaidi ili kutumia wasifu chaguo-msingi. Modeli ya uamuzi husoma logprobs za token ya kwanza. Kisha sakinisha localdive.
@@ -452,3 +460,7 @@ localdive hutumia [mss](https://github.com/BoboTiG/python-mss), [pynput](https:/
 Apache-2.0. Uzito wa modeli na mali za sauti zina leseni zake, zilizoorodheshwa pamoja na vyanzo vyake kwenye sajili ya modeli.
 
 Imeundwa na [Eschatia Labs](https://eschatialabs.com).
+
+---
+
+<sub>Umeupenda mradi huu? [Kuwa mfadhili](mailto:founders@eschatialabs.com?subject=Sponsorship%20inquiry%3A%20localdive) na uone kampuni au bidhaa yako hapa.</sub>

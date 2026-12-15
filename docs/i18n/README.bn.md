@@ -52,6 +52,14 @@
   <a href="../../CONTRIBUTING.md">অবদান</a>
 </p>
 
+## স্পনসর
+
+আমাদের পাশে দাঁড়াতে চান? স্পনসরশিপ সংক্রান্ত যোগাযোগ: **[founders@eschatialabs.com](mailto:founders@eschatialabs.com?subject=Sponsorship%20inquiry%3A%20localdive)**
+
+এই কাজ বিশ্বের সঙ্গে ভাগ করে নিতে আমাদের আপনার সহায়তা দরকার। আমরা GPU স্পনসরশিপও গ্রহণ করি।
+
+<a href="mailto:founders@eschatialabs.com?subject=Sponsorship%20inquiry%3A%20localdive"><img src="https://raw.githubusercontent.com/EschatiaLabs/.github/main/assets/sponsor/your-logo-bn.svg" alt="আপনার লোগো এখানে" width="240" height="80"></a>
+
 ## দ্রুত শুরু
 
 ডিফল্ট মডেল প্রোফাইলের জন্য [Ollama](https://ollama.com) 0.12.11 বা নতুন সংস্করণ ইনস্টল করে চালু করুন। সিদ্ধান্ত মডেল প্রথম token-এর logprobs পড়ে। এরপর localdive ইনস্টল করুন।
@@ -452,3 +460,7 @@ localdive [mss](https://github.com/BoboTiG/python-mss), [pynput](https://github.
 Apache-2.0. মডেল weight ও ভয়েস asset-এর নিজস্ব লাইসেন্স আছে, যা উৎসসহ মডেল রেজিস্ট্রিতে দেওয়া।
 
 [Eschatia Labs](https://eschatialabs.com) নির্মিত।
+
+---
+
+<sub>প্রকল্পটি ভালো লেগেছে? [স্পনসর হোন](mailto:founders@eschatialabs.com?subject=Sponsorship%20inquiry%3A%20localdive) এবং আপনার প্রতিষ্ঠান বা পণ্য এখানে দেখান।</sub>

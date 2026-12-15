@@ -52,6 +52,14 @@
   <a href="../../CONTRIBUTING.md">Contribuer</a>
 </p>
 
+## Sponsors
+
+Envie de nous soutenir ? Pour toute demande de sponsoring : **[founders@eschatialabs.com](mailto:founders@eschatialabs.com?subject=Sponsorship%20inquiry%3A%20localdive)**
+
+Nous avons besoin de votre soutien pour partager ce travail avec le monde. Nous acceptons aussi le sponsoring en GPU.
+
+<a href="mailto:founders@eschatialabs.com?subject=Sponsorship%20inquiry%3A%20localdive"><img src="https://raw.githubusercontent.com/EschatiaLabs/.github/main/assets/sponsor/your-logo-fr.svg" alt="Votre logo ici" width="240" height="80"></a>
+
 ## Démarrage rapide
 
 Installez et démarrez [Ollama](https://ollama.com) 0.12.11 ou une version plus récente pour utiliser les profils par défaut. Le modèle de décision lit les logprobs du premier token. Installez ensuite localdive.
@@ -452,3 +460,7 @@ localdive utilise [mss](https://github.com/BoboTiG/python-mss), [pynput](https:/
 Apache-2.0. Les poids des modèles et les ressources vocales possèdent leurs propres licences, indiquées avec leurs sources dans le registre des modèles.
 
 Créé par [Eschatia Labs](https://eschatialabs.com).
+
+---
+
+<sub>Ce projet vous plaît ? [Devenez sponsor](mailto:founders@eschatialabs.com?subject=Sponsorship%20inquiry%3A%20localdive) et affichez ici votre entreprise ou votre produit.</sub>

@@ -52,6 +52,14 @@
   <a href="../../CONTRIBUTING.md">기여</a>
 </p>
 
+## 스폰서
+
+저희를 후원하고 싶으신가요? 스폰서십 문의: **[founders@eschatialabs.com](mailto:founders@eschatialabs.com?subject=Sponsorship%20inquiry%3A%20localdive)**
+
+이 작업을 세상과 나누려면 여러분의 후원이 필요합니다. GPU 후원도 받고 있습니다.
+
+<a href="mailto:founders@eschatialabs.com?subject=Sponsorship%20inquiry%3A%20localdive"><img src="https://raw.githubusercontent.com/EschatiaLabs/.github/main/assets/sponsor/your-logo-ko.svg" alt="여기에 귀사의 로고" width="240" height="80"></a>
+
 ## 빠른 시작
 
 기본 모델 프로필을 사용하려면 [Ollama](https://ollama.com) 0.12.11 이상을 설치하고 실행하세요. 의사결정 모델은 첫 token의 logprobs를 읽습니다. 그런 다음 localdive를 설치합니다.
@@ -452,3 +460,7 @@ localdive는 [mss](https://github.com/BoboTiG/python-mss), [pynput](https://gith
 Apache-2.0. 모델 가중치와 음성 에셋에는 각각 별도 라이선스가 있으며 출처와 함께 모델 레지스트리에 기재됩니다.
 
 [Eschatia Labs](https://eschatialabs.com)에서 만들었습니다.
+
+---
+
+<sub>이 프로젝트가 마음에 드셨나요? [스폰서가 되어](mailto:founders@eschatialabs.com?subject=Sponsorship%20inquiry%3A%20localdive) 이곳에 회사나 제품을 소개하세요.</sub>

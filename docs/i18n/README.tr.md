@@ -50,6 +50,14 @@
   <a href="../../CONTRIBUTING.md">Katkıda bulunun</a>
 </p>
 
+## Sponsorlar
+
+Bize destek olmak ister misiniz? Sponsorluk için: **[founders@eschatialabs.com](mailto:founders@eschatialabs.com?subject=Sponsorship%20inquiry%3A%20localdive)**
+
+Bu çalışmayı dünyayla paylaşabilmek için desteğinize ihtiyacımız var. GPU sponsorluklarını da kabul ediyoruz.
+
+<a href="mailto:founders@eschatialabs.com?subject=Sponsorship%20inquiry%3A%20localdive"><img src="https://raw.githubusercontent.com/EschatiaLabs/.github/main/assets/sponsor/your-logo-tr.svg" alt="Logonuz burada" width="240" height="80"></a>
+
 ## Hızlı başlangıç
 
 Varsayılan model profilleri için [Ollama](https://ollama.com) 0.12.11 veya daha yeni bir sürümü kurup başlatın. Karar modeli ilk token logproblarını okur. Ardından localdive'ı kurun.
@@ -450,3 +458,7 @@ localdive; [mss](https://github.com/BoboTiG/python-mss), [pynput](https://github
 Apache-2.0. Model ağırlıkları ile ses varlıklarının kendi lisansları vardır ve kaynakları model kayıt defterinde listelenir.
 
 [Eschatia Labs](https://eschatialabs.com) tarafından geliştirildi.
+
+---
+
+<sub>Bu projeyi beğendiniz mi? [Sponsor olun](mailto:founders@eschatialabs.com?subject=Sponsorship%20inquiry%3A%20localdive), şirketiniz ya da ürününüz burada yer alsın.</sub>

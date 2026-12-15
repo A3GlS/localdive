@@ -52,6 +52,14 @@
   <a href="../../CONTRIBUTING.md">コントリビュート</a>
 </p>
 
+## スポンサー
+
+私たちを応援しませんか？スポンサーに関するお問い合わせ： **[founders@eschatialabs.com](mailto:founders@eschatialabs.com?subject=Sponsorship%20inquiry%3A%20localdive)**
+
+この取り組みを世界に届けるために、皆さまのご支援が必要です。 GPU によるご支援も歓迎しています。
+
+<a href="mailto:founders@eschatialabs.com?subject=Sponsorship%20inquiry%3A%20localdive"><img src="https://raw.githubusercontent.com/EschatiaLabs/.github/main/assets/sponsor/your-logo-ja.svg" alt="ここにあなたのロゴ" width="240" height="80"></a>
+
 ## クイックスタート
 
 デフォルトのモデルプロファイルを使うには、[Ollama](https://ollama.com) 0.12.11以降をインストールして起動します。意思決定モデルは最初のtokenのlogprobsを読み取ります。その後、localdiveをインストールします。
@@ -452,3 +460,7 @@ localdiveは[mss](https://github.com/BoboTiG/python-mss)、[pynput](https://gith
 Apache-2.0です。モデルの重みと音声アセットには個別のライセンスがあり、出典とともにモデルレジストリに記載されています。
 
 [Eschatia Labs](https://eschatialabs.com)が開発しています。
+
+---
+
+<sub>このプロジェクトが気に入りましたか？[スポンサーになる](mailto:founders@eschatialabs.com?subject=Sponsorship%20inquiry%3A%20localdive)と、ここに貴社や製品を掲載できます。</sub>
