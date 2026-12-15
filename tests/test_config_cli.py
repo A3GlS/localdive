@@ -445,7 +445,8 @@ def test_up_rejects_unknown_listen_mode() -> None:
     result = CliRunner().invoke(cli.app, ["up", "--headless", "--listen", "sometimes"])
 
     assert result.exit_code == 2
-    output = " ".join(unstyle(result.output).split())
+    output = re.sub(r"[^\w,\s]", " ", unstyle(result.output))
+    output = " ".join(output.split())
     assert "always, push_to_talk, or off" in output
 
 
