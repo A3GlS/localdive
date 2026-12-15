@@ -578,9 +578,15 @@ def build_voice_session(config: dict[str, Any], controller: OverlayController) -
         voice.get("tts", "default"),
         {"default": models.DEFAULT_TTS, "light": models.DEFAULT_TTS_LIGHT},
     )
+    tts_settings = config.get("tts", {})
+    use_voxcpm = tts_settings.get("engine") == "voxcpm"
     hands_free = bool(voice.get("hands_free"))
     threads = int(voice.get("num_threads", 1))
-    keys = [stt_key] + ([tts_key] if tts_key else []) + ([models.DEFAULT_VAD] if hands_free else [])
+    keys = (
+        [stt_key]
+        + ([tts_key] if tts_key and not use_voxcpm else [])
+        + ([models.DEFAULT_VAD] if hands_free else [])
+    )
 
     pending = models.missing(keys)
     if pending and not config["yes"]:
@@ -593,8 +599,9 @@ def build_voice_session(config: dict[str, Any], controller: OverlayController) -
 
     speaker = None
     if tts_key:
-        speaker = tts.load_tts(
-            tts_key,
+        speaker = tts.make_tts(
+            tts_settings,
+            key=tts_key,
             voice=voice.get("voice") or None,
             player=audio.AudioPlayer(device=voice.get("output_device")),
             num_threads=threads,

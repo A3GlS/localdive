@@ -256,3 +256,19 @@ def load_tts(
         sid=voice_sid(model_dir, info.engine, voice, sid),
         speed=speed,
     )
+
+
+def make_tts(
+    settings: dict[str, object],
+    *,
+    key: str = DEFAULT_TTS,
+    voice: str | None = None,
+    player: AudioPlayer | None = None,
+    num_threads: int = 1,
+) -> object:
+    """Select the configured TTS engine, keeping sherpa-onnx as the default."""
+    if settings.get("engine") == "voxcpm":
+        from localdive.voice.voxcpm import VoxCPMTTS
+
+        return VoxCPMTTS.from_settings(settings, player=player)
+    return load_tts(key, voice=voice, player=player, num_threads=num_threads)
