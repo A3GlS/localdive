@@ -31,7 +31,7 @@ Each line starts with `OK` or `FIX`. An `OK` line can still explain an optional 
 | `Model eyes` | Checks the configured eyes tag against Ollama's model list. Pull the active profile when missing. |
 | `Configuration` | The profile or config file could not be loaded. Run `localdive setup` or repair the TOML. |
 | `MCP` | The required MCP SDK is installed. Reinstall when this fails. |
-| `Overlay` | PySide6 is installed, or the optional `ui` extra is reported as missing. |
+| `Overlay` | Checks the PySide6 import and Qt startup when a display is available. Reports missing system libraries with an install hint. |
 | `Voice runtime` | sherpa-onnx is installed, or the optional `voice` extra is reported as missing. |
 | `Voice` | `--voice` found a missing voice dependency. |
 | `Microphone` | Lists detected input devices. Connect a device and grant microphone permission when empty. |
@@ -92,6 +92,20 @@ uv tool install "localdive[all] @ git+https://github.com/EschatiaLabs/localdive"
 ```
 
 A base installation can add the relevant extra through its package manager. Use `ui` for PySide6 and `voice` for sherpa-onnx plus sounddevice.
+
+### Pointing without `localdive up`
+
+`localdive point` and `localdive do ... --show` open a temporary pointer when Qt and a display are available. The final pointer remains visible for three seconds. In a headless session, these commands print the target coordinates and target box when available. They also print ``Run `localdive up` to see the pointer on screen.``
+
+### Qt system library failures
+
+A warning that names `libEGL.so.1` means PySide6 is installed and its Linux system libraries are incomplete. On Debian and Ubuntu, install the missing library with:
+
+```sh
+apt install libegl1
+```
+
+For another Qt library or platform plugin error, install the Qt system libraries for your OS and check the display settings in the warning. `localdive do` and `localdive point` continue without the overlay after the warning. `localdive up` exits with the same warning because it needs Qt. `localdive doctor` reports the error and its fix on the `Overlay` line.
 
 ## Audio errors
 

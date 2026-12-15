@@ -4,6 +4,11 @@ All notable changes to localdive are recorded here. The format follows [Keep a C
 
 ## Unreleased
 
+### Fixed
+
+- `point` and Show me tasks open a temporary pointer when `localdive up` is absent. Headless runs print the coordinates, target box and a hint about starting the overlay.
+- Qt import and startup failures print one warning with an install hint. `do` and `point` continue without the overlay, `up` exits cleanly, and `doctor` reports the failure.
+
 ## 0.1.0 - 2026-12-15
 
 ### Added
