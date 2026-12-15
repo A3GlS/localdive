@@ -4,6 +4,11 @@ on:
   push:
     tags: ["v*"]
   workflow_dispatch:
+    inputs:
+      dry_run:
+        description: Build and check the npm package without publishing it.
+        type: boolean
+        default: false
 
 concurrency:
   group: release-${{ github.ref }}
@@ -62,3 +67,59 @@ jobs:
           files: |
             dist/*.whl
             dist/*.tar.gz
+
+  npm:
+    name: publish npm launcher
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      id-token: write
+    env:
+      DRY_RUN: ${{ github.event_name == 'workflow_dispatch' && inputs.dry_run }}
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v6
+        with:
+          node-version: "24"
+          registry-url: https://registry.npmjs.org
+      # npm 11.5.1+ supports trusted publishing (OIDC) and adds provenance.
+      - name: Use npm 11 for publishing
+        run: npm install -g npm@11.5.1
+      - name: Test
+        working-directory: npm
+        run: npm test
+      - name: Check the tag matches the package version
+        if: startsWith(github.ref, 'refs/tags/v')
+        run: |
+          pkg="$(node -p "require('./npm/package.json').version")"
+          [ "${GITHUB_REF_NAME#v}" = "$pkg" ] || { echo "tag $GITHUB_REF_NAME does not match npm version $pkg"; exit 1; }
+      # Trusted publishing first, then the NPM_TOKEN secret. Versions already on
+      # npm are skipped so a rerun is safe.
+      - name: Publish to npm
+        working-directory: npm
+        env:
+          NPM_TOKEN: ${{ secrets.NPM_TOKEN }}
+        run: |
+          set -uo pipefail
+          name="$(node -p "require('./package.json').name")"
+          version="$(node -p "require('./package.json').version")"
+          if [ "$DRY_RUN" = "true" ]; then
+            npm publish --dry-run --access public --provenance
+            exit 0
+          fi
+          if npm view "$name@$version" version >/dev/null 2>&1; then
+            echo "$name@$version is already on npm; skipping."
+            exit 0
+          fi
+          if NODE_AUTH_TOKEN="" NPM_CONFIG_PROVENANCE=true npm publish --access public --provenance; then
+            exit 0
+          fi
+          if [ -n "${NPM_TOKEN:-}" ]; then
+            echo "::warning::Trusted publishing did not work for $name. Using NPM_TOKEN."
+            NODE_AUTH_TOKEN="$NPM_TOKEN" npm publish --access public --provenance
+            exit $?
+          fi
+          echo "::error::Could not publish $name@$version. Trusted publishing needs the package to exist on npm first. Publish the first version with an npm token (add the NPM_TOKEN repository secret, or run npm publish locally), then add a trusted publisher on npmjs.com."
+          exit 1
