@@ -85,8 +85,42 @@ class Backdrop(QWidget):
         painter.end()
 
 
+class DesktopScene(QWidget):
+    """A 1440 px sample desktop used by the committed overlay renders."""
+
+    def __init__(self) -> None:
+        super().__init__()
+        self.setFixedSize(1440, 900)
+
+    def paintEvent(self, event) -> None:  # noqa: N802
+        painter = QPainter(self)
+        painter.fillRect(self.rect(), QColor("#DCE4EF"))
+        painter.setPen(Qt.PenStyle.NoPen)
+        painter.setBrush(QColor("#F8FAFC"))
+        painter.drawRoundedRect(QRectF(120, 80, 1200, 700), 18, 18)
+        painter.setBrush(QColor("#E8EDF4"))
+        painter.drawRoundedRect(QRectF(120, 80, 1200, 56), 18, 18)
+        painter.setBrush(QColor("#CBD5E1"))
+        for x in (148, 172, 196):
+            painter.drawEllipse(QPointF(x, 108), 6, 6)
+        painter.setBrush(QColor("#DCE3EC"))
+        painter.drawRoundedRect(QRectF(180, 190, 560, 24), 6, 6)
+        painter.drawRoundedRect(QRectF(180, 238, 780, 18), 5, 5)
+        painter.drawRoundedRect(QRectF(180, 274, 700, 18), 5, 5)
+        painter.setBrush(QColor("#2563EB"))
+        painter.drawRoundedRect(QRectF(1020, 286, 130, 52), 12, 12)
+        painter.end()
+
+
 @pytest.fixture
 def backdrop(qapp: QApplication) -> Backdrop:
     widget = Backdrop()
+    widget.show()
+    return widget
+
+
+@pytest.fixture
+def desktop_scene(qapp: QApplication) -> DesktopScene:
+    widget = DesktopScene()
     widget.show()
     return widget

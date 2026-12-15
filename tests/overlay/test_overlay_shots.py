@@ -1,92 +1,98 @@
-"""Render overlay states to PNG files for review."""
+"""Render deterministic 2x light and dark overlay states for review."""
 
 import os
 from pathlib import Path
 
-import pytest
-from PySide6.QtCore import QPointF, QRect
+from PySide6.QtCore import QRect
+from PySide6.QtGui import QImage
 
 from localdive.overlay import theme
 from localdive.overlay.pill import Pill
 from localdive.overlay.pointer import PointerLayer
 
-BUTTON = (640, 60, 740, 100)
-STATES = (
-    ("ready", "Ready", ""),
-    ("listening", "Listening", "open the settings"),
-    ("thinking", "Thinking", "open the settings"),
-    ("acting", "Clicking Send", "open the settings"),
-    ("speaking", "Speaking", "The Send button is at the top right."),
-    ("done", "Done", "Message sent."),
-    ("error", "Error: no screen", ""),
-)
-
 
 class FakeScreen:
-    def __init__(self, name: str = "screen", rect: QRect | None = None) -> None:
-        self._name = name
-        self._rect = QRect(rect or QRect(0, 0, 800, 240))
-
     def name(self) -> str:
-        return self._name
+        return "screen"
 
     def geometry(self) -> QRect:
-        return QRect(self._rect)
+        return QRect(0, 0, 1440, 900)
+
+    def devicePixelRatio(self) -> float:
+        return 1.0
 
 
-def _save(widget, name: str, directory: Path) -> Path:
-    directory.mkdir(parents=True, exist_ok=True)
-    path = directory / name
-    assert widget.grab().save(str(path), "PNG")
-    return path
+def render_2x(widget, path: Path) -> None:
+    path.parent.mkdir(parents=True, exist_ok=True)
+    image = QImage(widget.width() * 2, widget.height() * 2, QImage.Format.Format_ARGB32)
+    image.setDevicePixelRatio(2.0)
+    image.fill(0)
+    widget.render(image)
+    assert image.save(str(path), "PNG")
 
 
-@pytest.fixture
-def shots_dir(tmp_path: Path) -> Path:
-    configured = os.environ.get("LOCALDIVE_SHOTS_DIR")
-    return Path(configured) if configured else tmp_path
+def apply_state(pill: Pill, pointer: PointerLayer, state: str) -> None:
+    pointer.clear()
+    pill.reply.reset()
+    pill._field.clear()
+    pill.set_transcript("", final=True)
+    pill.set_state("idle")
+    if state == "listening":
+        pill.set_session_state(
+            listening=True, speaking=False, acting=False, mic_muted=False, reply_voice=True
+        )
+        pill.set_audio_level(0.64)
+        pill.set_transcript("open the calculator and work out", final=False)
+    elif state == "acting":
+        pill.set_transcript("click the Send button", final=True)
+        pill.begin_response("r1", "act")
+        pill.append_response_text("I found Send and will click it now.")
+        pill.set_actions([{"id": "c1", "kind": "click", "label": "Click Send"}])
+        pointer.show_point(1085, 312, "Send")
+    elif state == "answering":
+        pill.set_transcript("what is on my screen?", final=True)
+        pill.begin_response("r2", "answer")
+        pill.append_response_text(
+            "A draft message is open. The blue Send button is in the lower-right corner."
+        )
+        pill.set_state("speaking")
+    elif state == "typed":
+        pill._field.setText("open the text editor and write hello")
+        pill._field.setFocus()
+    elif state == "confirm":
+        pill.set_transcript("send the message", final=True)
+        pill.begin_response("r3", "act")
+        pill.append_response_text("This action needs your approval.")
+        pill.show_confirm("r3", "Send this message?", ["Allow", "Deny"])
 
 
-@pytest.fixture
-def reduced() -> None:
+def test_overlay_states_render_at_two_times_scale(qapp, desktop_scene) -> None:
     theme.set_reduced_motion(True)
-    yield
+    output = Path(os.environ.get("LOCALDIVE_SHOTS_DIR", qapp.applicationDirPath()))
+    docs = os.environ.get("LOCALDIVE_DOCS_SHOTS_DIR")
+    pointer = PointerLayer(FakeScreen(), parent=desktop_scene)
+
+    for mode in ("light", "dark"):
+        pill = Pill(
+            desktop_scene,
+            window=False,
+            palette=theme.Palette.for_mode(mode),
+        )
+        pill.resize(800, pill.sizeHint().height())
+        pill.move((desktop_scene.width() - pill.width()) // 2, 680)
+        pill.show()
+        for state in ("listening", "acting", "answering", "typed", "confirm"):
+            apply_state(pill, pointer, state)
+            pill.adjust_for_content()
+            pill.move((desktop_scene.width() - pill.width()) // 2, 860 - pill.height())
+            qapp.processEvents()
+            path = output / f"overlay-{mode}-{state}@2x.png"
+            render_2x(desktop_scene, path)
+            assert path.stat().st_size > 10_000
+            if docs and (mode, state) in {("dark", "acting"), ("light", "listening")}:
+                render_2x(desktop_scene, Path(docs) / path.name)
+        pill.hide()
+        pill.deleteLater()
+        qapp.processEvents()
+
     theme.set_reduced_motion(None)
-
-
-def test_pill_states_render_to_png(qapp, backdrop, reduced, shots_dir: Path) -> None:
-    pill = Pill(backdrop, window=False)
-    pill.move(64, 150)
-    pill.show()
-
-    written = []
-    for name, status, transcript in STATES:
-        pill.set_status(status)
-        pill.set_transcript(transcript)
-        written.append(_save(backdrop, f"pill-{name}.png", shots_dir))
-
-    assert len(written) == len(STATES)
-    assert all(path.stat().st_size > 0 for path in written)
-
-
-def test_pointer_ring_and_box_render_to_png(qapp, backdrop, reduced, shots_dir: Path) -> None:
-    layer = PointerLayer(FakeScreen(), parent=backdrop)
-    layer.show_box(BUTTON, "Send")
-    layer.show_point(690, 80, "Send")
-    layer.show()
-
-    path = _save(backdrop, "pointer-ring-box.png", shots_dir)
-    assert path.stat().st_size > 0
-
-
-def test_pointer_ghost_glide_renders_to_png(qapp, backdrop, reduced, shots_dir: Path) -> None:
-    layer = PointerLayer(FakeScreen(), parent=backdrop)
-    layer.show_box(BUTTON, "Send")
-    layer.show_point(690, 80, "Send")
-    # The ghost mid-glide. Fixed values keep the committed PNG stable across runs.
-    layer._ghost = QPointF(600, 120)
-    layer._ghost_alpha = 0.85
-    layer.show()
-
-    path = _save(backdrop, "pointer-glide.png", shots_dir)
-    assert path.stat().st_size > 0

@@ -1,4 +1,4 @@
-"""Confirm card for risky actions: Enter allows, Escape denies, a timeout denies."""
+"""Inline and standalone confirmation controls for risky actions."""
 
 from __future__ import annotations
 
@@ -9,23 +9,18 @@ from PySide6.QtGui import QCursor, QGuiApplication, QPainter
 from PySide6.QtWidgets import QHBoxLayout, QLabel, QPushButton, QVBoxLayout, QWidget
 
 from localdive.overlay import theme
-from localdive.overlay.pill import css, rule
 from localdive.overlay.theme import CARD_RADIUS, FONT_PX, Palette, font
 
 DEFAULT_TIMEOUT = 15.0
 TICK_MS = 100
-MAX_PROMPT_WIDTH = 360
+MAX_PROMPT_WIDTH = 430
 
 YES_WORDS = frozenset({"yes", "yeah", "yep", "sure", "allow", "ok", "okay", "y", "go", "ahead"})
 NO_WORDS = frozenset({"no", "nope", "deny", "cancel", "n", "stop", "don't", "dont"})
 
-_MARGIN_X = 20
-_MARGIN_TOP = 10
-_MARGIN_BOTTOM = 20
-
 
 def spoken_answer(text: str) -> bool | None:
-    """True for "yes", False for "no", None when the text answers nothing."""
+    """Classify a short spoken confirmation."""
     for word in re.findall(r"[a-z']+", text.lower()):
         if word in YES_WORDS:
             return True
@@ -34,8 +29,100 @@ def spoken_answer(text: str) -> bool | None:
     return None
 
 
+def _color(color) -> str:
+    return f"rgba({color.red()},{color.green()},{color.blue()},{color.alpha()})"
+
+
+class InlineConfirm(QWidget):
+    """A keyboard-accessible confirmation embedded in the reply card."""
+
+    answered = Signal(str, str)
+
+    def __init__(
+        self,
+        response_id: str,
+        prompt: str,
+        options: list[str],
+        *,
+        palette: Palette | None = None,
+        parent: QWidget | None = None,
+    ) -> None:
+        super().__init__(parent)
+        self.response_id = response_id
+        self.prompt = prompt
+        self.options = options or ["Allow", "Deny"]
+        self.buttons: list[QPushButton] = []
+        self.resolved = False
+        self._p = palette or Palette.system()
+        self.setFocusPolicy(Qt.FocusPolicy.StrongFocus)
+        self.setAccessibleName("Confirmation request")
+
+        label = QLabel(prompt, self)
+        label.setObjectName("confirmPrompt")
+        label.setWordWrap(True)
+        label.setMaximumWidth(MAX_PROMPT_WIDTH)
+        label.setAccessibleName("Confirmation prompt")
+
+        buttons = QHBoxLayout()
+        buttons.setContentsMargins(0, 0, 0, 0)
+        buttons.setSpacing(8)
+        for index, option in enumerate(self.options):
+            button = QPushButton(option, self)
+            button.setObjectName("confirmPrimary" if index == 0 else "confirmSecondary")
+            button.setAccessibleName(option)
+            button.clicked.connect(lambda checked=False, value=option: self.choose(value))
+            self.buttons.append(button)
+            buttons.addWidget(button)
+        buttons.addStretch(1)
+
+        layout = QVBoxLayout(self)
+        layout.setContentsMargins(0, 4, 0, 0)
+        layout.setSpacing(9)
+        layout.addWidget(label)
+        layout.addLayout(buttons)
+        self._apply_styles()
+
+    def choose(self, choice: str) -> None:
+        if self.resolved:
+            return
+        self.resolved = True
+        self.answered.emit(self.response_id, choice)
+
+    def keyPressEvent(self, event) -> None:  # noqa: N802
+        if event.key() in (Qt.Key.Key_Return, Qt.Key.Key_Enter):
+            self.choose(self.options[0])
+            return
+        if event.key() == Qt.Key.Key_Escape:
+            self.choose(self.options[-1])
+            return
+        super().keyPressEvent(event)
+
+    def _apply_styles(self) -> None:
+        p = self._p
+        self.setStyleSheet(
+            f"""
+            QLabel#confirmPrompt {{ color: {_color(p.text)}; background: transparent; }}
+            QPushButton {{
+                border: 1px solid {_color(p.border_strong)};
+                border-radius: {theme.CONTROL_RADIUS}px;
+                padding: 6px 14px;
+                color: {_color(p.text)};
+                background: {_color(p.control)};
+            }}
+            QPushButton:hover {{ background: {_color(p.control_hover)}; }}
+            QPushButton:focus {{ border-color: {_color(p.accent)}; }}
+            QPushButton#confirmPrimary {{
+                color: {_color(p.control_text)};
+                background: {_color(p.control_active)};
+                border-color: transparent;
+                font-weight: 600;
+            }}
+            """
+        )
+
+
 class ConfirmCard(QWidget):
-    """A small centred card. Emits ``finished`` exactly once with the decision."""
+    """Standalone fallback. Enter allows, Escape denies, and timeout denies."""
 
     finished = Signal(bool)
 
@@ -48,13 +135,12 @@ class ConfirmCard(QWidget):
         parent: QWidget | None = None,
     ) -> None:
         super().__init__(parent)
-        self._p = palette if palette is not None else Palette()
+        self._p = palette or Palette.system()
         self.prompt = prompt
         self.timeout = timeout
-        self.resolved = False
         self.result: bool | None = None
+        self.resolved = False
         self._remaining = timeout
-
         self.setWindowFlags(
             Qt.WindowType.Tool
             | Qt.WindowType.FramelessWindowHint
@@ -63,37 +149,21 @@ class ConfirmCard(QWidget):
         self.setAttribute(Qt.WidgetAttribute.WA_TranslucentBackground)
         self.setAttribute(Qt.WidgetAttribute.WA_MacAlwaysShowToolWindow)
         self.setWindowTitle("localdive-confirm")
-        self.setObjectName("confirm")
         self.setFocusPolicy(Qt.FocusPolicy.StrongFocus)
         self.setFont(font(FONT_PX))
 
-        self._label = QLabel(prompt, self)
-        self._label.setWordWrap(True)
-        self._label.setMaximumWidth(MAX_PROMPT_WIDTH)
-        self._label.setAccessibleName("Confirmation request")
-        self._deny = QPushButton("Deny (Esc)", self)
-        self._allow = QPushButton("Allow (Enter)", self)
-        self._deny.setObjectName("deny")
-        self._allow.setObjectName("allow")
-        self._allow.setDefault(True)
-        self._deny.clicked.connect(self.deny)
-        self._allow.clicked.connect(self.allow)
-
-        buttons = QHBoxLayout()
-        buttons.setSpacing(8)
-        buttons.addStretch(1)
-        buttons.addWidget(self._deny)
-        buttons.addWidget(self._allow)
+        self._inline = InlineConfirm(
+            "standalone", prompt, ["Allow", "Deny"], palette=self._p, parent=self
+        )
+        self._inline.answered.connect(self._answered)
+        self._allow, self._deny = self._inline.buttons
+        self._label = self._inline.findChild(QLabel, "confirmPrompt")
         layout = QVBoxLayout(self)
-        layout.setContentsMargins(_MARGIN_X, _MARGIN_TOP, _MARGIN_X, _MARGIN_BOTTOM)
-        layout.setSpacing(12)
-        layout.addWidget(self._label)
-        layout.addLayout(buttons)
-
+        layout.setContentsMargins(24, 20, 24, 24)
+        layout.addWidget(self._inline)
         self._timer = QTimer(self)
         self._timer.setInterval(TICK_MS)
         self._timer.timeout.connect(self._tick)
-        self._apply_stylesheet()
         self.adjustSize()
 
     @property
@@ -101,14 +171,13 @@ class ConfirmCard(QWidget):
         return self._remaining
 
     def show_card(self) -> None:
-        """Centre on the screen under the cursor, then take keyboard focus."""
         screen = QGuiApplication.screenAt(QCursor.pos()) or QGuiApplication.primaryScreen()
         self.adjustSize()
         if screen is not None:
-            geo = screen.geometry()
+            geometry = screen.availableGeometry()
             self.move(
-                geo.x() + (geo.width() - self.width()) // 2,
-                geo.y() + (geo.height() - self.height()) // 3,
+                geometry.x() + (geometry.width() - self.width()) // 2,
+                geometry.y() + (geometry.height() - self.height()) // 3,
             )
         self.show()
         self.raise_()
@@ -116,8 +185,6 @@ class ConfirmCard(QWidget):
         self.setFocus()
         if self.timeout > 0:
             self._timer.start()
-        else:
-            self._remaining = 0.0
 
     def allow(self) -> None:
         self._finish(True)
@@ -126,14 +193,14 @@ class ConfirmCard(QWidget):
         self._finish(False)
 
     def answer(self, text: str) -> bool:
-        """Resolve from a spoken or typed answer. Returns False when the text is no answer."""
         verdict = spoken_answer(text)
         if verdict is None:
             return False
         self._finish(verdict)
         return True
 
-    # ---------------------------------------------------------------- internals
+    def _answered(self, response_id: str, choice: str) -> None:
+        self._finish(choice == self._inline.options[0])
 
     def _finish(self, result: bool) -> None:
         if self.resolved:
@@ -151,12 +218,9 @@ class ConfirmCard(QWidget):
             self.deny()
 
     def keyPressEvent(self, event) -> None:  # noqa: N802
-        if self.resolved:
-            return
-        key = event.key()
-        if key in (Qt.Key.Key_Enter, Qt.Key.Key_Return):
+        if event.key() in (Qt.Key.Key_Return, Qt.Key.Key_Enter):
             self.allow()
-        elif key == Qt.Key.Key_Escape:
+        elif event.key() == Qt.Key.Key_Escape:
             self.deny()
         elif event.text() and self.answer(event.text()):
             return
@@ -165,60 +229,27 @@ class ConfirmCard(QWidget):
 
     def closeEvent(self, event) -> None:  # noqa: N802
         if not self.resolved:
-            self._finish(False)
+            self.deny()
         super().closeEvent(event)
 
     def paintEvent(self, event) -> None:  # noqa: N802
-        body = QRect(
-            _MARGIN_X,
-            _MARGIN_TOP,
-            self.width() - 2 * _MARGIN_X,
-            self.height() - _MARGIN_TOP - _MARGIN_BOTTOM,
-        )
+        body = QRect(10, 10, self.width() - 20, self.height() - 20)
         painter = QPainter(self)
         painter.setRenderHint(QPainter.RenderHint.Antialiasing)
-        theme.draw_shadow(painter, body, CARD_RADIUS)
-        theme.draw_glass(painter, body, CARD_RADIUS, self._p.bg, self._p.border)
+        theme.draw_shadow(painter, body, CARD_RADIUS, self._p.shadow)
+        theme.draw_glass(painter, body, CARD_RADIUS, self._p.panel, self._p.border)
         if self.timeout > 0:
             ratio = max(0.0, min(1.0, self._remaining / self.timeout))
-            bar = QRectF(body.left() + 2.0, body.bottom() - 4.0, (body.width() - 4.0) * ratio, 3.0)
+            bar = QRectF(body.left() + 8.0, body.bottom() - 5.0, (body.width() - 16.0) * ratio, 3.0)
             painter.setPen(Qt.PenStyle.NoPen)
-            painter.setBrush(self._p.accent if ratio > 0.25 else self._p.acting)
+            painter.setBrush(self._p.accent if ratio > 0.25 else self._p.error)
             painter.drawRoundedRect(bar, 1.5, 1.5)
-
-    def _apply_stylesheet(self) -> None:
-        p = self._p
-        text = p.text.name()
-        self.setStyleSheet(
-            "\n".join(
-                [
-                    rule("QLabel", f"color: {text}", "background: transparent"),
-                    rule(
-                        "QPushButton#allow",
-                        f"background: {p.accent.name()}",
-                        "color: #0B1220",
-                        "font-weight: 600",
-                    ),
-                    rule("QPushButton#allow:hover", f"background: {p.listening.name()}"),
-                    rule("QPushButton#deny", f"background: {css(p.segment_bg)}", f"color: {text}"),
-                    rule("QPushButton#deny:hover", f"background: {css(p.segment_active)}"),
-                    rule("QPushButton#deny", f"border: 1px solid {css(p.border)}"),
-                    rule("QPushButton#allow", "border: 1px solid transparent"),
-                    rule(
-                        "QPushButton",
-                        f"border-radius: {theme.CONTROL_RADIUS}px",
-                        "padding: 6px 14px",
-                    ),
-                    rule("QPushButton:focus", f"border: 1px solid {text}"),
-                ]
-            )
-        )
 
 
 def ask_confirm(
     prompt: str, *, timeout: float = DEFAULT_TIMEOUT, parent: QWidget | None = None
 ) -> bool:
-    """Show the card and block the GUI thread until it is answered. Deny on timeout."""
+    """Show a standalone confirmation and block its GUI thread until resolved."""
     card = ConfirmCard(prompt, timeout=timeout, parent=parent)
     outcome: list[bool] = []
     card.finished.connect(outcome.append)

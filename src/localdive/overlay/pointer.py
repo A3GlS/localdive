@@ -53,7 +53,18 @@ class PointerLayer(QWidget):
     ) -> None:
         super().__init__(parent)
         self._p = palette if palette is not None else Palette()
-        self._origin = screen.geometry().topLeft()
+        geometry = screen.geometry()
+        try:
+            self._dpr = max(1.0, float(screen.devicePixelRatio()))
+        except (AttributeError, TypeError):
+            self._dpr = 1.0
+        self._physical_geometry = QRect(
+            geometry.x(),
+            geometry.y(),
+            round(geometry.width() * self._dpr),
+            round(geometry.height() * self._dpr),
+        )
+        self._origin = self._physical_geometry.topLeft()
         self._screen_name = screen.name()
         if parent is None:
             self.setWindowFlags(
@@ -65,12 +76,12 @@ class PointerLayer(QWidget):
             self.setAttribute(Qt.WidgetAttribute.WA_TranslucentBackground)
             self.setAttribute(Qt.WidgetAttribute.WA_MacAlwaysShowToolWindow)
             self.setWindowTitle("localdive-pointer")
-            self.setGeometry(screen.geometry())
+            self.setGeometry(geometry)
         else:
             # Embedded (screenshots, tests): transparent over the parent, clicks pass through.
             self.setAttribute(Qt.WidgetAttribute.WA_NoSystemBackground)
             self.setAttribute(Qt.WidgetAttribute.WA_TransparentForMouseEvents)
-            self.setGeometry(QRect(screen.geometry().topLeft(), screen.geometry().size()))
+            self.setGeometry(QRect(geometry.topLeft(), geometry.size()))
         self.setAttribute(Qt.WidgetAttribute.WA_ShowWithoutActivating)
         self.setFont(font(theme.FONT_SMALL_PX, theme.FONT_WEIGHT))
         self._ring: QPoint | None = None
@@ -96,15 +107,26 @@ class PointerLayer(QWidget):
     def origin(self) -> QPoint:
         return QPoint(self._origin)
 
+    @property
+    def device_pixel_ratio(self) -> float:
+        return self._dpr
+
+    @property
+    def physical_geometry(self) -> QRect:
+        return QRect(self._physical_geometry)
+
     def to_local(self, x: int, y: int) -> QPoint:
-        return QPoint(int(x) - self._origin.x(), int(y) - self._origin.y())
+        return QPoint(
+            round((int(x) - self._origin.x()) / self._dpr),
+            round((int(y) - self._origin.y()) / self._dpr),
+        )
 
     def to_local_rect(self, box: tuple[int, int, int, int]) -> QRect:
         x1, y1, x2, y2 = box
         return QRect(self.to_local(x1, y1), self.to_local(x2, y2)).normalized()
 
     def contains(self, x: int, y: int) -> bool:
-        return self.rect().contains(self.to_local(x, y))
+        return self._physical_geometry.contains(x, y)
 
     # ---------------------------------------------------------------- drawing commands
 
@@ -406,11 +428,14 @@ class PointerOverlay:
         for layer in self._layers:
             if layer.contains(x, y):
                 return layer
-        return self._layers[0] if self._layers else None
+        return None
 
     def show_point(self, x: int, y: int, label: str = "") -> PointerLayer | None:
         layer = self.layer_for(x, y)
         if layer is not None:
+            for other in self._layers:
+                if other is not layer:
+                    other.clear()
             layer.show_point(x, y, label)
         return layer
 
@@ -433,6 +458,10 @@ class PointerOverlay:
     def clear(self) -> None:
         for layer in self._layers:
             layer.clear()
+
+    def hide(self) -> None:
+        """Hide the pointer and discard its marks."""
+        self.clear()
 
     def hide_for_capture(self, hidden: bool) -> None:
         """Linux fallback: hide the layers while a screenshot is taken, then restore them."""

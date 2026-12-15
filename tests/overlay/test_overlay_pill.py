@@ -1,259 +1,150 @@
 import pytest
 from PySide6.QtCore import Qt
 from PySide6.QtTest import QTest
-from PySide6.QtWidgets import QLabel, QLineEdit, QPushButton
 
 from localdive.overlay import theme
-from localdive.overlay.pill import ElidedLabel, Pill
-from localdive.overlay.theme import PILL_HEIGHT, Palette, Status
-
-LONG = "Click the blue Send button at the top right of the window and then type hello"
-
-
-@pytest.fixture
-def reduced() -> None:
-    theme.set_reduced_motion(True)
-    yield
-    theme.set_reduced_motion(None)
+from localdive.overlay.pill import ActionState, Pill
 
 
 @pytest.fixture
 def pill(qapp, backdrop) -> Pill:
-    widget = Pill(backdrop)
-    widget.adjustSize()
+    theme.set_reduced_motion(True)
+    widget = Pill(backdrop, window=False, palette=theme.Palette.for_mode("dark"))
+    widget.resize(780, widget.sizeHint().height())
     widget.show()
-    return widget
+    yield widget
+    theme.set_reduced_motion(None)
 
 
-def test_pill_builds_with_the_documented_controls(pill: Pill) -> None:
-    assert pill.mode == "do"
-    assert pill.status == ""
-    assert pill._field.placeholderText() == "Type a task"
-    assert pill._stop.text() == "Stop"
-    assert [pill._mode_do.text(), pill._mode_show.text()] == ["Do", "Show me"]
-    assert pill.body_rect.height() == PILL_HEIGHT
-    assert pill.height() == PILL_HEIGHT + 32
-    assert pill.width() <= 720
+def test_bar_has_the_duplex_controls_and_accessible_names(pill: Pill) -> None:
+    assert pill._mic.accessibleName() == "Mute microphone"
+    assert pill._voice.accessibleName() == "Reply voice"
+    assert pill._field.accessibleName() == "Message localdive"
+    assert pill._close.accessibleName() == "Close localdive"
+    assert pill._field.placeholderText() == "Type a request"
+    assert pill.bar_radius == 28
 
 
-def test_status_dot_is_inset_from_the_pill_edge(pill: Pill) -> None:
-    assert pill._dot.x() - pill.body_rect.left() == 12
-
-
-def test_pill_is_a_frameless_always_on_top_tool_window(qapp) -> None:
+def test_window_is_frameless_translucent_and_always_on_top(qapp) -> None:
     widget = Pill()
     flags = widget.windowFlags()
+
     assert flags & Qt.WindowType.Tool
     assert flags & Qt.WindowType.FramelessWindowHint
     assert flags & Qt.WindowType.WindowStaysOnTopHint
     assert widget.testAttribute(Qt.WidgetAttribute.WA_TranslucentBackground)
     assert widget.testAttribute(Qt.WidgetAttribute.WA_ShowWithoutActivating)
-    assert widget.testAttribute(Qt.WidgetAttribute.WA_MacAlwaysShowToolWindow)
     widget.deleteLater()
 
 
-def test_initial_mode_can_be_show_me_and_bad_values_fall_back(qapp, backdrop) -> None:
-    assert Pill(backdrop, mode="show").mode == "show"
-    assert Pill(backdrop, mode="yolo").mode == "do"
+def test_session_state_selects_the_highest_priority_state(pill: Pill) -> None:
+    pill.set_session_state(
+        listening=True, speaking=False, acting=False, mic_muted=False, reply_voice=True
+    )
+    assert pill.state == "listening"
+
+    pill.set_session_state(
+        listening=True, speaking=False, acting=True, mic_muted=False, reply_voice=True
+    )
+    assert pill.state == "acting"
+
+    pill.set_session_state(
+        listening=True, speaking=True, acting=True, mic_muted=False, reply_voice=True
+    )
+    assert pill.state == "speaking"
+    assert pill._voice.isChecked()
+    assert not pill._mic.isChecked()
 
 
-def test_mode_switch_emits_once_per_change(pill: Pill) -> None:
-    seen: list[str] = []
-    pill.mode_changed.connect(seen.append)
+def test_partial_transcript_is_muted_and_final_is_full_strength(pill: Pill) -> None:
+    pill.set_transcript("open the cal", final=False)
+    assert pill._transcript.text() == "open the cal"
+    assert pill._transcript.property("partial") is True
 
-    pill.set_mode("show")
-    pill.set_mode("show")  # already there
-    pill._mode_do.click()
-    pill.set_mode("nonsense")
-
-    assert seen == ["show", "do"]
-    assert pill.mode == "do"
+    pill.set_transcript("open the calculator", final=True)
+    assert pill._transcript.text() == "open the calculator"
+    assert pill._transcript.property("partial") is False
 
 
-def test_status_changes_label_dot_colour_and_border(pill: Pill, reduced) -> None:
-    palette = pill._p
-    assert pill._status_label.text() == "Ready"
+def test_audio_level_updates_the_mic_waveform(pill: Pill) -> None:
+    pill.set_audio_level(0.73)
+    assert pill._mic.level == pytest.approx(0.73)
 
-    pill.set_status("Listening")
-
-    assert pill.status == "Listening"
-    assert pill._status_label.text() == "Listening"
-    assert pill._dot._color.name() == palette.listening.name()
-    assert pill._border_color.name() == palette.listening.name()
-
-    pill.set_status("Clicking Send")
-    assert pill._dot._color.name() == palette.acting.name()
-    assert pill._border_color.name() == palette.border.name()
-
-    pill.set_status("Error: no screen")
-    assert pill._dot._color.name() == palette.error.name()
-
-    pill.set_status("")
-    assert pill._status_label.text() == "Ready"
+    pill.set_audio_level(2.0)
+    assert pill._mic.level == 1.0
 
 
-def test_status_transitions_animate_when_motion_is_allowed(qapp, backdrop, pump) -> None:
-    theme.set_reduced_motion(False)
-    widget = Pill(backdrop)
-    palette = Palette()
-    try:
-        widget.set_status("Listening")
-        assert widget._dot._color.name() != palette.listening.name()  # mid-transition
-        pump(0.4)
-        assert widget._dot._color.name() == palette.listening.name()
-        assert widget._pulse is not None  # the dot pulses while listening
-        assert widget._pulse.loopCount() == -1
-        assert 0.5 <= widget._dot_opacity.opacity() <= 1.0
-        widget.set_status("Thinking")
-        assert widget._pulse is None
-        assert widget._dot_opacity.opacity() == 1.0
-    finally:
-        theme.set_reduced_motion(None)
-
-
-def test_listening_does_not_pulse_under_reduced_motion(pill: Pill, reduced) -> None:
-    pill.set_status("Listening")
-    assert pill._pulse is None
-    assert (
-        pill._dot._color.name() == pill._p.listening.name()
-    )  # no transition, final colour at once
-
-
-def test_transcript_keeps_the_full_text_and_elides_the_display(pill: Pill, reduced) -> None:
-    pill.set_transcript(LONG)
-
-    assert pill._transcript.text() == LONG
-    assert pill._transcript.toolTip() == LONG
-    assert QLabel.text(pill._transcript).endswith("\u2026")
-
-
-def test_elided_label_elides_to_its_width(qapp, pump) -> None:
-    label = ElidedLabel(LONG)
-    label.setFixedWidth(80)
-    label.show()
-    pump(0.05)
-    assert label.text() == LONG  # the full text is kept
-    assert QLabel.text(label).endswith("\u2026")
-    assert label.fontMetrics().horizontalAdvance(QLabel.text(label)) <= 80
-
-    label.setFixedWidth(1200)
-    pump(0.05)
-    assert QLabel.text(label) == LONG
-
-
-def test_enter_in_the_field_submits_and_clears(pill: Pill) -> None:
-    seen: list[str] = []
-    pill.text_submitted.connect(seen.append)
+def test_text_submit_escape_and_toggles_call_the_public_signals(pill: Pill) -> None:
+    submitted: list[str] = []
+    cancelled: list[bool] = []
+    muted: list[bool] = []
+    voice: list[bool] = []
+    pill.text_submitted.connect(submitted.append)
+    pill.cancel_requested.connect(lambda: cancelled.append(True))
+    pill.mic_muted_changed.connect(muted.append)
+    pill.reply_voice_changed.connect(voice.append)
 
     pill._field.setText("  open settings  ")
     QTest.keyClick(pill._field, Qt.Key.Key_Return)
-
-    assert seen == ["open settings"]
-    assert pill._field.text() == ""
-
-    QTest.keyClick(pill._field, Qt.Key.Key_Return)
-    assert seen == ["open settings"]  # an empty field submits nothing
-
-
-def test_escape_clears_the_field(pill: Pill) -> None:
-    pill._field.setText("scratch")
-    pill._field.setFocus()
-
     QTest.keyClick(pill._field, Qt.Key.Key_Escape)
+    pill._mic.click()
+    pill._voice.click()
 
-    assert pill._field.text() == ""
-
-
-def test_stop_button_emits(pill: Pill) -> None:
-    seen: list[bool] = []
-    pill.stop_clicked.connect(lambda: seen.append(True))
-    QTest.mouseClick(pill._stop, Qt.MouseButton.LeftButton)
-    assert seen == [True]
+    assert submitted == ["open settings"]
+    assert cancelled == [True]
+    assert muted == [True]
+    assert voice == [False]
 
 
-def test_controls_are_reachable_by_tab_in_a_sensible_order(pill: Pill) -> None:
-    chain = [pill._mode_do]
-    for _ in range(3):
-        chain.append(chain[-1].nextInFocusChain())
+def test_reply_stream_actions_results_and_history(pill: Pill) -> None:
+    for index in range(6):
+        pill.set_transcript(f"request {index}", final=True)
+        pill.begin_response(f"r{index}", "answer")
+        pill.append_response_text(f"reply {index}")
+        pill.finish_response_text(f"reply {index}")
+        pill.finish_response("completed")
 
-    assert chain[1:] == [pill._mode_show, pill._field, pill._stop]
-    assert pill.focusPolicy() == Qt.FocusPolicy.StrongFocus
+    assert pill.reply.isVisible()
+    assert len(pill.reply.exchanges) == 5
+    assert pill.reply.exchanges[0].request == "request 1"
+    assert pill.reply.current_text == "reply 5"
 
-
-def test_controls_have_accessible_names(pill: Pill) -> None:
-    assert pill._status_label.accessibleName() == "Status"
-    assert pill._transcript.accessibleName() == "Transcript"
-    assert pill._field.accessibleName() == "Task"
-    assert pill._stop.accessibleName() == "Stop"
-    assert pill._mode_show.accessibleName() == "Show me mode"
-
-
-def test_pill_paints_dark_glass_with_transparent_margins(qapp, reduced) -> None:
-    widget = Pill()
-    image = widget.grab().toImage()
-    body = widget.body_rect
-    # A gap between controls, so the glass itself is sampled and no field or label.
-    glass = image.pixelColor(body.left() + 111, body.center().y())
-    corner = image.pixelColor(1, 1)
-    above = image.pixelColor(body.center().x(), body.top() - 3)
-
-    assert glass.lightness() < 40  # dark glass
-    assert glass.alpha() > 200
-    assert corner.alpha() == 0
-    assert 0 < above.alpha() < 60  # a faint shadow
-    widget.deleteLater()
+    pill.begin_response("actions", "act")
+    pill.set_actions([{"id": "c1", "kind": "click", "label": "Click Send"}])
+    assert pill.reply.action_chips["c1"].state is ActionState.RUNNING
+    pill.set_action_results([{"id": "c1", "ok": True}])
+    assert pill.reply.action_chips["c1"].state is ActionState.DONE
 
 
-def test_place_puts_the_pill_bottom_centre(qapp, reduced) -> None:
-    widget = Pill()
-    screen = qapp.primaryScreen()
+def test_reply_uses_four_collapsed_lines_and_longer_answer_retention(pill: Pill) -> None:
+    pill.begin_response("r1", "answer")
+    pill.append_response_text("A streamed answer that stays readable while localdive is speaking.")
+    pill.finish_response("completed")
 
-    widget.place(screen, margin=60)
+    assert pill.reply.collapsed_line_limit == 4
+    assert pill.reply.retention_timer.interval() > 6000
 
-    geo = screen.geometry()
-    assert widget.x() == geo.x() + (geo.width() - widget.width()) // 2
-    assert widget.y() == geo.y() + geo.height() - widget.height() - 60
-    widget.deleteLater()
-
-
-def test_show_and_hide_are_instant_under_reduced_motion(qapp, reduced) -> None:
-    widget = Pill()
-    widget.show_pill()
-    assert widget.isVisible()
-    assert widget.windowOpacity() == 1.0
-    widget.hide_pill()
-    assert not widget.isVisible()
-    widget.deleteLater()
+    QTest.mouseClick(pill.reply, Qt.MouseButton.LeftButton)
+    assert pill.reply.expanded is True
 
 
-def test_show_and_hide_fade_when_motion_is_allowed(qapp, pump) -> None:
-    theme.set_reduced_motion(False)
-    widget = Pill()
-    try:
-        widget.show_pill()
-        assert widget.windowOpacity() < 1.0
-        pump(0.4)
-        assert widget.windowOpacity() == 1.0
-        widget.hide_pill()
-        pump(0.4)
-        assert not widget.isVisible()
-    finally:
-        theme.set_reduced_motion(None)
-        widget.deleteLater()
+def test_confirm_is_inline_and_returns_the_selected_option(pill: Pill) -> None:
+    answers: list[tuple[str, str]] = []
+    pill.confirm_answered.connect(lambda response_id, choice: answers.append((response_id, choice)))
+
+    pill.show_confirm("r7", "Send this message?", ["Allow", "Deny"])
+    assert pill.reply.confirm is not None
+    pill.reply.confirm.buttons[0].click()
+
+    assert answers == [("r7", "Allow")]
+    assert pill.reply.confirm is None
 
 
-def test_button_and_field_types(pill: Pill) -> None:
-    assert isinstance(pill._stop, QPushButton)
-    assert isinstance(pill._field, QLineEdit)
-    assert pill._mode_do.isCheckable() and pill._mode_show.isCheckable()
-    assert pill._mode_do.autoExclusive()
+def test_compact_width_keeps_every_control_inside_the_bar(pill: Pill) -> None:
+    pill.resize(366, pill.sizeHint().height())
+    pill.show()
+    QTest.qWait(20)
 
-
-def test_status_colours_follow_the_palette(pill: Pill, reduced) -> None:
-    for text, status in (
-        ("Thinking", Status.THINKING),
-        ("Speaking", Status.SPEAKING),
-        ("Done", Status.DONE),
-    ):
-        pill.set_status(text)
-        assert pill._dot._color.name() == pill._p.for_status(status).name()
+    assert pill._close.geometry().right() <= pill.width()
+    assert pill._field.width() >= 72
+    assert not pill._status_label.isVisible()

@@ -1,66 +1,98 @@
-"""The pill: a compact always-on-top bar with status, transcript, mode switch, field and Stop."""
+"""The floating duplex bar, streamed reply card, and action status chips."""
 
 from __future__ import annotations
 
-from collections.abc import Callable
+from collections import deque
+from dataclasses import dataclass
+from enum import Enum
 
-from PySide6.QtCore import QEasingCurve, QRect, QSize, Qt, QVariantAnimation, Signal
-from PySide6.QtGui import QColor, QPainter, QScreen
+from PySide6.QtCore import (
+    QEasingCurve,
+    QRect,
+    QRectF,
+    QSize,
+    Qt,
+    QTimer,
+    QVariantAnimation,
+    Signal,
+)
+from PySide6.QtGui import QColor, QIcon, QPainter, QPen, QScreen
 from PySide6.QtWidgets import (
     QAbstractButton,
-    QButtonGroup,
-    QFrame,
-    QGraphicsOpacityEffect,
     QHBoxLayout,
     QLabel,
     QLineEdit,
-    QPushButton,
+    QSizePolicy,
+    QStyle,
+    QToolButton,
+    QVBoxLayout,
     QWidget,
 )
 
 from localdive.overlay import theme
-from localdive.overlay.theme import (
-    CONTROL_RADIUS,
-    DOT_SIZE,
-    FONT_PX,
-    PILL_HEIGHT,
-    PILL_RADIUS,
-    Palette,
-    Status,
-    classify_status,
-    font,
-    motion_duration,
-    reduced_motion,
-    rgba,
-)
+from localdive.overlay.confirm import InlineConfirm
+from localdive.overlay.theme import Palette, Status, font, rgba
 
-MODES = ("do", "show")
-
-PILL_MAX_WIDTH = 720
-
-_MARGIN_X = 20
-_MARGIN_TOP = 10
-_MARGIN_BOTTOM = 22
-_SPACING = 8
-
-_MIN_LABEL_WIDTH = 40
+PILL_MAX_WIDTH = 800
+PILL_MIN_WIDTH = 350
+ANSWER_RETENTION_MS = 12_000
+DEFAULT_RETENTION_MS = 6_000
 
 
 def css(color: QColor) -> str:
-    """A QColor as a Qt style sheet colour."""
     return f"rgba({color.red()},{color.green()},{color.blue()},{color.alpha()})"
 
 
 def rule(selector: str, *declarations: str) -> str:
-    """One style sheet rule."""
     return f"{selector} {{ {'; '.join(declarations)}; }}"
 
 
-class StatusDot(QWidget):
-    def __init__(self, color: QColor, parent: QWidget | None = None) -> None:
+def tinted_standard_icon(widget: QWidget, standard: QStyle.StandardPixmap, color: QColor) -> QIcon:
+    pixmap = widget.style().standardIcon(standard).pixmap(18, 18)
+    painter = QPainter(pixmap)
+    painter.setCompositionMode(QPainter.CompositionMode.CompositionMode_SourceIn)
+    painter.fillRect(pixmap.rect(), color)
+    painter.end()
+    return QIcon(pixmap)
+
+
+class GlassPanel(QWidget):
+    """One rounded glass surface with room for its shadow."""
+
+    def __init__(
+        self,
+        palette: Palette,
+        radius: int,
+        parent: QWidget | None = None,
+    ) -> None:
         super().__init__(parent)
-        self._color = QColor(color)
-        self.setFixedSize(DOT_SIZE, DOT_SIZE)
+        self.palette = palette
+        self.radius = radius
+        self.setAttribute(Qt.WidgetAttribute.WA_TranslucentBackground)
+
+    @property
+    def body_rect(self) -> QRect:
+        margin = theme.PANEL_MARGIN
+        return self.rect().adjusted(margin, margin - 2, -margin, -margin)
+
+    def paintEvent(self, event) -> None:  # noqa: N802
+        painter = QPainter(self)
+        painter.setRenderHint(QPainter.RenderHint.Antialiasing)
+        theme.draw_shadow(painter, self.body_rect, self.radius, self.palette.shadow)
+        theme.draw_glass(
+            painter,
+            self.body_rect,
+            self.radius,
+            self.palette.panel,
+            self.palette.border,
+        )
+
+
+class StatusDot(QWidget):
+    def __init__(self, palette: Palette, parent: QWidget | None = None) -> None:
+        super().__init__(parent)
+        self._color = QColor(palette.idle)
+        self.setFixedSize(theme.DOT_SIZE + 4, theme.DOT_SIZE + 4)
 
     def set_color(self, color: QColor) -> None:
         self._color = QColor(color)
@@ -70,99 +102,409 @@ class StatusDot(QWidget):
         painter = QPainter(self)
         painter.setRenderHint(QPainter.RenderHint.Antialiasing)
         painter.setPen(Qt.PenStyle.NoPen)
+        painter.setBrush(rgba(self._color, 42))
+        painter.drawEllipse(self.rect())
+        inset = self.rect().adjusted(2, 2, -2, -2)
         painter.setBrush(self._color)
-        painter.drawEllipse(0, 0, DOT_SIZE - 1, DOT_SIZE - 1)
+        painter.drawEllipse(inset)
 
 
 class ElidedLabel(QLabel):
-    """One line of text, elided on the right when it does not fit.
+    """Keep the source text while presenting an elided single line."""
 
-    ``width`` is the preferred width when the pill has room. The label gives it up when the
-    window is squeezed and the text elides instead.
-    """
-
-    def __init__(
-        self, text: str = "", parent: QWidget | None = None, *, width: int = 0
-    ) -> None:
+    def __init__(self, text: str = "", parent: QWidget | None = None) -> None:
         super().__init__(parent)
-        self._full = text
-        self._width = width
-        if width:
-            self.setMaximumWidth(width)
-        super().setText(text)
-
-    def sizeHint(self) -> QSize:  # noqa: N802
-        hint = super().sizeHint()
-        if self._width:
-            hint.setWidth(self._width)
-        return hint
-
-    def minimumSizeHint(self) -> QSize:  # noqa: N802
-        # Shrinkable, down to the room an ellipsis needs, so the pill stays inside its
-        # maximum width without the label going blank.
-        return QSize(min(self._width, _MIN_LABEL_WIDTH), super().minimumSizeHint().height())
+        self._full_text = text
 
     def setText(self, text: str) -> None:  # noqa: N802
-        self._full = text
-        super().setText(
-            self.fontMetrics().elidedText(
-                text, Qt.TextElideMode.ElideRight, max(self.width() - 2, 1)
-            )
-        )
+        self._full_text = text
+        self._refresh()
+
+    def text(self) -> str:
+        return self._full_text
 
     def resizeEvent(self, event) -> None:  # noqa: N802
         super().resizeEvent(event)
-        super().setText(
+        self._refresh()
+
+    def _refresh(self) -> None:
+        display = self.fontMetrics().elidedText(
+            self._full_text,
+            Qt.TextElideMode.ElideRight,
+            max(1, self.width() - 2),
+        )
+        QLabel.setText(self, display)
+
+
+class CommandLineEdit(QLineEdit):
+    cancel_pressed = Signal()
+
+    def keyPressEvent(self, event) -> None:  # noqa: N802
+        if event.key() == Qt.Key.Key_Escape:
+            self.clear()
+            self.cancel_pressed.emit()
+            return
+        super().keyPressEvent(event)
+
+
+class MicWaveButton(QAbstractButton):
+    """A microphone toggle whose five bars follow the live RMS level."""
+
+    def __init__(self, palette: Palette, parent: QWidget | None = None) -> None:
+        super().__init__(parent)
+        self._p = palette
+        self._level = 0.0
+        self.setCheckable(True)
+        self.setFixedSize(72, 38)
+        self.setCursor(Qt.CursorShape.PointingHandCursor)
+        self.setAccessibleName("Mute microphone")
+        self.setToolTip("Mute microphone")
+        self.setFocusPolicy(Qt.FocusPolicy.StrongFocus)
+
+    @property
+    def level(self) -> float:
+        return self._level
+
+    def set_level(self, level: float) -> None:
+        self._level = max(0.0, min(1.0, float(level)))
+        self.update()
+
+    def paintEvent(self, event) -> None:  # noqa: N802
+        painter = QPainter(self)
+        painter.setRenderHint(QPainter.RenderHint.Antialiasing)
+        background = self._p.control_active if self.isChecked() else self._p.control
+        painter.setBrush(background)
+        painter.setPen(QPen(self._p.border_strong, 1.0))
+        painter.drawRoundedRect(self.rect().adjusted(0, 0, -1, -1), 18, 18)
+        painter.setFont(font(theme.FONT_SMALL_PX, theme.FONT_WEIGHT))
+        painter.setPen(self._p.control_text if self.isChecked() else self._p.text)
+        painter.drawText(QRect(10, 0, 28, self.height()), Qt.AlignmentFlag.AlignCenter, "Mic")
+
+        active = self._p.control_text if self.isChecked() else self._p.listening
+        painter.setPen(QPen(active, 2.2, Qt.PenStyle.SolidLine, Qt.PenCapStyle.RoundCap))
+        baseline = self.height() / 2
+        pattern = (0.45, 0.75, 1.0, 0.7, 0.4)
+        visible_level = 0.08 if self.isChecked() else max(0.12, self._level)
+        for index, multiplier in enumerate(pattern):
+            height = 3.0 + 11.0 * visible_level * multiplier
+            x = 44.0 + index * 4.0
+            painter.drawLine(int(x), int(baseline - height / 2), int(x), int(baseline + height / 2))
+
+
+class ActionState(str, Enum):
+    RUNNING = "running"
+    DONE = "done"
+    FAILED = "failed"
+
+
+class ActionChip(QWidget):
+    """A compact command label with spinner, check, or cross state."""
+
+    def __init__(self, command: dict, palette: Palette, parent: QWidget | None = None) -> None:
+        super().__init__(parent)
+        self.command_id = str(command.get("id", ""))
+        self.kind = str(command.get("kind", ""))
+        self.label = str(command.get("label") or self.kind.replace("_", " ").title())
+        self.state = ActionState.RUNNING
+        self._p = palette
+        self._phase = 0
+        self._timer = QTimer(self)
+        self._timer.setInterval(45)
+        self._timer.timeout.connect(self._tick)
+        if not theme.reduced_motion():
+            self._timer.start()
+        self.setFixedHeight(28)
+        self.setAccessibleName(f"Action: {self.label}")
+
+    def sizeHint(self) -> QSize:  # noqa: N802
+        return QSize(min(220, self.fontMetrics().horizontalAdvance(self.label) + 42), 28)
+
+    def set_result(self, ok: bool) -> None:
+        self.state = ActionState.DONE if ok else ActionState.FAILED
+        self._timer.stop()
+        self.update()
+
+    def _tick(self) -> None:
+        self._phase = (self._phase + 24) % 360
+        self.update()
+
+    def paintEvent(self, event) -> None:  # noqa: N802
+        painter = QPainter(self)
+        painter.setRenderHint(QPainter.RenderHint.Antialiasing)
+        painter.setBrush(self._p.control)
+        painter.setPen(QPen(self._p.border, 1.0))
+        painter.drawRoundedRect(self.rect().adjusted(0, 0, -1, -1), 13, 13)
+        center = self.rect().adjusted(8, 8, -self.width() + 20, -8).center()
+        if self.state is ActionState.RUNNING:
+            painter.setBrush(Qt.BrushStyle.NoBrush)
+            painter.setPen(
+                QPen(self._p.acting, 2.0, Qt.PenStyle.SolidLine, Qt.PenCapStyle.RoundCap)
+            )
+            painter.drawArc(QRectF(8, 7, 14, 14), self._phase * 16, 230 * 16)
+        elif self.state is ActionState.DONE:
+            painter.setPen(
+                QPen(
+                    self._p.listening,
+                    2.0,
+                    Qt.PenStyle.SolidLine,
+                    Qt.PenCapStyle.RoundCap,
+                )
+            )
+            painter.drawLine(center.x() - 4, center.y(), center.x() - 1, center.y() + 3)
+            painter.drawLine(center.x() - 1, center.y() + 3, center.x() + 5, center.y() - 4)
+        else:
+            painter.setPen(
+                QPen(self._p.error, 2.0, Qt.PenStyle.SolidLine, Qt.PenCapStyle.RoundCap)
+            )
+            painter.drawLine(center.x() - 4, center.y() - 4, center.x() + 4, center.y() + 4)
+            painter.drawLine(center.x() + 4, center.y() - 4, center.x() - 4, center.y() + 4)
+        painter.setPen(self._p.text)
+        painter.setFont(font(theme.FONT_SMALL_PX, theme.FONT_WEIGHT))
+        painter.drawText(
+            self.rect().adjusted(28, 0, -10, 0),
+            Qt.AlignmentFlag.AlignVCenter | Qt.AlignmentFlag.AlignLeft,
             self.fontMetrics().elidedText(
-                self._full, Qt.TextElideMode.ElideRight, max(self.width() - 2, 1)
+                self.label, Qt.TextElideMode.ElideRight, max(1, self.width() - 38)
+            ),
+        )
+
+
+@dataclass
+class Exchange:
+    request: str
+    reply: str
+    route: str
+    status: str = "streaming"
+
+
+class ReplyCard(GlassPanel):
+    """A streamed response with recent history, action chips, and inline confirm."""
+
+    confirm_answered = Signal(str, str)
+    collapsed_line_limit = 4
+
+    def __init__(self, palette: Palette, parent: QWidget | None = None) -> None:
+        super().__init__(palette, theme.CARD_RADIUS, parent)
+        self.exchanges: deque[Exchange] = deque(maxlen=5)
+        self.action_chips: dict[str, ActionChip] = {}
+        self.current_response_id = ""
+        self.current_route = ""
+        self.current_text = ""
+        self.expanded = False
+        self.confirm: InlineConfirm | None = None
+        self.retention_timer = QTimer(self)
+        self.retention_timer.setSingleShot(True)
+        self.retention_timer.timeout.connect(self.hide)
+        self.setCursor(Qt.CursorShape.PointingHandCursor)
+        self.setAccessibleName("localdive reply. Click to show recent exchanges")
+
+        self._title = QLabel("localdive", self)
+        self._title.setObjectName("replyTitle")
+        self._route = QLabel("", self)
+        self._route.setObjectName("replyRoute")
+        header = QHBoxLayout()
+        header.setContentsMargins(0, 0, 0, 0)
+        header.addWidget(self._title)
+        header.addStretch(1)
+        header.addWidget(self._route)
+
+        self._text = QLabel("", self)
+        self._text.setObjectName("replyText")
+        self._text.setWordWrap(True)
+        self._text.setTextInteractionFlags(Qt.TextInteractionFlag.TextSelectableByMouse)
+        self._text.setSizePolicy(QSizePolicy.Policy.Expanding, QSizePolicy.Policy.Preferred)
+        self._chips = QWidget(self)
+        self._chips_layout = QHBoxLayout(self._chips)
+        self._chips_layout.setContentsMargins(0, 0, 0, 0)
+        self._chips_layout.setSpacing(6)
+        self._chips_layout.addStretch(1)
+        self._confirm_slot = QVBoxLayout()
+        self._confirm_slot.setContentsMargins(0, 0, 0, 0)
+
+        layout = QVBoxLayout(self)
+        layout.setContentsMargins(28, 22, 28, 24)
+        layout.setSpacing(8)
+        layout.addLayout(header)
+        layout.addWidget(self._text)
+        layout.addWidget(self._chips)
+        layout.addLayout(self._confirm_slot)
+        self._apply_styles()
+        self._set_line_limit()
+        self.hide()
+
+    def begin(self, response_id: str, route: str, request: str) -> None:
+        self.retention_timer.stop()
+        self.current_response_id = response_id
+        self.current_route = route
+        self.current_text = ""
+        self.expanded = False
+        self.exchanges.append(Exchange(request=request, reply="", route=route))
+        self._route.setText(route.capitalize())
+        self._clear_actions()
+        self.clear_confirm()
+        self._refresh_text()
+        self.show()
+
+    def append_text(self, delta: str) -> None:
+        self.current_text += delta
+        if self.exchanges:
+            self.exchanges[-1].reply = self.current_text
+        self._refresh_text()
+        self.show()
+
+    def finish_text(self, text: str) -> None:
+        self.current_text = text
+        if self.exchanges:
+            self.exchanges[-1].reply = text
+        self._refresh_text()
+
+    def finish(self, status: str) -> None:
+        if self.exchanges:
+            self.exchanges[-1].status = status
+        if status == "failed":
+            self._route.setText("Failed")
+        interval = ANSWER_RETENTION_MS if self.current_route == "answer" else DEFAULT_RETENTION_MS
+        self.retention_timer.setInterval(interval)
+        if not self.expanded and self.confirm is None:
+            self.retention_timer.start()
+
+    def set_actions(self, commands: list[dict]) -> None:
+        self._clear_actions()
+        for command in commands:
+            chip = ActionChip(command, self.palette, self._chips)
+            self.action_chips[chip.command_id] = chip
+            self._chips_layout.insertWidget(self._chips_layout.count() - 1, chip)
+        self._chips.setVisible(bool(commands))
+        self.show()
+
+    def set_results(self, results: list[dict]) -> None:
+        for result in results:
+            chip = self.action_chips.get(str(result.get("id", "")))
+            if chip is not None:
+                chip.set_result(bool(result.get("ok")))
+
+    def show_confirm(self, response_id: str, prompt: str, options: list[str]) -> None:
+        self.clear_confirm()
+        self.retention_timer.stop()
+        confirm = InlineConfirm(
+            response_id,
+            prompt,
+            options,
+            palette=self.palette,
+            parent=self,
+        )
+        confirm.answered.connect(self._on_confirm_answered)
+        self.confirm = confirm
+        self._confirm_slot.addWidget(confirm)
+        self.show()
+        confirm.setFocus(Qt.FocusReason.OtherFocusReason)
+
+    def clear_confirm(self) -> None:
+        if self.confirm is None:
+            return
+        self._confirm_slot.removeWidget(self.confirm)
+        self.confirm.deleteLater()
+        self.confirm = None
+
+    def reset(self) -> None:
+        self.retention_timer.stop()
+        self.exchanges.clear()
+        self.current_response_id = ""
+        self.current_route = ""
+        self.current_text = ""
+        self.expanded = False
+        self._clear_actions()
+        self.clear_confirm()
+        self.hide()
+
+    def mousePressEvent(self, event) -> None:  # noqa: N802
+        if event.button() == Qt.MouseButton.LeftButton and self.confirm is None:
+            self.expanded = not self.expanded
+            if self.expanded:
+                self.retention_timer.stop()
+            elif self.current_response_id:
+                self.retention_timer.start()
+            self._refresh_text()
+        super().mousePressEvent(event)
+
+    def _on_confirm_answered(self, response_id: str, choice: str) -> None:
+        self.confirm_answered.emit(response_id, choice)
+        self.clear_confirm()
+
+    def _refresh_text(self) -> None:
+        if self.expanded:
+            blocks = []
+            for exchange in self.exchanges:
+                if exchange.request:
+                    blocks.append(f"You: {exchange.request}")
+                if exchange.reply:
+                    blocks.append(f"localdive: {exchange.reply}")
+            self._text.setText("\n".join(blocks))
+        else:
+            self._text.setText(self.current_text)
+        self._set_line_limit()
+        self.updateGeometry()
+
+    def _set_line_limit(self) -> None:
+        lines = 14 if self.expanded else self.collapsed_line_limit
+        self._text.setMaximumHeight(self._text.fontMetrics().lineSpacing() * lines + 4)
+
+    def _clear_actions(self) -> None:
+        for chip in self.action_chips.values():
+            self._chips_layout.removeWidget(chip)
+            chip.deleteLater()
+        self.action_chips.clear()
+        self._chips.hide()
+
+    def _apply_styles(self) -> None:
+        p = self.palette
+        self.setFont(font(theme.FONT_PX))
+        self.setStyleSheet(
+            "\n".join(
+                [
+                    rule("QLabel", f"color: {css(p.text)}", "background: transparent"),
+                    rule(
+                        "QLabel#replyTitle",
+                        f"color: {css(p.text_dim)}",
+                        "font-size: 11px",
+                        "font-weight: 600",
+                    ),
+                    rule(
+                        "QLabel#replyRoute",
+                        f"color: {css(p.text_dim)}",
+                        "font-size: 11px",
+                    ),
+                    rule("QLabel#replyText", "font-size: 13px"),
+                ]
             )
         )
 
-    def text(self) -> str:
-        return self._full
-
-
-class PillLayout(QHBoxLayout):
-    """A row layout whose total size hint keeps the preferred size.
-
-    QLayout.totalSizeHint collapses shrinkable items toward their minimum, which is what
-    adjustSize() uses, so the elidable labels would collapse to nothing under a wide font.
-    """
-
-    def totalSizeHint(self) -> QSize:  # noqa: N802
-        return self.sizeHint()
-
 
 class Pill(QWidget):
-    """Bottom-centre bar. Dark glass, 160 ms transitions, instant when motion is reduced.
-
-    Every change comes in through ``set_status``, ``set_transcript`` and ``set_mode``; the
-    widget emits ``text_submitted``, ``stop_clicked`` and ``mode_changed``.
-    """
+    """Bottom-centre full-duplex control surface."""
 
     text_submitted = Signal(str)
-    stop_clicked = Signal()
-    mode_changed = Signal(str)
+    cancel_requested = Signal()
+    mic_muted_changed = Signal(bool)
+    reply_voice_changed = Signal(bool)
+    close_requested = Signal()
+    confirm_answered = Signal(str, str)
+
+    bar_radius = theme.PILL_RADIUS
 
     def __init__(
         self,
         parent: QWidget | None = None,
         *,
-        mode: str = "do",
         palette: Palette | None = None,
         window: bool = True,
     ) -> None:
         super().__init__(parent)
-        self._p = palette if palette is not None else Palette()
-        self._mode = mode if mode in MODES else "do"
+        self._p = palette or Palette.system()
         self._window = window
-        self._status_text = ""
-        self._dot_color = QColor(self._p.text_dim)
-        self._border_color = QColor(self._p.border)
-        self._listening = False
-        self._pulse: QVariantAnimation | None = None
-        self._anims: list[QVariantAnimation] = []
-
+        self._state = "idle"
+        self._last_request = ""
+        self._animations: list[QVariantAnimation] = []
         if window:
             self.setWindowFlags(
                 Qt.WindowType.Tool
@@ -170,305 +512,300 @@ class Pill(QWidget):
                 | Qt.WindowType.WindowStaysOnTopHint
             )
             self.setAttribute(Qt.WidgetAttribute.WA_TranslucentBackground)
-            # Qt::Tool windows hide when the app deactivates on macOS unless this is set.
             self.setAttribute(Qt.WidgetAttribute.WA_MacAlwaysShowToolWindow)
         else:
             self.setAttribute(Qt.WidgetAttribute.WA_NoSystemBackground)
         self.setAttribute(Qt.WidgetAttribute.WA_ShowWithoutActivating)
         self.setWindowTitle("localdive")
-        self.setObjectName("pill")
         self.setFocusPolicy(Qt.FocusPolicy.StrongFocus)
-        self.setFont(font(FONT_PX))
-        self._build()
-        self._apply_stylesheet()
-        self.set_mode(self._mode)
-        self.setMinimumHeight(PILL_HEIGHT + _MARGIN_TOP + _MARGIN_BOTTOM)
+        self.setFont(font(theme.FONT_PX))
+        self.setMinimumWidth(PILL_MIN_WIDTH)
         self.setMaximumWidth(PILL_MAX_WIDTH)
-        self.resize(self.sizeHint())
-
-    # ---------------------------------------------------------------- build
-
-    def _build(self) -> None:
-        self._dot = StatusDot(self._dot_color, self)
-        self._dot_opacity = QGraphicsOpacityEffect(self._dot)
-        self._dot.setGraphicsEffect(self._dot_opacity)
-
-        self._status_label = ElidedLabel("Ready", self, width=92)
-        self._status_label.setObjectName("status")
-        self._status_label.setFont(font(FONT_PX, theme.FONT_WEIGHT))
-        self._status_label.setAccessibleName("Status")
-        self._status_opacity = QGraphicsOpacityEffect(self._status_label)
-        self._status_label.setGraphicsEffect(self._status_opacity)
-
-        self._transcript = ElidedLabel("", self, width=150)
-        self._transcript.setObjectName("transcript")
-        self._transcript.setAccessibleName("Transcript")
-        self._transcript_opacity = QGraphicsOpacityEffect(self._transcript)
-        self._transcript.setGraphicsEffect(self._transcript_opacity)
-
-        separator = QFrame(self)
-        separator.setFrameShape(QFrame.Shape.VLine)
-        separator.setObjectName("separator")
-        separator.setFixedWidth(1)
-        separator.setFixedHeight(20)
-
-        self._mode_do = QPushButton("Do", self)
-        self._mode_show = QPushButton("Show me", self)
-        self._mode_do.setObjectName("segment")
-        self._mode_show.setObjectName("segment")
-        self._mode_do.setCheckable(True)
-        self._mode_show.setCheckable(True)
-        self._mode_do.setAutoExclusive(True)
-        self._mode_show.setAutoExclusive(True)
-        self._mode_do.setAccessibleName("Do mode")
-        self._mode_show.setAccessibleName("Show me mode")
-        group = QButtonGroup(self)
-        group.addButton(self._mode_do)
-        group.addButton(self._mode_show)
-        group.buttonToggled.connect(self._on_mode_toggled)
-
-        self._field = QLineEdit(self)
-        self._field.setObjectName("task")
-        self._field.setPlaceholderText("Type a task")
-        self._field.setAccessibleName("Task")
-        self._field.setFixedWidth(140)
-        self._field.returnPressed.connect(self._submit)
-
-        self._stop = QPushButton("Stop", self)
-        self._stop.setObjectName("stop")
-        self._stop.setAccessibleName("Stop")
-        self._stop.clicked.connect(self.stop_clicked)
-
-        layout = PillLayout(self)
-        layout.setContentsMargins(_MARGIN_X + 12, _MARGIN_TOP, _MARGIN_X, _MARGIN_BOTTOM)
-        layout.setSpacing(_SPACING)
-        layout.addWidget(self._dot)
-        layout.addWidget(self._status_label)
-        layout.addWidget(self._transcript)
-        layout.addWidget(separator)
-        layout.addWidget(self._mode_do)
-        layout.addWidget(self._mode_show)
-        layout.addSpacing(2)
-        layout.addWidget(self._field)
-        layout.addWidget(self._stop)
-        self.setTabOrder(self._mode_do, self._mode_show)
-        self.setTabOrder(self._mode_show, self._field)
-        self.setTabOrder(self._field, self._stop)
-
-    def _apply_stylesheet(self) -> None:
-        p = self._p
-        text = p.text.name()
-        dim = p.text_dim.name()
-        accent = p.accent.name()
-        controls = "QPushButton#segment, QLineEdit, QPushButton#stop"
-        self.setStyleSheet(
-            "\n".join(
-                [
-                    rule("QLabel", f"color: {text}", "background: transparent"),
-                    rule("QLabel#transcript", f"color: {dim}"),
-                    rule("QFrame#separator", f"background: {css(p.border)}", "border: none"),
-                    rule(
-                        "QPushButton#segment", f"background: {css(p.segment_bg)}", f"color: {dim}"
-                    ),
-                    rule(
-                        "QPushButton#segment:hover",
-                        f"background: {css(rgba(p.segment_active, 120))}",
-                    ),
-                    rule(
-                        "QPushButton#segment:checked",
-                        f"background: {css(p.segment_active)}",
-                        f"color: {text}",
-                    ),
-                    rule("QPushButton#segment:focus", f"border: 1px solid {accent}"),
-                    rule("QLineEdit", f"background: {css(p.field_bg)}", f"color: {text}"),
-                    rule("QLineEdit", f"selection-background-color: {accent}"),
-                    rule(
-                        "QLineEdit:focus",
-                        f"background: {css(rgba(p.field_focus, 150))}",
-                        f"border: 1px solid {accent}",
-                    ),
-                    rule(
-                        "QPushButton#stop",
-                        f"background: {p.stop.name()}",
-                        "color: #FFFFFF",
-                        "font-weight: 600",
-                    ),
-                    rule("QPushButton#stop:hover", f"background: {p.stop_hover.name()}"),
-                    rule("QPushButton#stop:pressed", f"background: {p.stop.name()}"),
-                    rule("QPushButton#stop:focus", f"border: 1px solid {text}"),
-                    rule(
-                        controls,
-                        "border: 1px solid transparent",
-                        f"border-radius: {CONTROL_RADIUS}px",
-                    ),
-                    rule("QPushButton#segment", "padding: 4px 10px"),
-                    rule("QLineEdit", "padding: 4px 8px"),
-                    rule("QPushButton#stop", "padding: 4px 12px"),
-                ]
-            )
-        )
-
-    # ---------------------------------------------------------------- public
+        self._build()
+        self._apply_styles()
+        self.resize(PILL_MAX_WIDTH, self.sizeHint().height())
 
     @property
-    def mode(self) -> str:
-        return "do" if self._mode_do.isChecked() else "show"
-
-    @property
-    def status(self) -> str:
-        return self._status_text
+    def state(self) -> str:
+        return self._state
 
     @property
     def body_rect(self) -> QRect:
-        return QRect(
-            _MARGIN_X,
-            _MARGIN_TOP,
-            self.width() - 2 * _MARGIN_X,
-            self.height() - _MARGIN_TOP - _MARGIN_BOTTOM,
+        return self._bar.geometry().adjusted(
+            theme.PANEL_MARGIN,
+            theme.PANEL_MARGIN - 2,
+            -theme.PANEL_MARGIN,
+            -theme.PANEL_MARGIN,
         )
 
-    def set_status(self, text: str) -> None:
-        self._status_text = text
-        status = classify_status(text)
-        self._status_label.setText(text or "Ready")
-        duration = motion_duration()
-        self._animate(self._dot_color, self._p.for_status(status), self._dot.set_color, duration)
-        border = self._p.listening if status is Status.LISTENING else self._p.border
-        self._animate(self._border_color, border, self._set_border, duration)
-        self._fade_in(self._status_opacity)
-        self._set_listening(status is Status.LISTENING)
+    def _build(self) -> None:
+        self.reply = ReplyCard(self._p, self)
+        self.reply.confirm_answered.connect(self.confirm_answered)
+        self._bar = GlassPanel(self._p, theme.PILL_RADIUS, self)
+        self._bar.setFixedHeight(theme.PILL_HEIGHT + theme.PANEL_MARGIN * 2)
 
-    def set_transcript(self, text: str) -> None:
-        if text == self._transcript.text():
-            return
+        self._mic = MicWaveButton(self._p, self._bar)
+        self._mic.clicked.connect(self._mic_clicked)
+        self._dot = StatusDot(self._p, self._bar)
+        self._status_label = QLabel("Ready", self._bar)
+        self._status_label.setObjectName("status")
+        self._status_label.setAccessibleName("Session state")
+        self._status_label.setFixedWidth(64)
+        self._transcript = ElidedLabel("", self._bar)
+        self._transcript.setObjectName("transcript")
+        self._transcript.setAccessibleName("Live transcript")
+        self._transcript.setMinimumWidth(55)
+        self._transcript.setMaximumWidth(170)
+        self._transcript.setSizePolicy(QSizePolicy.Policy.Expanding, QSizePolicy.Policy.Preferred)
+
+        self._field = CommandLineEdit(self._bar)
+        self._field.setObjectName("message")
+        self._field.setPlaceholderText("Type a request")
+        self._field.setAccessibleName("Message localdive")
+        self._field.setMinimumWidth(72)
+        self._field.setMaximumWidth(270)
+        self._field.setSizePolicy(QSizePolicy.Policy.Expanding, QSizePolicy.Policy.Fixed)
+        self._field.returnPressed.connect(self._submit)
+        self._field.cancel_pressed.connect(self.cancel_requested)
+
+        self._voice = QToolButton(self._bar)
+        self._voice.setObjectName("iconButton")
+        self._voice.setCheckable(True)
+        self._voice.setChecked(True)
+        self._voice.setFixedSize(36, 36)
+        self._voice.setAccessibleName("Reply voice")
+        self._voice.setToolTip("Reply voice")
+        self._voice.clicked.connect(self._voice_clicked)
+
+        self._close = QToolButton(self._bar)
+        self._close.setObjectName("iconButton")
+        self._close.setFixedSize(34, 34)
+        self._close.setAccessibleName("Close localdive")
+        self._close.setToolTip("Close")
+        self._close.clicked.connect(self.close_requested)
+        self._close.setIcon(
+            tinted_standard_icon(self, QStyle.StandardPixmap.SP_DialogCloseButton, self._p.text)
+        )
+        self._update_voice_icon()
+
+        bar_layout = QHBoxLayout(self._bar)
+        bar_layout.setContentsMargins(22, 16, 22, 14)
+        bar_layout.setSpacing(7)
+        bar_layout.addWidget(self._mic)
+        bar_layout.addWidget(self._dot)
+        bar_layout.addWidget(self._status_label)
+        bar_layout.addWidget(self._transcript, 1)
+        bar_layout.addWidget(self._field, 2)
+        bar_layout.addWidget(self._voice)
+        bar_layout.addWidget(self._close)
+        self._bar_layout = bar_layout
+
+        layout = QVBoxLayout(self)
+        layout.setContentsMargins(0, 0, 0, 0)
+        layout.setSpacing(2)
+        layout.addWidget(self.reply)
+        layout.addWidget(self._bar)
+        self.setTabOrder(self._mic, self._field)
+        self.setTabOrder(self._field, self._voice)
+        self.setTabOrder(self._voice, self._close)
+
+    def set_session_state(
+        self,
+        *,
+        listening: bool,
+        speaking: bool,
+        acting: bool,
+        mic_muted: bool,
+        reply_voice: bool,
+    ) -> None:
+        self._mic.setChecked(mic_muted)
+        self._voice.setChecked(reply_voice)
+        self._update_voice_icon()
+        if speaking:
+            self.set_state("speaking")
+        elif acting:
+            self.set_state("acting")
+        elif listening and not mic_muted:
+            self.set_state("listening")
+        else:
+            self.set_state("idle")
+
+    def set_state(self, state: str) -> None:
+        if state not in {status.value for status in Status}:
+            state = "thinking"
+        self._state = state
+        status = Status(state)
+        labels = {
+            Status.IDLE: "Ready",
+            Status.LISTENING: "Listening",
+            Status.THINKING: "Thinking",
+            Status.ACTING: "Acting",
+            Status.SPEAKING: "Speaking",
+            Status.ERROR: "Error",
+        }
+        self._status_label.setText(labels[status])
+        self._dot.set_color(self._p.for_status(status))
+
+    def set_audio_level(self, rms: float) -> None:
+        self._mic.set_level(rms)
+
+    def set_transcript(self, text: str, *, final: bool) -> None:
         self._transcript.setText(text)
         self._transcript.setToolTip(text)
-        self._fade_in(self._transcript_opacity)
+        self._transcript.setProperty("partial", not final)
+        self._transcript.style().unpolish(self._transcript)
+        self._transcript.style().polish(self._transcript)
+        if final:
+            self._last_request = text
 
-    def set_mode(self, mode: str) -> None:
-        if mode not in MODES:
-            return
-        (self._mode_do if mode == "do" else self._mode_show).setChecked(True)
+    def begin_response(self, response_id: str, route: str) -> None:
+        self.reply.begin(response_id, route, self._last_request)
+        self.set_state("thinking")
+        self.adjust_for_content()
+
+    def append_response_text(self, delta: str) -> None:
+        self.reply.append_text(delta)
+        self.adjust_for_content()
+
+    def finish_response_text(self, text: str) -> None:
+        self.reply.finish_text(text)
+        self.adjust_for_content()
+
+    def finish_response(self, status: str) -> None:
+        self.reply.finish(status)
+        if status == "failed":
+            self.set_state("error")
+        self.adjust_for_content()
+
+    def set_actions(self, commands: list[dict]) -> None:
+        self.reply.set_actions(commands)
+        self.set_state("acting")
+        self.adjust_for_content()
+
+    def set_action_results(self, results: list[dict]) -> None:
+        self.reply.set_results(results)
+
+    def show_confirm(self, response_id: str, prompt: str, options: list[str]) -> None:
+        self.reply.show_confirm(response_id, prompt, options)
+        self.adjust_for_content()
 
     def focus_text(self) -> None:
-        """Show the pill, bring it forward and focus the text field."""
         self.show()
         self.raise_()
         self.activateWindow()
         self._field.setFocus(Qt.FocusReason.ShortcutFocusReason)
         self._field.selectAll()
 
-    def place(self, screen: QScreen, margin: int = 48) -> None:
-        """Move to the bottom centre of a screen."""
-        self.adjustSize()
-        geo = screen.geometry()
+    def place(self, screen: QScreen, margin: int = 28) -> None:
+        if hasattr(screen, "availableGeometry"):
+            geometry = screen.availableGeometry()
+        else:
+            geometry = screen.geometry()
+        width = min(PILL_MAX_WIDTH, max(1, geometry.width() - 24))
+        self.resize(width, self.height())
+        self.adjust_for_content()
         self.move(
-            geo.x() + (geo.width() - self.width()) // 2,
-            geo.y() + geo.height() - self.height() - margin,
+            geometry.x() + (geometry.width() - self.width()) // 2,
+            geometry.y() + geometry.height() - self.height() - margin,
         )
 
+    def adjust_for_content(self) -> None:
+        self.layout().activate()
+        reply_height = self.reply.sizeHint().height() if self.reply.isVisible() else 0
+        spacing = self.layout().spacing() if self.reply.isVisible() else 0
+        target = self._bar.height() + reply_height + spacing
+        self.resize(self.width(), max(self._bar.height(), target))
+
     def show_pill(self) -> None:
-        if not self._window or reduced_motion():
+        if not self._window or theme.reduced_motion():
             self.show()
             return
         self.setWindowOpacity(0.0)
         self.show()
-        self._run(self._number_animation(0.0, 1.0, motion_duration(), self.setWindowOpacity))
+        animation = QVariantAnimation(self)
+        animation.setStartValue(0.0)
+        animation.setEndValue(1.0)
+        animation.setDuration(theme.motion_duration())
+        animation.setEasingCurve(QEasingCurve.Type.OutCubic)
+        animation.valueChanged.connect(lambda value: self.setWindowOpacity(float(value)))
+        self._run(animation)
 
     def hide_pill(self) -> None:
-        if not self._window or reduced_motion() or not self.isVisible():
-            self.hide()
-            return
-        anim = self._number_animation(1.0, 0.0, motion_duration(), self.setWindowOpacity)
-        anim.finished.connect(self.hide)
-        self._run(anim)
+        self.hide()
 
-    # ---------------------------------------------------------------- internals
+    def resizeEvent(self, event) -> None:  # noqa: N802
+        super().resizeEvent(event)
+        self._status_label.setVisible(self.width() >= 620)
+        self._transcript.setMaximumWidth(170 if self.width() >= 620 else 90)
 
     def _submit(self) -> None:
         text = self._field.text().strip()
         if not text:
             return
         self._field.clear()
+        self.set_transcript(text, final=True)
         self.text_submitted.emit(text)
 
-    def _on_mode_toggled(self, button: QAbstractButton, checked: bool) -> None:
-        if checked and button.text() != self._mode:
-            self._mode = self.mode
-            self.mode_changed.emit(self._mode)
+    def _mic_clicked(self, checked: bool) -> None:
+        self._mic.setAccessibleName("Unmute microphone" if checked else "Mute microphone")
+        self._mic.setToolTip("Unmute microphone" if checked else "Mute microphone")
+        self.mic_muted_changed.emit(checked)
 
-    def keyPressEvent(self, event) -> None:  # noqa: N802
-        if event.key() == Qt.Key.Key_Escape:
-            # The global double-Escape handles stop; a single one just clears the field.
-            self._field.clear()
-            return
-        super().keyPressEvent(event)
+    def _voice_clicked(self, checked: bool) -> None:
+        self._update_voice_icon()
+        self.reply_voice_changed.emit(checked)
 
-    def paintEvent(self, event) -> None:  # noqa: N802
-        painter = QPainter(self)
-        painter.setRenderHint(QPainter.RenderHint.Antialiasing)
-        theme.draw_shadow(painter, self.body_rect, PILL_RADIUS)
-        theme.draw_glass(painter, self.body_rect, PILL_RADIUS, self._p.bg, self._border_color)
+    def _update_voice_icon(self) -> None:
+        icon = (
+            QStyle.StandardPixmap.SP_MediaVolume
+            if self._voice.isChecked()
+            else QStyle.StandardPixmap.SP_MediaVolumeMuted
+        )
+        color = self._p.control_text if self._voice.isChecked() else self._p.text
+        self._voice.setIcon(tinted_standard_icon(self, icon, color))
 
-    def _set_border(self, color: QColor) -> None:
-        self._border_color = QColor(color)
-        self.update()
+    def _apply_styles(self) -> None:
+        p = self._p
+        theme.placeholder_color(self._field, p.text_dim)
+        self.setStyleSheet(
+            "\n".join(
+                [
+                    rule("QLabel", f"color: {css(p.text)}", "background: transparent"),
+                    rule("QLabel#status", "font-weight: 600"),
+                    rule("QLabel#transcript", f"color: {css(p.text)}"),
+                    rule("QLabel#transcript[partial=true]", f"color: {css(p.text_dim)}"),
+                    rule(
+                        "QLineEdit#message",
+                        f"color: {css(p.text)}",
+                        f"background: {css(p.field)}",
+                        f"border: 1px solid {css(p.border)}",
+                        f"border-radius: {theme.CONTROL_RADIUS}px",
+                        "padding: 8px 12px",
+                        f"selection-background-color: {css(p.accent)}",
+                    ),
+                    rule("QLineEdit#message:focus", f"border-color: {css(p.accent)}"),
+                    rule(
+                        "QToolButton#iconButton",
+                        f"background: {css(p.control)}",
+                        f"border: 1px solid {css(p.border)}",
+                        "border-radius: 17px",
+                        "padding: 7px",
+                    ),
+                    rule("QToolButton#iconButton:hover", f"background: {css(p.control_hover)}"),
+                    rule(
+                        "QToolButton#iconButton:checked",
+                        f"background: {css(p.control_active)}",
+                    ),
+                    rule("QToolButton#iconButton:focus", f"border-color: {css(p.accent)}"),
+                ]
+            )
+        )
 
-    def _set_listening(self, listening: bool) -> None:
-        if listening == self._listening:
-            return
-        self._listening = listening
-        if self._pulse is not None:
-            self._pulse.stop()
-            self._pulse.deleteLater()
-            self._pulse = None
-        self._dot_opacity.setOpacity(1.0)
-        if listening and not reduced_motion():
-            self._pulse = self._number_animation(0.0, 1.0, theme.PULSE_MS, self._on_pulse)
-            self._pulse.setLoopCount(-1)
-            self._pulse.setEasingCurve(QEasingCurve.Type.InOutSine)
-            self._pulse.start()
-
-    def _on_pulse(self, value: float) -> None:
-        self._dot_opacity.setOpacity(1.0 - 0.45 * value)
-        self._border_color = rgba(self._p.listening, int(110 + 110 * (1.0 - value)))
-        self.update()
-
-    def _fade_in(self, effect: QGraphicsOpacityEffect) -> None:
-        duration = motion_duration()
-        if duration == 0:
-            effect.setOpacity(1.0)
-            return
-        self._run(self._number_animation(0.3, 1.0, duration, effect.setOpacity))
-
-    def _animate(
-        self, start: QColor, end: QColor, apply: Callable[[QColor], None], duration: int
-    ) -> None:
-        if duration == 0:
-            apply(QColor(end))
-            return
-        anim = QVariantAnimation(self)
-        anim.setStartValue(QColor(start))
-        anim.setEndValue(QColor(end))
-        anim.setDuration(duration)
-        anim.setEasingCurve(QEasingCurve.Type.OutCubic)
-        anim.valueChanged.connect(lambda value: apply(QColor(value)))
-        self._run(anim)
-
-    def _number_animation(
-        self, start: float, end: float, duration: int, apply: Callable[[float], None]
-    ) -> QVariantAnimation:
-        anim = QVariantAnimation(self)
-        anim.setStartValue(start)
-        anim.setEndValue(end)
-        anim.setDuration(duration)
-        anim.setEasingCurve(QEasingCurve.Type.OutCubic)
-        anim.valueChanged.connect(lambda value: apply(float(value)))
-        return anim
-
-    def _run(self, anim: QVariantAnimation) -> None:
-        self._anims = [a for a in self._anims if a.state() == QVariantAnimation.State.Running]
-        self._anims.append(anim)
-        anim.finished.connect(lambda: self._anims.remove(anim))
-        anim.finished.connect(anim.deleteLater)
-        anim.start()
+    def _run(self, animation: QVariantAnimation) -> None:
+        self._animations = [
+            item for item in self._animations if item.state() == QVariantAnimation.State.Running
+        ]
+        self._animations.append(animation)
+        animation.finished.connect(lambda: self._animations.remove(animation))
+        animation.finished.connect(animation.deleteLater)
+        animation.start()
