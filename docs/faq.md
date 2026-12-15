@@ -10,9 +10,19 @@ Yes. Windows standard and elevated permission boundaries are documented in [inst
 
 ## Which models does localdive need?
 
-The shipped profiles pair Qwen or Hermes brains with Deixis eyes through Ollama. `tiny` targets 8 GB RAM, `balanced` and `hermes` target 16 GB, and `max` targets a 24 GB GPU or Apple Silicon with 32 GB RAM. Exact tags are listed in [models](models.md).
+The shipped profiles use a Qwen or Hermes brain model as the default decider and language client, with Deixis eyes through Ollama. The default decider reuses the brain model, so it needs no extra download. `tiny` targets 8 GB RAM, `balanced` and `hermes` target 16 GB, and `max` targets a 24 GB GPU or Apple Silicon with 32 GB RAM. Exact tags are listed in [models](models.md).
 
-You can use another OpenAI-compatible server and select a matching grounding adapter.
+You can use another OpenAI-compatible server and select a matching grounding adapter. The decider endpoint must return first-token logprobs. Ollama 0.12.11 or newer is required for the shipped Ollama setup.
+
+## Why a decision model?
+
+Each action is a choice from a short list of labeled options. The decision model scores that list in one forward pass, and localdive reads the option probabilities from the first answer token. The confidence gate uses the chosen probability to decide between acting and asking. This also gives integrations a structured decision event without free-text action parsing.
+
+The older language-model tool-call loop remains available with `planner = "llm"` or `--planner llm`.
+
+## When does localdive use a language model?
+
+In the default decision loop, the existing brain client writes answers, generates text to type when the request does not quote it and produces spoken status lines. The decision model chooses every action. The older `llm` planner also uses the language model to request tool calls.
 
 ## Does anything leave my computer?
 

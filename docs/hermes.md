@@ -5,7 +5,7 @@ Hermes Agent can connect to localdive in two independent ways:
 - Install the native plugin to register 12 localdive tools.
 - Start localdive as an MCP server and add it to Hermes.
 
-The `hermes` model profile is a separate option. It selects a Nous Research Hermes model as localdive's brain and works with or without Hermes Agent.
+The `hermes` model profile is a separate option. It selects a Nous Research Hermes model as localdive's brain and default decider, and works with or without Hermes Agent. In the default decision loop, the decider chooses actions and the language client writes replies and text to type.
 
 ## Requirements
 
@@ -79,7 +79,7 @@ After the first PyPI release, the shorter MCP form is `uvx localdive mcp`.
 
 ## Use the Hermes model profile
 
-This selects the Hermes brain and Deixis eyes inside localdive:
+This selects the Hermes brain and default decider, plus Deixis eyes, inside localdive:
 
 ```sh
 localdive models pull hermes

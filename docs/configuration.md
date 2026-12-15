@@ -26,6 +26,8 @@ This example selects the balanced profile and shows its shipped model values. Yo
 
 ```toml
 profile = "balanced"
+planner = "decision"
+act_min_confidence = 0.6
 max_side = 1280
 max_steps = 25
 cursor_speed = 0.2
@@ -63,6 +65,8 @@ stop = "escape escape"
 | Key | Type and default | Meaning |
 |---|---|---|
 | `profile` | String, `balanced` | Selects `tiny`, `balanced`, `max` or `hermes` |
+| `planner` | String, `decision` | Use the decision loop, or `llm` for the older language-model tool-call loop |
+| `act_min_confidence` | Float, `0.6` | Act at or above this decision probability; ask below it |
 | `max_side` | Integer, `1280` | Longest screenshot side sent to a model, in pixels |
 | `max_steps` | Integer, `25` | Maximum agent steps for `localdive do` |
 | `cursor_speed` | Float, `0.2` | Ghost cursor movement setting for the overlay |
@@ -75,13 +79,35 @@ Use `allow_risky` for a persistent configuration choice. The CLI sets `yolo` for
 
 The default action log is `actions.jsonl` below the `localdive` directory in the platformdirs user data directory. It stays on your machine.
 
+## Decider keys
+
+Each profile can have a `[<profile>.decider]` table. Without an override, the decider uses that profile's brain model, so no extra download is needed. This example selects the trained Deem-4B model and its built-in calibration for the balanced profile:
+
+```toml
+[balanced.decider]
+runtime = "ollama"
+model = "mertkayacs/deem-4b"
+calibration = "builtin:deem-4b"
+```
+
+| Key | Type and default | Meaning |
+|---|---|---|
+| `<profile>.decider.runtime` | String, `ollama` in shipped profiles | Decision runtime: `ollama` or `openai` |
+| `<profile>.decider.model` | String, profile brain model | Model that scores the labeled action options |
+| `<profile>.decider.calibration` | String, unset | Optional calibration JSON path or `builtin:deem-4b` |
+| `<profile>.decider.base_url` | String, runtime default | Optional decision endpoint override |
+
+Ollama 0.12.11 or newer is required because the decider reads first-token logprobs. Scores are calibrated only when a fitted temperature is applied. See [models](models.md) for Deem-4B's fitting data and calibration scope.
+
 ## Brain keys
+
+The `brain` section configures the language client. With the default decision planner, it writes answers, generated text to type and spoken status lines. With `planner = "llm"`, it also runs the older tool-call loop.
 
 | Key | Type and default | Meaning |
 |---|---|---|
 | `brain.runtime` | String, `ollama` | Runtime name used to select a loopback endpoint |
 | `brain.model` | String, profile value | Model identifier supplied to the server |
-| `brain.vision` | Boolean, profile value | Whether screenshot image parts are sent to the brain |
+| `brain.vision` | Boolean, profile value | Whether screenshot image parts are sent to the language client |
 | `brain.base_url` | String, runtime default | OpenAI-compatible `/v1` base URL override |
 | `brain.timeout` | Float, `60.0` | Request timeout in seconds |
 

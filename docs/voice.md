@@ -51,7 +51,7 @@ The voice registry downloads missing assets on first use. Archives and data file
 
 The registry includes the English lexicon and text normalization data required by Kokoro and Piper. Downloads resume from partial files where possible, and a checksum mismatch rejects the asset.
 
-`localdive models pull` handles Ollama brain and eyes models. It does not download the sherpa-onnx voice assets.
+`localdive models pull` handles Ollama brain and eyes models. The default decider reuses the brain model. The command does not download the sherpa-onnx voice assets.
 
 ## Check audio support
 

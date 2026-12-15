@@ -1,19 +1,27 @@
 # Models
 
-localdive separates planning from visual grounding. The **brain** reads the goal and chooses tools. The **eyes** turn a description such as "the blue Send button" into screen coordinates. A vision-capable model can fill both roles through the `generic-json` adapter.
+localdive separates action selection, visual grounding and language generation. The **decider** scores a short list of labeled actions in one forward pass and returns a probability for each option. The **brain** is the language client for answers, generated text to type and spoken status lines. The **eyes** turn a description such as "the blue Send button" into screen coordinates when the OS accessibility tree has no usable target. A vision-capable model can fill the language and grounding roles through the `generic-json` adapter.
 
 ## Hardware profiles
 
 The tags below come directly from `src/localdive/models.toml`.
 
-| Profile | Hardware guide | Brain | Vision | Eyes | Adapter |
+| Profile | Hardware guide | Brain and default decider | Vision | Eyes | Adapter |
 |---|---|---|---|---|---|
 | `tiny` | CPU, 8 GB RAM | `qwen3.5:2b` | Yes | `mertkayacs/deixis-0.8b:q4_k_m` | `deixis` |
 | `balanced` | 16 GB RAM | `qwen3.5:4b` | Yes | `mertkayacs/deixis-4b:q4_k_m` | `deixis` |
 | `max` | 24 GB GPU or Apple Silicon with 32 GB RAM | `qwen3.5:27b` | Yes | `mertkayacs/deixis-4b:q4_k_m` | `deixis` |
 | `hermes` | 16 GB RAM | `hermes3:8b` | No | `mertkayacs/deixis-4b:q4_k_m` | `deixis` |
 
-The tiny profile is designed to keep only one model active at a time. The Hermes profile uses the Deixis eyes to supply screen coordinates because its brain has no vision input.
+The default `planner = "decision"` uses each profile's brain model as its decider. No extra model download is needed. The brain client is separate from the decision runtime and writes words only when they are needed. The tiny profile is designed to keep only one model active at a time. The Hermes profile uses the Deixis eyes to supply screen coordinates because its brain has no vision input.
+
+## Decision model and calibration
+
+A decider receives labeled options and returns first-token logprobs. localdive converts those values into option probabilities and chooses one action without generating free text. Ollama 0.12.11 or newer is required because the decider reads logprobs.
+
+Set a profile's `[<profile>.decider]` table to override its default model. The trained option is `mertkayacs/deem-4b`, built-in calibration identifier `builtin:deem-4b`. [Deem-4B](https://huggingface.co/eschatialabs/Deem-4B) is Apache-2.0 licensed.
+
+Calibration applies fitted temperatures to the probabilities by decision group. Deem-4B's built-in temperatures were fitted on 3,224 rows of JevAlt held-out decision data. That fitting data contains no GUI data yet, so it does not establish calibrated confidence for desktop actions. A model without a fitted temperature produces uncalibrated confidence scores. See [configuration](configuration.md) for a decider example and the confidence-gate setting.
 
 List the profiles before downloading anything:
 
@@ -71,7 +79,7 @@ base_url = "http://127.0.0.1:9000/v1"
 timeout = 60.0
 ```
 
-The server must accept `/chat/completions` under the configured `/v1` base URL. Native tool calling is preferred. localdive also has a strict JSON action fallback for models without native tool calls.
+The language and grounding server must accept `/chat/completions` under the configured `/v1` base URL. A custom decider endpoint must return first-token logprobs. Native tool calling and the strict JSON action fallback apply to the older `planner = "llm"` loop.
 
 Use a loopback endpoint to keep screenshots and prompts on your machine. A remote endpoint receives the data you send it.
 

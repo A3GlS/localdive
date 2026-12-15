@@ -71,7 +71,7 @@ Approve those commands and save the profile:
 localdive setup --yes
 ```
 
-`setup` downloads only the brain and eyes models from Ollama. Voice assets download through the sherpa-onnx registry when the voice code first needs them. You can also choose a profile yourself:
+`setup` downloads only the brain and eyes models from Ollama. The default decider reuses the brain model, so the decision loop needs no extra download. Voice assets download through the sherpa-onnx registry when the voice code first needs them. You can also choose a profile yourself:
 
 ```sh
 localdive models list
