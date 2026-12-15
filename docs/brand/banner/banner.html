@@ -1,0 +1,108 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<style>
+  @font-face { font-family: "Archivo"; src: url("__ARCHIVO__"); }
+  @font-face { font-family: "Inter"; src: url("__INTER__"); }
+
+  :root {
+    --bg: #101915;
+    --surface: #16211c;
+    --ink: #edf3ee;
+    --muted: #b2c1b7;
+    --line: #31453b;
+    --accent: #74c3a8;
+    --accent-soft: #1d382e;
+  }
+
+  * { box-sizing: border-box; }
+  html, body { margin: 0; width: 1280px; height: 400px; overflow: hidden; }
+  body {
+    background: var(--bg);
+    color: var(--ink);
+    font-family: "Inter", sans-serif;
+    -webkit-font-smoothing: antialiased;
+  }
+
+  .banner {
+    position: relative;
+    width: 1280px;
+    height: 400px;
+    overflow: hidden;
+    background: var(--bg);
+  }
+  .frame {
+    position: absolute;
+    inset: 20px;
+    border: 1px solid var(--line);
+    border-radius: 20px;
+  }
+
+  .copy {
+    position: absolute;
+    left: 64px;
+    top: 58px;
+    width: 640px;
+  }
+  .logo { height: 40px; width: auto; }
+  .logo img { height: 40px; width: auto; display: block; }
+
+  h1 {
+    margin: 30px 0 0;
+    font-family: "Archivo", sans-serif;
+    font-size: 46px;
+    line-height: 1.08;
+    font-variation-settings: "wdth" 112, "wght" 560;
+    letter-spacing: -0.035em;
+    text-wrap: balance;
+  }
+  h1 em { font-style: normal; color: var(--accent); }
+
+  .sub {
+    margin: 18px 0 0;
+    max-width: 520px;
+    color: var(--muted);
+    font-size: 17px;
+    line-height: 1.5;
+  }
+
+  .art {
+    position: absolute;
+    right: 32px;
+    bottom: 20px;
+    width: 540px;
+    height: 360px;
+    overflow: hidden;
+    border: 1px solid var(--line);
+    border-radius: 18px;
+    background: var(--surface);
+    pointer-events: none;
+  }
+  .art img {
+    position: absolute;
+    left: 50%;
+    bottom: -1px;
+    display: block;
+    width: 760px;
+    max-width: none;
+    transform: translateX(-50%);
+  }
+</style>
+</head>
+<body>
+<div class="banner">
+  <div class="frame"></div>
+
+  <div class="copy">
+    <div class="logo"><img src="__LOGO__" alt="localdive"></div>
+    <h1>Talk to your computer. It <em>listens</em>, answers and does the task.</h1>
+    <p class="sub">The open source alternative to OpenAI Skydive. Local models on your Mac, Windows or Linux machine.</p>
+  </div>
+
+  <div class="art" aria-hidden="true">
+    <img src="__SHOT__" alt="">
+  </div>
+</div>
+</body>
+</html>
