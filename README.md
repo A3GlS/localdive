@@ -1,3 +1,5 @@
+<p align="center"><img src="docs/brand/svg/localdive-mark.svg" alt="localdive" width="96"></p>
+
 # localdive
 
 **The open source alternative to OpenAI Skydive.**
