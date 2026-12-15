@@ -14,6 +14,7 @@
   <a href="https://www.apache.org/licenses/LICENSE-2.0"><img src="https://img.shields.io/badge/license-Apache--2.0-blue" alt="라이선스"></a>
   <img src="https://img.shields.io/badge/python-3.11%20%7C%203.12%20%7C%203.13-3776ab" alt="Python 3.11, 3.12, 3.13">
   <img src="https://img.shields.io/badge/platforms-macOS%20%7C%20Windows%20%7C%20Linux-176b58" alt="macOS, Windows, Linux">
+  <a href="https://www.npmjs.com/package/localdive"><img src="https://img.shields.io/npm/v/localdive?label=npm" alt="npm 버전"></a>
   <a href="https://github.com/EschatiaLabs/localdive/stargazers"><img src="https://img.shields.io/github/stars/EschatiaLabs/localdive?style=flat" alt="스타"></a>
   <a href="https://github.com/EschatiaLabs/localdive/discussions"><img src="https://img.shields.io/badge/GitHub-Discussions-blue" alt="토론"></a>
   <a href="https://localdive.mertkayacs.com"><img src="https://img.shields.io/badge/site-localdive.mertkayacs.com-176b58" alt="웹사이트"></a>
@@ -52,7 +53,7 @@
 
 기본 모델 프로필을 사용하려면 [Ollama](https://ollama.com) 0.12.11 이상을 설치하고 실행하세요. 의사결정 모델은 첫 token의 logprobs를 읽습니다. 그런 다음 localdive를 설치합니다.
 
-### macOS 및 Linux
+### macOS
 
 ```sh
 brew install eschatialabs/tap/localdive
@@ -65,19 +66,49 @@ scoop bucket add eschatialabs https://github.com/EschatiaLabs/scoop-bucket
 scoop install localdive
 ```
 
-### uv를 사용할 수 있는 모든 운영체제
+### Linux
 
 ```sh
-uv tool install "localdive[all] @ git+https://github.com/EschatiaLabs/localdive"
+brew install eschatialabs/tap/localdive
 ```
 
-### pipx를 사용할 수 있는 모든 운영체제
+### 모든 운영체제(npm, pnpm, Bun)
+
+Node.js 18 이상과 `PATH`에 등록된 uv 또는 pipx가 필요합니다. 둘 다 없으면 런처가 uv 설치 페이지 링크를 안내합니다.
+
+npm으로 한 번 실행하거나 전역으로 설치하세요.
 
 ```sh
-pipx install "localdive[all] @ git+https://github.com/EschatiaLabs/localdive"
+npx localdive
+npm install -g localdive
 ```
 
-PyPI 및 npm 패키지는 곧 제공됩니다.
+pnpm으로 한 번 실행하거나 전역으로 설치하세요.
+
+```sh
+pnpm dlx localdive
+pnpm add -g localdive
+```
+
+Bun 사용:
+
+```sh
+bunx localdive
+```
+
+### 소스에서 설치
+
+uv 사용:
+
+```sh
+uv tool install git+https://github.com/EschatiaLabs/localdive
+```
+
+pipx 사용:
+
+```sh
+pipx install git+https://github.com/EschatiaLabs/localdive
+```
 
 권장 프로필을 확인하고 모델 다운로드를 승인하세요.
 
@@ -213,13 +244,13 @@ localdive models pull balanced
 
 ## 에이전트에서 사용하기
 
-첫 PyPI 릴리스 전에는 다음 명령으로 MCP를 시작하세요.
+다음 명령으로 소스 저장소에서 MCP를 시작하세요.
 
 ```sh
 uvx --from "localdive @ git+https://github.com/EschatiaLabs/localdive" localdive mcp
 ```
 
-릴리스 후에는 `uvx localdive mcp`를 사용할 수 있습니다. 기존 설치에서는 `localdive mcp`를 직접 실행하면 됩니다.
+기존 설치에서는 `localdive mcp`를 직접 실행하면 됩니다.
 
 ### Hermes Agent
 

@@ -16,6 +16,7 @@
   <a href="https://www.apache.org/licenses/LICENSE-2.0"><img src="https://img.shields.io/badge/license-Apache--2.0-blue" alt="الرخصة"></a>
   <img src="https://img.shields.io/badge/python-3.11%20%7C%203.12%20%7C%203.13-3776ab" alt="Python 3.11 و3.12 و3.13">
   <img src="https://img.shields.io/badge/platforms-macOS%20%7C%20Windows%20%7C%20Linux-176b58" alt="macOS وWindows وLinux">
+  <a href="https://www.npmjs.com/package/localdive"><img src="https://img.shields.io/npm/v/localdive?label=npm" alt="إصدار npm"></a>
   <a href="https://github.com/EschatiaLabs/localdive/stargazers"><img src="https://img.shields.io/github/stars/EschatiaLabs/localdive?style=flat" alt="النجوم"></a>
   <a href="https://github.com/EschatiaLabs/localdive/discussions"><img src="https://img.shields.io/badge/GitHub-Discussions-blue" alt="النقاشات"></a>
   <a href="https://localdive.mertkayacs.com"><img src="https://img.shields.io/badge/site-localdive.mertkayacs.com-176b58" alt="الموقع"></a>
@@ -54,7 +55,7 @@
 
 ثبّت [Ollama](https://ollama.com) 0.12.11 أو إصداراً أحدث وشغّله لاستخدام ملفات تعريف النماذج الافتراضية. يقرأ نموذج القرار قيم logprobs لأول token. بعد ذلك ثبّت localdive.
 
-### macOS وLinux
+### macOS
 
 ```sh
 brew install eschatialabs/tap/localdive
@@ -67,19 +68,49 @@ scoop bucket add eschatialabs https://github.com/EschatiaLabs/scoop-bucket
 scoop install localdive
 ```
 
-### أي نظام تشغيل مع uv
+### Linux
 
 ```sh
-uv tool install "localdive[all] @ git+https://github.com/EschatiaLabs/localdive"
+brew install eschatialabs/tap/localdive
 ```
 
-### أي نظام تشغيل مع pipx
+### أي نظام تشغيل (npm وpnpm وBun)
+
+يتطلب هذا الخيار Node.js 18 أو إصداراً أحدث، مع وجود uv أو pipx ضمن `PATH`. إذا كان كلاهما غير موجود، يعرض المشغّل رابط صفحة تثبيت uv.
+
+باستخدام npm، شغّله مرة واحدة أو ثبّته على مستوى النظام:
 
 ```sh
-pipx install "localdive[all] @ git+https://github.com/EschatiaLabs/localdive"
+npx localdive
+npm install -g localdive
 ```
 
-ستتوفر حزمتا PyPI وnpm قريباً.
+باستخدام pnpm، شغّله مرة واحدة أو ثبّته على مستوى النظام:
+
+```sh
+pnpm dlx localdive
+pnpm add -g localdive
+```
+
+باستخدام Bun:
+
+```sh
+bunx localdive
+```
+
+### من المصدر
+
+باستخدام uv:
+
+```sh
+uv tool install git+https://github.com/EschatiaLabs/localdive
+```
+
+باستخدام pipx:
+
+```sh
+pipx install git+https://github.com/EschatiaLabs/localdive
+```
 
 راجع ملف التعريف المقترح ووافق على تنزيل النماذج:
 
@@ -215,13 +246,13 @@ localdive models pull balanced
 
 ## استخدمه من وكيلك
 
-حتى أول إصدار على PyPI، شغّل MCP بهذا الأمر:
+شغّل MCP من مستودع المصدر بهذا الأمر:
 
 ```sh
 uvx --from "localdive @ git+https://github.com/EschatiaLabs/localdive" localdive mcp
 ```
 
-بعد ذلك يصبح `uvx localdive mcp` الصيغة الأقصر. ويمكن للتثبيت الموجود تشغيل `localdive mcp` مباشرة.
+يمكن للتثبيت الموجود تشغيل `localdive mcp` مباشرة.
 
 ### Hermes Agent
 

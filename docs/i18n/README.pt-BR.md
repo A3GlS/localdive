@@ -14,6 +14,7 @@
   <a href="https://www.apache.org/licenses/LICENSE-2.0"><img src="https://img.shields.io/badge/license-Apache--2.0-blue" alt="Licença"></a>
   <img src="https://img.shields.io/badge/python-3.11%20%7C%203.12%20%7C%203.13-3776ab" alt="Python 3.11, 3.12 e 3.13">
   <img src="https://img.shields.io/badge/platforms-macOS%20%7C%20Windows%20%7C%20Linux-176b58" alt="macOS, Windows e Linux">
+  <a href="https://www.npmjs.com/package/localdive"><img src="https://img.shields.io/npm/v/localdive?label=npm" alt="Versão no npm"></a>
   <a href="https://github.com/EschatiaLabs/localdive/stargazers"><img src="https://img.shields.io/github/stars/EschatiaLabs/localdive?style=flat" alt="Estrelas"></a>
   <a href="https://github.com/EschatiaLabs/localdive/discussions"><img src="https://img.shields.io/badge/GitHub-Discussions-blue" alt="Discussões"></a>
   <a href="https://localdive.mertkayacs.com"><img src="https://img.shields.io/badge/site-localdive.mertkayacs.com-176b58" alt="Site"></a>
@@ -52,7 +53,7 @@
 
 Instale e inicie o [Ollama](https://ollama.com) 0.12.11 ou mais recente para usar os perfis padrão. O modelo de decisão lê os logprobs do primeiro token. Depois, instale o localdive.
 
-### macOS e Linux
+### macOS
 
 ```sh
 brew install eschatialabs/tap/localdive
@@ -65,19 +66,49 @@ scoop bucket add eschatialabs https://github.com/EschatiaLabs/scoop-bucket
 scoop install localdive
 ```
 
-### Qualquer sistema operacional com uv
+### Linux
 
 ```sh
-uv tool install "localdive[all] @ git+https://github.com/EschatiaLabs/localdive"
+brew install eschatialabs/tap/localdive
 ```
 
-### Qualquer sistema operacional com pipx
+### Qualquer sistema operacional (npm, pnpm, Bun)
+
+É preciso ter Node.js 18 ou mais recente e uv ou pipx no `PATH`. Se os dois estiverem ausentes, o inicializador mostra um link para a página de instalação do uv.
+
+Com npm, execute uma vez ou instale globalmente:
 
 ```sh
-pipx install "localdive[all] @ git+https://github.com/EschatiaLabs/localdive"
+npx localdive
+npm install -g localdive
 ```
 
-Os pacotes PyPI e npm estarão disponíveis em breve.
+Com pnpm, execute uma vez ou instale globalmente:
+
+```sh
+pnpm dlx localdive
+pnpm add -g localdive
+```
+
+Com Bun:
+
+```sh
+bunx localdive
+```
+
+### Pelo código-fonte
+
+Com uv:
+
+```sh
+uv tool install git+https://github.com/EschatiaLabs/localdive
+```
+
+Com pipx:
+
+```sh
+pipx install git+https://github.com/EschatiaLabs/localdive
+```
 
 Confira o perfil recomendado e aprove os downloads dos modelos:
 
@@ -213,13 +244,13 @@ Você também pode conectar os modelos principal e visual a qualquer servidor co
 
 ## Use pelo seu agente
 
-Até a primeira versão no PyPI, inicie o MCP com este comando:
+Inicie o MCP pelo repositório de código-fonte com este comando:
 
 ```sh
 uvx --from "localdive @ git+https://github.com/EschatiaLabs/localdive" localdive mcp
 ```
 
-Depois dessa versão, `uvx localdive mcp` será a forma curta. Uma instalação existente pode executar `localdive mcp` diretamente.
+Uma instalação existente pode executar `localdive mcp` diretamente.
 
 ### Hermes Agent
 

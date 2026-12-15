@@ -14,6 +14,7 @@
   <a href="https://www.apache.org/licenses/LICENSE-2.0"><img src="https://img.shields.io/badge/license-Apache--2.0-blue" alt="ライセンス"></a>
   <img src="https://img.shields.io/badge/python-3.11%20%7C%203.12%20%7C%203.13-3776ab" alt="Python 3.11、3.12、3.13">
   <img src="https://img.shields.io/badge/platforms-macOS%20%7C%20Windows%20%7C%20Linux-176b58" alt="macOS、Windows、Linux">
+  <a href="https://www.npmjs.com/package/localdive"><img src="https://img.shields.io/npm/v/localdive?label=npm" alt="npmバージョン"></a>
   <a href="https://github.com/EschatiaLabs/localdive/stargazers"><img src="https://img.shields.io/github/stars/EschatiaLabs/localdive?style=flat" alt="スター"></a>
   <a href="https://github.com/EschatiaLabs/localdive/discussions"><img src="https://img.shields.io/badge/GitHub-Discussions-blue" alt="ディスカッション"></a>
   <a href="https://localdive.mertkayacs.com"><img src="https://img.shields.io/badge/site-localdive.mertkayacs.com-176b58" alt="ウェブサイト"></a>
@@ -52,7 +53,7 @@
 
 デフォルトのモデルプロファイルを使うには、[Ollama](https://ollama.com) 0.12.11以降をインストールして起動します。意思決定モデルは最初のtokenのlogprobsを読み取ります。その後、localdiveをインストールします。
 
-### macOSとLinux
+### macOS
 
 ```sh
 brew install eschatialabs/tap/localdive
@@ -65,19 +66,49 @@ scoop bucket add eschatialabs https://github.com/EschatiaLabs/scoop-bucket
 scoop install localdive
 ```
 
-### uvが使えるすべてのOS
+### Linux
 
 ```sh
-uv tool install "localdive[all] @ git+https://github.com/EschatiaLabs/localdive"
+brew install eschatialabs/tap/localdive
 ```
 
-### pipxが使えるすべてのOS
+### すべてのOS（npm、pnpm、Bun）
+
+Node.js 18以降と、`PATH`上のuvまたはpipxが必要です。どちらもない場合、ランチャーにuvのインストールページへのリンクが表示されます。
+
+npmで一度だけ実行するか、グローバルにインストールします：
 
 ```sh
-pipx install "localdive[all] @ git+https://github.com/EschatiaLabs/localdive"
+npx localdive
+npm install -g localdive
 ```
 
-PyPIパッケージとnpmパッケージは近日公開予定です。
+pnpmで一度だけ実行するか、グローバルにインストールします：
+
+```sh
+pnpm dlx localdive
+pnpm add -g localdive
+```
+
+Bunを使う場合：
+
+```sh
+bunx localdive
+```
+
+### ソースから
+
+uvを使う場合：
+
+```sh
+uv tool install git+https://github.com/EschatiaLabs/localdive
+```
+
+pipxを使う場合：
+
+```sh
+pipx install git+https://github.com/EschatiaLabs/localdive
+```
 
 推奨プロファイルを確認し、モデルのダウンロードを承認します：
 
@@ -213,13 +244,13 @@ localdive models pull balanced
 
 ## エージェントから使う
 
-最初のPyPIリリースまでは、次のコマンドでMCPを起動します：
+次のコマンドでソースリポジトリからMCPを起動します：
 
 ```sh
 uvx --from "localdive @ git+https://github.com/EschatiaLabs/localdive" localdive mcp
 ```
 
-リリース後は`uvx localdive mcp`が短縮形になります。すでにインストール済みなら`localdive mcp`を直接実行できます。
+すでにインストール済みなら`localdive mcp`を直接実行できます。
 
 ### Hermes Agent
 

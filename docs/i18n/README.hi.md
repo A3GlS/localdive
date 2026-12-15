@@ -14,6 +14,7 @@
   <a href="https://www.apache.org/licenses/LICENSE-2.0"><img src="https://img.shields.io/badge/license-Apache--2.0-blue" alt="लाइसेंस"></a>
   <img src="https://img.shields.io/badge/python-3.11%20%7C%203.12%20%7C%203.13-3776ab" alt="Python 3.11, 3.12 और 3.13">
   <img src="https://img.shields.io/badge/platforms-macOS%20%7C%20Windows%20%7C%20Linux-176b58" alt="macOS, Windows और Linux">
+  <a href="https://www.npmjs.com/package/localdive"><img src="https://img.shields.io/npm/v/localdive?label=npm" alt="npm संस्करण"></a>
   <a href="https://github.com/EschatiaLabs/localdive/stargazers"><img src="https://img.shields.io/github/stars/EschatiaLabs/localdive?style=flat" alt="स्टार"></a>
   <a href="https://github.com/EschatiaLabs/localdive/discussions"><img src="https://img.shields.io/badge/GitHub-Discussions-blue" alt="चर्चाएँ"></a>
   <a href="https://localdive.mertkayacs.com"><img src="https://img.shields.io/badge/site-localdive.mertkayacs.com-176b58" alt="वेबसाइट"></a>
@@ -52,7 +53,7 @@
 
 डिफ़ॉल्ट मॉडल प्रोफ़ाइल के लिए [Ollama](https://ollama.com) 0.12.11 या नया संस्करण इंस्टॉल करके चलाएँ। निर्णय मॉडल पहले token के logprobs पढ़ता है। इसके बाद localdive इंस्टॉल करें।
 
-### macOS और Linux
+### macOS
 
 ```sh
 brew install eschatialabs/tap/localdive
@@ -65,19 +66,49 @@ scoop bucket add eschatialabs https://github.com/EschatiaLabs/scoop-bucket
 scoop install localdive
 ```
 
-### uv वाला कोई भी ऑपरेटिंग सिस्टम
+### Linux
 
 ```sh
-uv tool install "localdive[all] @ git+https://github.com/EschatiaLabs/localdive"
+brew install eschatialabs/tap/localdive
 ```
 
-### pipx वाला कोई भी ऑपरेटिंग सिस्टम
+### कोई भी ऑपरेटिंग सिस्टम (npm, pnpm, Bun)
+
+इसके लिए Node.js 18 या नया संस्करण और `PATH` में uv या pipx चाहिए। दोनों न मिलने पर लॉन्चर uv के इंस्टॉलेशन पेज का लिंक दिखाता है।
+
+npm से एक बार चलाएँ या पूरे सिस्टम के लिए इंस्टॉल करें:
 
 ```sh
-pipx install "localdive[all] @ git+https://github.com/EschatiaLabs/localdive"
+npx localdive
+npm install -g localdive
 ```
 
-PyPI और npm पैकेज जल्द उपलब्ध होंगे।
+pnpm से एक बार चलाएँ या पूरे सिस्टम के लिए इंस्टॉल करें:
+
+```sh
+pnpm dlx localdive
+pnpm add -g localdive
+```
+
+Bun से:
+
+```sh
+bunx localdive
+```
+
+### सोर्स से
+
+uv के साथ:
+
+```sh
+uv tool install git+https://github.com/EschatiaLabs/localdive
+```
+
+pipx के साथ:
+
+```sh
+pipx install git+https://github.com/EschatiaLabs/localdive
+```
 
 सुझाई गई प्रोफ़ाइल देखें और मॉडल डाउनलोड की अनुमति दें:
 
@@ -213,13 +244,13 @@ localdive models pull balanced
 
 ## अपने एजेंट से इस्तेमाल करें
 
-पहले PyPI रिलीज़ तक MCP इस कमांड से शुरू करें:
+सोर्स रिपॉज़िटरी से MCP इस कमांड से शुरू करें:
 
 ```sh
 uvx --from "localdive @ git+https://github.com/EschatiaLabs/localdive" localdive mcp
 ```
 
-रिलीज़ के बाद छोटा रूप `uvx localdive mcp` होगा। मौजूदा इंस्टॉलेशन सीधे `localdive mcp` चला सकता है।
+मौजूदा इंस्टॉलेशन सीधे `localdive mcp` चला सकता है।
 
 ### Hermes Agent
 

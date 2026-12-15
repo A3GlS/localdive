@@ -9,12 +9,12 @@
 <p align="center">Talk to your computer. It listens, answers and does the task, with local models on your own machine.</p>
 
 <!-- mcp-name: io.github.EschatiaLabs/localdive -->
-<!-- Restore the PyPI badge after the first PyPI release. -->
 <p align="center">
   <a href="https://github.com/EschatiaLabs/localdive/actions/workflows/ci.yml"><img src="https://github.com/EschatiaLabs/localdive/actions/workflows/ci.yml/badge.svg" alt="CI"></a>
   <a href="https://www.apache.org/licenses/LICENSE-2.0"><img src="https://img.shields.io/badge/license-Apache--2.0-blue" alt="License"></a>
   <img src="https://img.shields.io/badge/python-3.11%20%7C%203.12%20%7C%203.13-3776ab" alt="Python 3.11, 3.12 and 3.13">
   <img src="https://img.shields.io/badge/platforms-macOS%20%7C%20Windows%20%7C%20Linux-176b58" alt="macOS, Windows and Linux">
+  <a href="https://www.npmjs.com/package/localdive"><img src="https://img.shields.io/npm/v/localdive?label=npm" alt="npm version"></a>
   <a href="https://github.com/EschatiaLabs/localdive/stargazers"><img src="https://img.shields.io/github/stars/EschatiaLabs/localdive?style=flat" alt="Stars"></a>
   <a href="https://github.com/EschatiaLabs/localdive/discussions"><img src="https://img.shields.io/badge/GitHub-Discussions-blue" alt="Discussions"></a>
   <a href="https://localdive.mertkayacs.com"><img src="https://img.shields.io/badge/site-localdive.mertkayacs.com-176b58" alt="Site"></a>
@@ -51,7 +51,7 @@
 
 Install and start [Ollama](https://ollama.com) 0.12.11 or newer for the default model profiles. The decider reads first-token logprobs. Then install localdive.
 
-### macOS and Linux
+### macOS
 
 ```sh
 brew install eschatialabs/tap/localdive
@@ -64,19 +64,49 @@ scoop bucket add eschatialabs https://github.com/EschatiaLabs/scoop-bucket
 scoop install localdive
 ```
 
-### Any OS with uv
+### Linux
 
 ```sh
-uv tool install "localdive[all] @ git+https://github.com/EschatiaLabs/localdive"
+brew install eschatialabs/tap/localdive
 ```
 
-### Any OS with pipx
+### Any OS (npm, pnpm, Bun)
+
+This requires Node.js 18 or newer and either uv or pipx on `PATH`. The launcher links to the uv installation page when both are missing.
+
+With npm, run once or install globally:
 
 ```sh
-pipx install "localdive[all] @ git+https://github.com/EschatiaLabs/localdive"
+npx localdive
+npm install -g localdive
 ```
 
-PyPI and npm packages are coming.
+With pnpm, run once or install globally:
+
+```sh
+pnpm dlx localdive
+pnpm add -g localdive
+```
+
+With Bun:
+
+```sh
+bunx localdive
+```
+
+### From source
+
+With uv:
+
+```sh
+uv tool install git+https://github.com/EschatiaLabs/localdive
+```
+
+With pipx:
+
+```sh
+pipx install git+https://github.com/EschatiaLabs/localdive
+```
 
 Review the recommended profile and approve its model downloads:
 
@@ -212,13 +242,13 @@ You can also point the brain and eyes at any OpenAI-compatible server. A custom 
 
 ## Use it from your agent
 
-Until the first PyPI release, start MCP with this command:
+Start MCP from the source repository with this command:
 
 ```sh
 uvx --from "localdive @ git+https://github.com/EschatiaLabs/localdive" localdive mcp
 ```
 
-After that release, `uvx localdive mcp` is the shorter form. An existing installation can run `localdive mcp` directly.
+An existing installation can run `localdive mcp` directly.
 
 ### Hermes Agent
 

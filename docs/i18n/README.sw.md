@@ -14,6 +14,7 @@
   <a href="https://www.apache.org/licenses/LICENSE-2.0"><img src="https://img.shields.io/badge/license-Apache--2.0-blue" alt="Leseni"></a>
   <img src="https://img.shields.io/badge/python-3.11%20%7C%203.12%20%7C%203.13-3776ab" alt="Python 3.11, 3.12 na 3.13">
   <img src="https://img.shields.io/badge/platforms-macOS%20%7C%20Windows%20%7C%20Linux-176b58" alt="macOS, Windows na Linux">
+  <a href="https://www.npmjs.com/package/localdive"><img src="https://img.shields.io/npm/v/localdive?label=npm" alt="Toleo la npm"></a>
   <a href="https://github.com/EschatiaLabs/localdive/stargazers"><img src="https://img.shields.io/github/stars/EschatiaLabs/localdive?style=flat" alt="Nyota"></a>
   <a href="https://github.com/EschatiaLabs/localdive/discussions"><img src="https://img.shields.io/badge/GitHub-Discussions-blue" alt="Majadiliano"></a>
   <a href="https://localdive.mertkayacs.com"><img src="https://img.shields.io/badge/site-localdive.mertkayacs.com-176b58" alt="Tovuti"></a>
@@ -52,7 +53,7 @@
 
 Sakinisha na uanzishe [Ollama](https://ollama.com) 0.12.11 au toleo jipya zaidi ili kutumia wasifu chaguo-msingi. Modeli ya uamuzi husoma logprobs za token ya kwanza. Kisha sakinisha localdive.
 
-### macOS na Linux
+### macOS
 
 ```sh
 brew install eschatialabs/tap/localdive
@@ -65,19 +66,49 @@ scoop bucket add eschatialabs https://github.com/EschatiaLabs/scoop-bucket
 scoop install localdive
 ```
 
-### Mfumo wowote wenye uv
+### Linux
 
 ```sh
-uv tool install "localdive[all] @ git+https://github.com/EschatiaLabs/localdive"
+brew install eschatialabs/tap/localdive
 ```
 
-### Mfumo wowote wenye pipx
+### Mfumo wowote (npm, pnpm, Bun)
+
+Unahitaji Node.js 18 au mpya zaidi pamoja na uv au pipx kwenye `PATH`. Zote mbili zikikosekana, kizinduzi huonyesha kiungo cha ukurasa wa kusakinisha uv.
+
+Kwa npm, iendeshe mara moja au uisakinishe kwa mfumo mzima:
 
 ```sh
-pipx install "localdive[all] @ git+https://github.com/EschatiaLabs/localdive"
+npx localdive
+npm install -g localdive
 ```
 
-Vifurushi vya PyPI na npm vitapatikana hivi karibuni.
+Kwa pnpm, iendeshe mara moja au uisakinishe kwa mfumo mzima:
+
+```sh
+pnpm dlx localdive
+pnpm add -g localdive
+```
+
+Kwa Bun:
+
+```sh
+bunx localdive
+```
+
+### Kutoka kwenye msimbo chanzo
+
+Kwa uv:
+
+```sh
+uv tool install git+https://github.com/EschatiaLabs/localdive
+```
+
+Kwa pipx:
+
+```sh
+pipx install git+https://github.com/EschatiaLabs/localdive
+```
 
 Kagua wasifu uliopendekezwa na uruhusu upakuaji wa modeli:
 
@@ -213,13 +244,13 @@ Unaweza pia kuunganisha modeli kuu na ya kuona kwenye seva yoyote inayolingana n
 
 ## Itumie kutoka kwa wakala wako
 
-Hadi toleo la kwanza la PyPI, anzisha MCP kwa amri hii:
+Anzisha MCP kutoka kwenye hazina ya msimbo chanzo kwa amri hii:
 
 ```sh
 uvx --from "localdive @ git+https://github.com/EschatiaLabs/localdive" localdive mcp
 ```
 
-Baada ya toleo hilo, `uvx localdive mcp` ndiyo njia fupi. Usakinishaji uliopo unaweza kuendesha `localdive mcp` moja kwa moja.
+Usakinishaji uliopo unaweza kuendesha `localdive mcp` moja kwa moja.
 
 ### Hermes Agent
 

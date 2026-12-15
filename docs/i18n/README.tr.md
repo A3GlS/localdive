@@ -14,6 +14,7 @@
   <a href="https://www.apache.org/licenses/LICENSE-2.0"><img src="https://img.shields.io/badge/license-Apache--2.0-blue" alt="Lisans"></a>
   <img src="https://img.shields.io/badge/python-3.11%20%7C%203.12%20%7C%203.13-3776ab" alt="Python 3.11, 3.12 ve 3.13">
   <img src="https://img.shields.io/badge/platforms-macOS%20%7C%20Windows%20%7C%20Linux-176b58" alt="macOS, Windows ve Linux">
+  <a href="https://www.npmjs.com/package/localdive"><img src="https://img.shields.io/npm/v/localdive?label=npm" alt="npm sürümü"></a>
   <a href="https://github.com/EschatiaLabs/localdive/stargazers"><img src="https://img.shields.io/github/stars/EschatiaLabs/localdive?style=flat" alt="Yıldızlar"></a>
   <a href="https://github.com/EschatiaLabs/localdive/discussions"><img src="https://img.shields.io/badge/GitHub-Discussions-blue" alt="Tartışmalar"></a>
   <a href="https://localdive.mertkayacs.com"><img src="https://img.shields.io/badge/site-localdive.mertkayacs.com-176b58" alt="Site"></a>
@@ -50,7 +51,7 @@
 
 Varsayılan model profilleri için [Ollama](https://ollama.com) 0.12.11 veya daha yeni bir sürümü kurup başlatın. Karar modeli ilk token logproblarını okur. Ardından localdive'ı kurun.
 
-### macOS ve Linux
+### macOS
 
 ```sh
 brew install eschatialabs/tap/localdive
@@ -63,19 +64,49 @@ scoop bucket add eschatialabs https://github.com/EschatiaLabs/scoop-bucket
 scoop install localdive
 ```
 
-### uv bulunan tüm işletim sistemleri
+### Linux
 
 ```sh
-uv tool install "localdive[all] @ git+https://github.com/EschatiaLabs/localdive"
+brew install eschatialabs/tap/localdive
 ```
 
-### pipx bulunan tüm işletim sistemleri
+### Her işletim sistemi (npm, pnpm, Bun)
+
+Node.js 18 veya daha yeni bir sürüm ile `PATH` üzerinde uv ya da pipx gerekir. İkisi de yoksa başlatıcı uv kurulum sayfasının bağlantısını gösterir.
+
+npm ile bir kez çalıştırın ya da sistem genelinde kurun:
 
 ```sh
-pipx install "localdive[all] @ git+https://github.com/EschatiaLabs/localdive"
+npx localdive
+npm install -g localdive
 ```
 
-PyPI ve npm paketleri yakında kullanıma sunulacak.
+pnpm ile bir kez çalıştırın ya da sistem genelinde kurun:
+
+```sh
+pnpm dlx localdive
+pnpm add -g localdive
+```
+
+Bun ile:
+
+```sh
+bunx localdive
+```
+
+### Kaynaktan
+
+uv ile:
+
+```sh
+uv tool install git+https://github.com/EschatiaLabs/localdive
+```
+
+pipx ile:
+
+```sh
+pipx install git+https://github.com/EschatiaLabs/localdive
+```
 
 Önerilen profili inceleyin ve model indirmelerini onaylayın:
 
@@ -211,13 +242,13 @@ Beyin ve gözleri OpenAI uyumlu herhangi bir sunucuya da bağlayabilirsiniz. Öz
 
 ## Ajanınızdan kullanın
 
-İlk PyPI sürümüne kadar MCP'yi şu komutla başlatın:
+MCP'yi kaynak deposundan şu komutla başlatın:
 
 ```sh
 uvx --from "localdive @ git+https://github.com/EschatiaLabs/localdive" localdive mcp
 ```
 
-Sürümden sonra kısa biçim `uvx localdive mcp` olur. Mevcut bir kurulum doğrudan `localdive mcp` çalıştırabilir.
+Mevcut bir kurulum doğrudan `localdive mcp` çalıştırabilir.
 
 ### Hermes Agent
 

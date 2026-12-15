@@ -14,6 +14,7 @@
   <a href="https://www.apache.org/licenses/LICENSE-2.0"><img src="https://img.shields.io/badge/license-Apache--2.0-blue" alt="许可证"></a>
   <img src="https://img.shields.io/badge/python-3.11%20%7C%203.12%20%7C%203.13-3776ab" alt="Python 3.11、3.12 和 3.13">
   <img src="https://img.shields.io/badge/platforms-macOS%20%7C%20Windows%20%7C%20Linux-176b58" alt="macOS、Windows 和 Linux">
+  <a href="https://www.npmjs.com/package/localdive"><img src="https://img.shields.io/npm/v/localdive?label=npm" alt="npm 版本"></a>
   <a href="https://github.com/EschatiaLabs/localdive/stargazers"><img src="https://img.shields.io/github/stars/EschatiaLabs/localdive?style=flat" alt="Star"></a>
   <a href="https://github.com/EschatiaLabs/localdive/discussions"><img src="https://img.shields.io/badge/GitHub-Discussions-blue" alt="讨论"></a>
   <a href="https://localdive.mertkayacs.com"><img src="https://img.shields.io/badge/site-localdive.mertkayacs.com-176b58" alt="网站"></a>
@@ -52,7 +53,7 @@
 
 使用默认模型配置前，请安装并启动 [Ollama](https://ollama.com) 0.12.11 或更高版本。决策模型会读取首个 token 的 logprobs。然后安装 localdive。
 
-### macOS 和 Linux
+### macOS
 
 ```sh
 brew install eschatialabs/tap/localdive
@@ -65,19 +66,49 @@ scoop bucket add eschatialabs https://github.com/EschatiaLabs/scoop-bucket
 scoop install localdive
 ```
 
-### 任何装有 uv 的操作系统
+### Linux
 
 ```sh
-uv tool install "localdive[all] @ git+https://github.com/EschatiaLabs/localdive"
+brew install eschatialabs/tap/localdive
 ```
 
-### 任何装有 pipx 的操作系统
+### 任意操作系统（npm、pnpm、Bun）
+
+需要 Node.js 18 或更高版本，并确保 `PATH` 中有 uv 或 pipx。两者都没有时，启动器会提供 uv 安装页面的链接。
+
+使用 npm 临时运行或全局安装：
 
 ```sh
-pipx install "localdive[all] @ git+https://github.com/EschatiaLabs/localdive"
+npx localdive
+npm install -g localdive
 ```
 
-PyPI 和 npm 软件包即将推出。
+使用 pnpm 临时运行或全局安装：
+
+```sh
+pnpm dlx localdive
+pnpm add -g localdive
+```
+
+使用 Bun：
+
+```sh
+bunx localdive
+```
+
+### 从源码安装
+
+使用 uv：
+
+```sh
+uv tool install git+https://github.com/EschatiaLabs/localdive
+```
+
+使用 pipx：
+
+```sh
+pipx install git+https://github.com/EschatiaLabs/localdive
+```
 
 查看推荐配置并批准模型下载：
 
@@ -213,13 +244,13 @@ localdive models pull balanced
 
 ## 在智能体中使用
 
-首个 PyPI 版本发布前，请用以下命令启动 MCP：
+使用以下命令从源码仓库启动 MCP：
 
 ```sh
 uvx --from "localdive @ git+https://github.com/EschatiaLabs/localdive" localdive mcp
 ```
 
-发布后可使用简写 `uvx localdive mcp`。现有安装可以直接运行 `localdive mcp`。
+现有安装可以直接运行 `localdive mcp`。
 
 ### Hermes Agent
 
