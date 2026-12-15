@@ -11,6 +11,7 @@
 
 <p align="center">localdive sees your screen, points, clicks, types, listens and talks back with local models on Windows, macOS and Linux.</p>
 
+<!-- mcp-name: io.github.EschatiaLabs/localdive -->
 <!-- Restore the PyPI badge after the first PyPI release. -->
 <p align="center">
 <a href="https://localdive.mertkayacs.com"><img src="https://img.shields.io/badge/site-localdive.mertkayacs.com-176b58" alt="Site"></a>
