@@ -33,7 +33,7 @@ jobs:
           version="${GITHUB_REF_NAME#v}"
           jq --arg v "$version" '.version = $v' server.json > server.tmp
           mv server.tmp server.json
-      - uses: sigstore/cosign-installer@v4
+      - uses: sigstore/cosign-installer@v4.1.4
         if: steps.check.outputs.present == 'true'
       - name: Install mcp-publisher
         if: steps.check.outputs.present == 'true'

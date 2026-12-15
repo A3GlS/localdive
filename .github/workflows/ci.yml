@@ -38,7 +38,7 @@ jobs:
             libxkbcommon0 \
             libxkbcommon-x11-0 \
             xvfb
-      - uses: astral-sh/setup-uv@v10
+      - uses: astral-sh/setup-uv@v10.4.2
         with:
           python-version: ${{ matrix.python }}
           enable-cache: true
@@ -68,7 +68,7 @@ jobs:
             libxkbcommon0 \
             libxkbcommon-x11-0 \
             xvfb
-      - uses: astral-sh/setup-uv@v10
+      - uses: astral-sh/setup-uv@v10.4.2
         with:
           python-version: "3.13"
           enable-cache: true
@@ -82,7 +82,7 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v7
-      - uses: astral-sh/setup-uv@v10
+      - uses: astral-sh/setup-uv@v10.4.2
         with:
           python-version: "3.13"
           enable-cache: true
