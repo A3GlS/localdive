@@ -96,6 +96,29 @@ def test_overlay_states_render_at_two_times_scale(qapp, desktop_scene) -> None:
         pill.deleteLater()
         qapp.processEvents()
 
+    orb_pill = Pill(
+        desktop_scene,
+        window=False,
+        palette=theme.Palette.for_mode("dark"),
+    )
+    orb_pill.resize(800, orb_pill.sizeHint().height())
+    orb_pill.move((desktop_scene.width() - orb_pill.width()) // 2, 760)
+    orb_pill.show()
+    orb_pill.collapse_to_orb()
+    orb_pill.move(
+        (desktop_scene.width() - orb_pill.width()) // 2,
+        860 - orb_pill.height(),
+    )
+    qapp.processEvents()
+    orb_path = output / "overlay-dark-idle-orb@2x.png"
+    render_2x(desktop_scene, orb_path)
+    assert orb_path.stat().st_size > 10_000
+    if docs:
+        render_2x(desktop_scene, Path(docs) / orb_path.name)
+    orb_pill.hide()
+    orb_pill.deleteLater()
+    qapp.processEvents()
+
     compact = QWidget()
     compact.setFixedSize(390, 844)
     compact.setStyleSheet("background: #DCE4EF")

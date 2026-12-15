@@ -127,6 +127,11 @@ def test_reply_uses_four_collapsed_lines_and_longer_answer_retention(pill: Pill)
     QTest.mouseClick(pill.reply, Qt.MouseButton.LeftButton)
     assert pill.reply.expanded is True
 
+    pill.reply.expanded = False
+    pill.reply.setFocus()
+    QTest.keyClick(pill.reply, Qt.Key.Key_Return)
+    assert pill.reply.expanded is True
+
 
 def test_confirm_is_inline_and_returns_the_selected_option(pill: Pill) -> None:
     answers: list[tuple[str, str]] = []
@@ -148,3 +153,21 @@ def test_compact_width_keeps_every_control_inside_the_bar(pill: Pill) -> None:
     assert pill._close.geometry().right() <= pill.width()
     assert pill._field.width() >= 72
     assert not pill._status_label.isVisible()
+
+
+def test_idle_orb_collapses_and_expands_without_hiding_the_window(pill: Pill) -> None:
+    original_width = pill.width()
+
+    pill.collapse_to_orb()
+
+    assert pill.is_collapsed is True
+    assert pill.isVisible()
+    assert pill.width() < original_width
+    assert pill._orb.isVisible()
+    assert not pill._bar.isVisible()
+
+    QTest.mouseClick(pill._orb, Qt.MouseButton.LeftButton)
+
+    assert pill.is_collapsed is False
+    assert pill._bar.isVisible()
+    assert pill.width() == original_width

@@ -17,6 +17,37 @@ class FakeScreen:
         return 1.0
 
 
+class FakeAutostart:
+    def __init__(self) -> None:
+        self.enabled = False
+        self.calls: list[str] = []
+
+    def status(self) -> bool:
+        return self.enabled
+
+    def enable(self) -> None:
+        self.enabled = True
+        self.calls.append("enable")
+
+    def disable(self) -> None:
+        self.enabled = False
+        self.calls.append("disable")
+
+
+class FakeHotkeys:
+    def __init__(self, toggle, cancel) -> None:
+        self.toggle = toggle
+        self.cancel = cancel
+        self.started = False
+        self.stopped = False
+
+    def start(self) -> None:
+        self.started = True
+
+    def stop(self) -> None:
+        self.stopped = True
+
+
 def make_app(backdrop) -> tuple[OverlayApp, FakeSession]:
     session = FakeSession()
     pill = Pill(backdrop, window=False, palette=theme.Palette.for_mode("dark"))
@@ -116,4 +147,77 @@ def test_fake_session_replays_a_script_in_order(qapp, backdrop, pump) -> None:
 
     assert pill._transcript.text() == "hello world"
     assert pill._transcript.property("partial") is False
+    app.close()
+
+
+def test_tray_controls_resident_session_lifecycle(qapp, backdrop, pump) -> None:
+    session = FakeSession()
+    autostart = FakeAutostart()
+    hotkeys: list[FakeHotkeys] = []
+
+    def make_hotkeys(toggle, cancel):
+        instance = FakeHotkeys(toggle, cancel)
+        hotkeys.append(instance)
+        return instance
+
+    pill = Pill(backdrop, window=False)
+    app = OverlayApp(
+        session,
+        pill=pill,
+        pointer=PointerOverlay(screens=[FakeScreen()], parent=backdrop),
+        autostart=autostart,
+        hotkeys_factory=make_hotkeys,
+    )
+    app.start()
+    pump(0.05)
+
+    assert hotkeys[0].started is True
+    assert app.tray.show_action.text() == "Show bar"
+    assert app.tray.mute_action.isCheckable()
+    assert app.tray.voice_action.isChecked()
+
+    app.tray.mute_action.trigger()
+    app.tray.voice_action.trigger()
+    app.tray.autostart_action.trigger()
+    assert session.mic_muted == [True]
+    assert session.reply_voice == [False]
+    assert autostart.calls == ["enable"]
+
+    pill._close.click()
+    assert not pill.isVisible()
+    assert session.stop_count == 0
+
+    app.tray.show_action.trigger()
+    assert pill.isVisible()
+
+    hotkeys[0].toggle()
+    pump(0.05)
+    assert not pill.isVisible()
+    hotkeys[0].toggle()
+    pump(0.05)
+    assert pill.isVisible()
+
+    app.tray.quit_action.trigger()
+    assert session.stop_count == 1
+    assert hotkeys[0].stopped is True
+
+
+def test_idle_session_collapses_then_speech_expands(qapp, backdrop, pump) -> None:
+    app, session = make_app(backdrop)
+    app._idle_timer.setInterval(10)
+
+    session.emit(
+        "session.state",
+        listening=True,
+        speaking=False,
+        acting=False,
+        mic_muted=False,
+        reply_voice=True,
+    )
+    pump(0.05)
+    assert app.pill.is_collapsed is True
+
+    session.emit("input_audio.speech_started", item_id="i1")
+    pump(0.05)
+    assert app.pill.is_collapsed is False
     app.close()

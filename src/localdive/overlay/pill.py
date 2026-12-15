@@ -37,6 +37,7 @@ PILL_MAX_WIDTH = 800
 PILL_MIN_WIDTH = 350
 ANSWER_RETENTION_MS = 12_000
 DEFAULT_RETENTION_MS = 6_000
+ORB_SIZE = 64
 
 
 def css(color: QColor) -> str:
@@ -107,6 +108,65 @@ class StatusDot(QWidget):
         inset = self.rect().adjusted(2, 2, -2, -2)
         painter.setBrush(self._color)
         painter.drawEllipse(inset)
+
+
+class IdleOrb(GlassPanel):
+    """The resident assistant's compact idle surface."""
+
+    activated = Signal()
+
+    def __init__(self, palette: Palette, parent: QWidget | None = None) -> None:
+        super().__init__(palette, theme.PILL_RADIUS, parent)
+        self._state_color = QColor(palette.listening)
+        self._level = 0.0
+        self.setFixedSize(ORB_SIZE, ORB_SIZE)
+        self.setFocusPolicy(Qt.FocusPolicy.StrongFocus)
+        self.setCursor(Qt.CursorShape.PointingHandCursor)
+        self.setAccessibleName("Show localdive bar")
+        self.setToolTip("Show localdive")
+
+    def set_state_color(self, color: QColor) -> None:
+        self._state_color = QColor(color)
+        self.update()
+
+    def set_level(self, level: float) -> None:
+        self._level = max(0.0, min(1.0, float(level)))
+        self.update()
+
+    def mousePressEvent(self, event) -> None:  # noqa: N802
+        if event.button() == Qt.MouseButton.LeftButton:
+            self.activated.emit()
+        super().mousePressEvent(event)
+
+    def keyPressEvent(self, event) -> None:  # noqa: N802
+        if event.key() in (Qt.Key.Key_Return, Qt.Key.Key_Enter, Qt.Key.Key_Space):
+            self.activated.emit()
+            return
+        super().keyPressEvent(event)
+
+    def paintEvent(self, event) -> None:  # noqa: N802
+        super().paintEvent(event)
+        painter = QPainter(self)
+        painter.setRenderHint(QPainter.RenderHint.Antialiasing)
+        center = self.rect().center()
+        painter.setPen(Qt.PenStyle.NoPen)
+        painter.setBrush(rgba(self._state_color, 45))
+        painter.drawEllipse(center, 11, 11)
+        painter.setBrush(self._state_color)
+        painter.drawEllipse(center, 5, 5)
+        painter.setPen(
+            QPen(self._state_color, 2.0, Qt.PenStyle.SolidLine, Qt.PenCapStyle.RoundCap)
+        )
+        level = max(0.12, self._level)
+        for index, multiplier in enumerate((0.55, 1.0, 0.55)):
+            height = 3 + 6 * level * multiplier
+            x = center.x() - 15 + index * 4
+            painter.drawLine(
+                int(x),
+                int(center.y() - height / 2),
+                int(x),
+                int(center.y() + height / 2),
+            )
 
 
 class ElidedLabel(QLabel):
@@ -311,11 +371,13 @@ class ReplyCard(GlassPanel):
         self.current_route = ""
         self.current_text = ""
         self.expanded = False
+        self.is_streaming = False
         self.confirm: InlineConfirm | None = None
         self.retention_timer = QTimer(self)
         self.retention_timer.setSingleShot(True)
         self.retention_timer.timeout.connect(self.hide)
         self.setCursor(Qt.CursorShape.PointingHandCursor)
+        self.setFocusPolicy(Qt.FocusPolicy.StrongFocus)
         self.setAccessibleName("localdive reply. Click to show recent exchanges")
 
         self._title = QLabel("localdive", self)
@@ -358,6 +420,7 @@ class ReplyCard(GlassPanel):
         self.current_route = route
         self.current_text = ""
         self.expanded = False
+        self.is_streaming = True
         self.exchanges.append(Exchange(request=request, reply="", route=route))
         self._route.setText(route.capitalize())
         self._clear_actions()
@@ -379,6 +442,7 @@ class ReplyCard(GlassPanel):
         self._refresh_text()
 
     def finish(self, status: str) -> None:
+        self.is_streaming = False
         if self.exchanges:
             self.exchanges[-1].status = status
         if status == "failed":
@@ -433,19 +497,32 @@ class ReplyCard(GlassPanel):
         self.current_route = ""
         self.current_text = ""
         self.expanded = False
+        self.is_streaming = False
         self._clear_actions()
         self.clear_confirm()
         self.hide()
 
     def mousePressEvent(self, event) -> None:  # noqa: N802
         if event.button() == Qt.MouseButton.LeftButton and self.confirm is None:
-            self.expanded = not self.expanded
-            if self.expanded:
-                self.retention_timer.stop()
-            elif self.current_response_id:
-                self.retention_timer.start()
-            self._refresh_text()
+            self._toggle_expanded()
         super().mousePressEvent(event)
+
+    def keyPressEvent(self, event) -> None:  # noqa: N802
+        if (
+            event.key() in (Qt.Key.Key_Return, Qt.Key.Key_Enter, Qt.Key.Key_Space)
+            and self.confirm is None
+        ):
+            self._toggle_expanded()
+            return
+        super().keyPressEvent(event)
+
+    def _toggle_expanded(self) -> None:
+        self.expanded = not self.expanded
+        if self.expanded:
+            self.retention_timer.stop()
+        elif self.current_response_id:
+            self.retention_timer.start()
+        self._refresh_text()
 
     def _on_confirm_answered(self, response_id: str, choice: str) -> None:
         self.confirm_answered.emit(response_id, choice)
@@ -525,6 +602,10 @@ class Pill(QWidget):
         self._window = window
         self._state = "idle"
         self._last_request = ""
+        self._is_collapsed = False
+        self._expanded_width = PILL_MAX_WIDTH
+        self._reply_was_visible = False
+        self._geometry_animation: QVariantAnimation | None = None
         self._animations: list[QVariantAnimation] = []
         if window:
             self.setWindowFlags(
@@ -551,6 +632,10 @@ class Pill(QWidget):
         return self._state
 
     @property
+    def is_collapsed(self) -> bool:
+        return self._is_collapsed
+
+    @property
     def body_rect(self) -> QRect:
         return self._bar.geometry().adjusted(
             theme.PANEL_MARGIN,
@@ -564,6 +649,9 @@ class Pill(QWidget):
         self.reply.confirm_answered.connect(self.confirm_answered)
         self._bar = GlassPanel(self._p, theme.PILL_RADIUS, self)
         self._bar.setFixedHeight(theme.PILL_HEIGHT + theme.PANEL_MARGIN * 2)
+        self._orb = IdleOrb(self._p, self)
+        self._orb.activated.connect(lambda: self.expand_from_orb(focus=True))
+        self._orb.hide()
 
         self._mic = MicWaveButton(self._p, self._bar)
         self._mic.clicked.connect(self._mic_clicked)
@@ -626,6 +714,7 @@ class Pill(QWidget):
         layout.setSpacing(2)
         layout.addWidget(self.reply)
         layout.addWidget(self._bar)
+        layout.addWidget(self._orb, alignment=Qt.AlignmentFlag.AlignHCenter)
         self.setTabOrder(self._mic, self._field)
         self.setTabOrder(self._field, self._voice)
         self.setTabOrder(self._voice, self._close)
@@ -665,12 +754,17 @@ class Pill(QWidget):
             Status.ERROR: "Error",
         }
         self._status_label.setText(labels[status])
-        self._dot.set_color(self._p.for_status(status))
+        color = self._p.for_status(status)
+        self._dot.set_color(color)
+        self._orb.set_state_color(color)
 
     def set_audio_level(self, rms: float) -> None:
         self._mic.set_level(rms)
+        self._orb.set_level(rms)
 
     def set_transcript(self, text: str, *, final: bool) -> None:
+        if text:
+            self.expand_from_orb()
         self._transcript.setText(text)
         self._transcript.setToolTip(text)
         self._transcript.setProperty("partial", not final)
@@ -680,6 +774,7 @@ class Pill(QWidget):
             self._last_request = text
 
     def begin_response(self, response_id: str, route: str) -> None:
+        self.expand_from_orb()
         self.reply.begin(response_id, route, self._last_request)
         self.set_state("thinking")
         self.adjust_for_content()
@@ -699,6 +794,7 @@ class Pill(QWidget):
         self.adjust_for_content()
 
     def set_actions(self, commands: list[dict]) -> None:
+        self.expand_from_orb()
         self.reply.set_actions(commands)
         self.set_state("acting")
         self.adjust_for_content()
@@ -707,10 +803,12 @@ class Pill(QWidget):
         self.reply.set_results(results)
 
     def show_confirm(self, response_id: str, prompt: str, options: list[str]) -> None:
+        self.expand_from_orb()
         self.reply.show_confirm(response_id, prompt, options)
         self.adjust_for_content()
 
     def focus_text(self) -> None:
+        self.expand_from_orb()
         self.show()
         self.raise_()
         self.activateWindow()
@@ -731,11 +829,87 @@ class Pill(QWidget):
         )
 
     def adjust_for_content(self) -> None:
+        if self._is_collapsed:
+            return
         self.layout().activate()
         reply_height = self.reply.sizeHint().height() if self.reply.isVisible() else 0
         spacing = self.layout().spacing() if self.reply.isVisible() else 0
         target = self._bar.height() + reply_height + spacing
         self.resize(self.width(), max(self._bar.height(), target))
+
+    def collapse_to_orb(self) -> None:
+        if self._is_collapsed or not self.isVisible():
+            return
+        self._is_collapsed = True
+        self._expanded_width = max(PILL_MIN_WIDTH, self.width())
+        self._reply_was_visible = self.reply.isVisible()
+        center_x = self.geometry().center().x()
+        bottom = self.geometry().bottom()
+        self.reply.hide()
+        self._bar.hide()
+        self._orb.show()
+        self.setMinimumWidth(ORB_SIZE)
+        self.setMaximumWidth(ORB_SIZE)
+        target = QRect(center_x - ORB_SIZE // 2, bottom - ORB_SIZE + 1, ORB_SIZE, ORB_SIZE)
+        self._set_geometry(target)
+
+    def expand_from_orb(self, *, focus: bool = False) -> None:
+        if not self._is_collapsed:
+            if focus:
+                self._focus_field()
+            return
+        center_x = self.geometry().center().x()
+        bottom = self.geometry().bottom()
+        self._is_collapsed = False
+        self.setMinimumWidth(PILL_MIN_WIDTH)
+        self.setMaximumWidth(PILL_MAX_WIDTH)
+        self._orb.hide()
+        self._bar.show()
+        restore_reply = self._reply_was_visible and (
+            self.reply.is_streaming
+            or self.reply.retention_timer.isActive()
+            or self.reply.confirm is not None
+        )
+        self.reply.setVisible(restore_reply)
+        self.layout().activate()
+        reply_height = self.reply.sizeHint().height() if restore_reply else 0
+        spacing = self.layout().spacing() if restore_reply else 0
+        target_height = self._bar.height() + reply_height + spacing
+        target = QRect(
+            center_x - self._expanded_width // 2,
+            bottom - target_height + 1,
+            self._expanded_width,
+            target_height,
+        )
+        self._set_geometry(target)
+        if focus:
+            QTimer.singleShot(0, self._focus_field)
+
+    def _focus_field(self) -> None:
+        self.show()
+        self.raise_()
+        self.activateWindow()
+        self._field.setFocus(Qt.FocusReason.ShortcutFocusReason)
+        self._field.selectAll()
+
+    def _set_geometry(self, target: QRect) -> None:
+        if self._geometry_animation is not None:
+            self._geometry_animation.stop()
+            self._geometry_animation.deleteLater()
+            self._geometry_animation = None
+        if theme.reduced_motion() or not self._window:
+            self.setGeometry(target)
+            return
+        animation = QVariantAnimation(self)
+        animation.setStartValue(self.geometry())
+        animation.setEndValue(target)
+        animation.setDuration(theme.motion_duration())
+        animation.setEasingCurve(QEasingCurve.Type.OutCubic)
+        animation.valueChanged.connect(lambda value: self.setGeometry(value))
+        animation.finished.connect(lambda: setattr(self, "_geometry_animation", None))
+        animation.finished.connect(animation.deleteLater)
+        self._geometry_animation = animation
+        animation.start()
 
     def show_pill(self) -> None:
         if not self._window or theme.reduced_motion():
