@@ -6,8 +6,19 @@ from dataclasses import dataclass
 from typing import Protocol
 
 ROLES = (
-    "button", "link", "menuitem", "tab", "checkbox", "radio", "switch", "textbox", "combobox",
-    "listitem", "treeitem", "slider", "other",
+    "button",
+    "link",
+    "menuitem",
+    "tab",
+    "checkbox",
+    "radio",
+    "switch",
+    "textbox",
+    "combobox",
+    "listitem",
+    "treeitem",
+    "slider",
+    "other",
 )
 
 
