@@ -1,6 +1,6 @@
 # Install localdive
 
-localdive supports Windows, macOS and Linux. Python 3.10 or newer is required. The default profiles also need [Ollama](https://ollama.com) running on the same machine.
+localdive supports Windows, macOS and Linux. Python 3.11 or newer is required. The default profiles also need [Ollama](https://ollama.com) running on the same machine.
 
 ## One-line install
 

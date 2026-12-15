@@ -18,7 +18,7 @@ Each line starts with `OK` or `FIX`. An `OK` line can still explain an optional 
 
 | Check | Meaning and next step |
 |---|---|
-| `Python` | Requires Python 3.10 or newer. |
+| `Python` | Requires Python 3.11 or newer. |
 | `Operating system` | Reports `win32`, `darwin` or `linux`. |
 | `Display` | Linux only. Reports X11, Wayland with X11 input limits, or no display. |
 | `Windows input` | Reports standard or elevated permissions. Match the target app's elevation. |

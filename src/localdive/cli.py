@@ -328,9 +328,9 @@ def doctor_checks(voice: bool = False) -> list[Check]:
     checks = [
         Check(
             "Python",
-            sys.version_info >= (3, 10),
+            sys.version_info >= (3, 11),
             platform.python_version(),
-            "Install Python 3.10 or newer.",
+            "Install Python 3.11 or newer.",
         ),
         Check("Operating system", sys.platform in {"win32", "darwin", "linux"}, sys.platform),
     ]
