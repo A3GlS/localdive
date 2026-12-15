@@ -1,29 +1,52 @@
 <p align="center">
-  <picture>
-    <source media="(prefers-color-scheme: dark)" srcset="docs/brand/svg/localdive-mark-on-dark.svg">
-    <img src="docs/brand/svg/localdive-mark.svg" alt="localdive" width="96">
-  </picture>
+  <img src="docs/brand/png/localdive-banner.png" alt="localdive: talk to your computer. It listens, answers and does the task." width="1280">
 </p>
 
 <h1 align="center">localdive</h1>
 
-<p align="center"><strong>Audio computer use for Mac, Windows and Linux.</strong></p>
+<p align="center"><strong>The open source alternative to OpenAI Skydive.</strong></p>
 
-<p align="center">localdive is the open source alternative to OpenAI Skydive. You talk, it listens, looks at your screen, clicks and types, and talks back with local models on your own machine.</p>
+<p align="center">Talk to your computer. It listens, answers and does the task, with local models on your own machine.</p>
 
 <!-- mcp-name: io.github.EschatiaLabs/localdive -->
 <!-- Restore the PyPI badge after the first PyPI release. -->
 <p align="center">
-<a href="https://localdive.mertkayacs.com"><img src="https://img.shields.io/badge/site-localdive.mertkayacs.com-176b58" alt="Site"></a>
-<a href="https://www.apache.org/licenses/LICENSE-2.0"><img src="https://img.shields.io/badge/license-Apache--2.0-blue" alt="License"></a>
-<a href="https://github.com/EschatiaLabs/localdive/actions/workflows/ci.yml"><img src="https://github.com/EschatiaLabs/localdive/actions/workflows/ci.yml/badge.svg" alt="CI"></a>
-<a href="https://github.com/EschatiaLabs/localdive/discussions"><img src="https://img.shields.io/badge/GitHub-Discussions-blue" alt="Discussions"></a>
+  <a href="https://github.com/EschatiaLabs/localdive/actions/workflows/ci.yml"><img src="https://github.com/EschatiaLabs/localdive/actions/workflows/ci.yml/badge.svg" alt="CI"></a>
+  <a href="https://www.apache.org/licenses/LICENSE-2.0"><img src="https://img.shields.io/badge/license-Apache--2.0-blue" alt="License"></a>
+  <img src="https://img.shields.io/badge/python-3.11%20%7C%203.12%20%7C%203.13-3776ab" alt="Python 3.11, 3.12 and 3.13">
+  <img src="https://img.shields.io/badge/platforms-macOS%20%7C%20Windows%20%7C%20Linux-176b58" alt="macOS, Windows and Linux">
+  <a href="https://github.com/EschatiaLabs/localdive/stargazers"><img src="https://img.shields.io/github/stars/EschatiaLabs/localdive?style=flat" alt="Stars"></a>
+  <a href="https://github.com/EschatiaLabs/localdive/discussions"><img src="https://img.shields.io/badge/GitHub-Discussions-blue" alt="Discussions"></a>
+  <a href="https://localdive.mertkayacs.com"><img src="https://img.shields.io/badge/site-localdive.mertkayacs.com-176b58" alt="Site"></a>
 </p>
 
 <p align="center">
-  <img src="docs/demo/localdive-show-me.gif" alt="Asked where to turn on dark mode, localdive draws a ring around the dark mode toggle" width="900">
+  <a href="README.md"><strong>English</strong></a>&nbsp;&nbsp;
+  <a href="docs/i18n/README.tr.md">Türkçe</a>&nbsp;&nbsp;
+  <a href="docs/i18n/README.de.md">Deutsch</a>&nbsp;&nbsp;
+  <a href="docs/i18n/README.es.md">Español</a>&nbsp;&nbsp;
+  <a href="docs/i18n/README.fr.md">Français</a>&nbsp;&nbsp;
+  <a href="docs/i18n/README.pt-BR.md">Português (Brasil)</a>&nbsp;&nbsp;
+  <a href="docs/i18n/README.ar.md">العربية</a>&nbsp;&nbsp;
+  <a href="docs/i18n/README.sw.md">Kiswahili</a>&nbsp;&nbsp;
+  <a href="docs/i18n/README.hi.md">हिन्दी</a>&nbsp;&nbsp;
+  <a href="docs/i18n/README.bn.md">বাংলা</a>&nbsp;&nbsp;
+  <a href="docs/i18n/README.zh-CN.md">简体中文</a>&nbsp;&nbsp;
+  <a href="docs/i18n/README.ja.md">日本語</a>&nbsp;&nbsp;
+  <a href="docs/i18n/README.ko.md">한국어</a>&nbsp;&nbsp;
+  <a href="docs/i18n/README.md"><strong>All languages</strong></a>
 </p>
-<p align="center"><sub>Real-time recording on Linux, cropped: <code>localdive point "where do I turn on dark mode"</code> with Deixis-0.8B as the eyes.</sub></p>
+
+<p align="center">
+  <a href="#quick-start">Install</a>&nbsp;&nbsp;
+  <a href="#demo">Demo</a>&nbsp;&nbsp;
+  <a href="docs/voice.md">Duplex voice</a>&nbsp;&nbsp;
+  <a href="#how-it-works">How it works</a>&nbsp;&nbsp;
+  <a href="#models">Models</a>&nbsp;&nbsp;
+  <a href="docs/modes.md">Modes</a>&nbsp;&nbsp;
+  <a href="#faq">FAQ</a>&nbsp;&nbsp;
+  <a href="CONTRIBUTING.md">Contribute</a>
+</p>
 
 ## Quick start
 
@@ -57,7 +80,15 @@ localdive setup --yes
 localdive doctor
 ```
 
-Try a first task:
+Start the assistant once:
+
+```sh
+localdive up
+```
+
+It stays in the background and keeps listening, like Skydive. Closing the bar hides it. Use the tray or menu bar icon to show it again, mute the microphone, turn voice replies on or off, enable Start at login, or quit.
+
+Then try a task:
 
 ```sh
 localdive do "Open https://github.com/EschatiaLabs/localdive in my browser"
@@ -65,16 +96,36 @@ localdive do "Open https://github.com/EschatiaLabs/localdive in my browser"
 
 Read the [installation guide](docs/install.md) for OS permissions, X11 and Wayland notes, and installer options.
 
+## Talk to your computer
+
+Start `localdive up` once and speak. localdive stays ready in the background and keeps listening while it thinks, replies and works. Mute it any time.
+
+- **It stays ready.** The tray or menu bar icon keeps localdive within reach. Enable Start at login if you want it ready after sign-in.
+- **It keeps listening.** While the microphone is open, a floating bar shows your words as you speak and writes the reply on screen.
+- **Replies appear on screen. Voice is optional.** Read the reply in the bar, or switch the speaker on to hear it sentence by sentence.
+- **Interrupt it.** Speak while it talks or works and it stops. Say "stop" to cancel a task.
+- **Correct it.** Give a new instruction during a task and it drops the old one. Your correction becomes the context.
+- **Type when you prefer.** The same field takes a typed request.
+
+Speakers can make localdive hear its own voice. Headphones work best. Read [voice](docs/voice.md) for the settings.
+
+## Demo
+
+<p align="center">
+  <img src="docs/demo/localdive-show-me.gif" alt="Asked where to turn on dark mode, localdive draws a ring around the dark mode toggle" width="900">
+</p>
+<p align="center"><sub>Real-time recording on Linux, cropped: <code>localdive point "where do I turn on dark mode"</code> with Deixis-0.8B as the eyes.</sub></p>
+
 ## What it does
 
 - **Decision loop** picks each action with one forward pass and a probability. The optional brain writes replies, text to type and spoken status lines.
 - **Do mode** carries out a task. It can click, type, scroll, drag, open apps and press keys.
 - **Show me mode** points at the right control, draws a ring or box and explains the next step. It never clicks in this mode.
-- **Voice** supports push-to-talk, local speech recognition, spoken replies and interruption.
+- **Voice** keeps listening, shows the transcript and the reply on screen, and speaks when you want it to.
 - **MCP** gives other agents local screen, input and voice tools.
 - **Hermes Agent plugin** exposes the same tools through a native plugin.
 
-Start the overlay, voice input and global hotkeys with:
+Show the long-lived overlay, voice input and global hotkeys with:
 
 ```sh
 localdive up
@@ -244,7 +295,7 @@ Find the other clients and provider presets in [docs/integrations](docs/integrat
 
 ## Privacy
 
-No telemetry. No account. With local endpoints, screenshots, audio and model prompts stay on your computer. Installation and initial model downloads need network access. Choosing a remote model endpoint changes that boundary, as documented in [configuration](docs/configuration.md). MCP clients receive tool results, so a hosted agent has its own data path for screenshots and transcripts.
+No telemetry. No account. With local endpoints, screenshots, audio and model prompts stay on your computer. Microphone audio is processed on your machine by the local speech model. Installation and initial model downloads need network access. Choosing a remote model endpoint changes that boundary, as documented in [configuration](docs/configuration.md). MCP clients receive tool results, so a hosted agent has its own data path for screenshots and transcripts.
 
 ## Documentation
 
@@ -259,6 +310,7 @@ No telemetry. No account. With local endpoints, screenshots, audio and model pro
 - [Comparison](docs/comparison.md)
 - [Architecture](docs/architecture.md)
 - [FAQ](docs/faq.md)
+- [README translations](docs/i18n/README.md)
 
 ## Roadmap
 
@@ -277,6 +329,10 @@ localdive is free and Apache-2.0 licensed. It uses models on your hardware, with
 ### Does it work on Windows?
 
 Yes. Standard Windows apps are supported. To control an elevated app, localdive must run in an elevated window too. The [installation guide](docs/install.md) explains the permission boundary.
+
+### Does it listen all the time?
+
+localdive starts once and stays ready in the background. While voice is on and unmuted, the microphone stays open so you can speak without a hotkey. Mute it from the tray, use the mute hotkey, switch to push-to-talk, or turn listening off. Audio is processed by the local speech model and never leaves your machine with local endpoints.
 
 ### Which models does it need?
 
