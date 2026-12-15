@@ -8,12 +8,12 @@ import pytest
 from localdive.a11y import atspi
 
 STATE_TYPE = SimpleNamespace(
-    STATE_ACTIVE="active",
-    STATE_ENABLED="enabled",
-    STATE_FOCUSED="focused",
-    STATE_CHECKED="checked",
-    STATE_SHOWING="showing",
-    STATE_VISIBLE="visible",
+    ACTIVE="active",
+    ENABLED="enabled",
+    FOCUSED="focused",
+    CHECKED="checked",
+    SHOWING="showing",
+    VISIBLE="visible",
 )
 VISIBLE = {"enabled", "showing", "visible"}
 

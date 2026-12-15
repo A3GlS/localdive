@@ -85,7 +85,7 @@ class AtspiSource:
         )
 
     def _active_window(self, desktop: Any, budget: TraversalBudget) -> tuple[Any, Any] | None:
-        active_state = self._atspi.StateType.STATE_ACTIVE
+        active_state = self._atspi.StateType.ACTIVE
         for app_index in range(desktop.get_child_count()):
             if self._clock() >= budget.deadline:
                 budget.note = "snapshot timed out"
@@ -126,8 +126,8 @@ class AtspiSource:
     def _element(self, node: Any, element_id: int) -> Element | None:
         role = normalize_role(node.get_role_name(), ATSPI_ROLES)
         states = node.get_state_set()
-        enabled = self._has_state(states, "STATE_ENABLED")
-        focused = self._has_state(states, "STATE_FOCUSED")
+        enabled = self._has_state(states, "ENABLED")
+        focused = self._has_state(states, "FOCUSED")
         extents = node.get_extents(self._atspi.CoordType.SCREEN)
         box = map_box(
             (extents.x, extents.y, extents.width, extents.height),
@@ -139,11 +139,11 @@ class AtspiSource:
             box,
             enabled=enabled,
             focused=focused,
-            showing=self._has_state(states, "STATE_SHOWING"),
-            visible=self._has_state(states, "STATE_VISIBLE"),
+            showing=self._has_state(states, "SHOWING"),
+            visible=self._has_state(states, "VISIBLE"),
         ):
             return None
-        checked = self._has_state(states, "STATE_CHECKED") if role in _CHECKED_ROLES else None
+        checked = self._has_state(states, "CHECKED") if role in _CHECKED_ROLES else None
         return Element(
             id=element_id,
             role=role,
