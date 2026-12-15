@@ -16,7 +16,7 @@ from PySide6.QtCore import QObject, QTimer, Signal, Slot
 from PySide6.QtGui import QColor, QGuiApplication, QIcon, QPainter, QPixmap
 from PySide6.QtWidgets import QApplication, QMenu, QSystemTrayIcon
 
-from localdive.hotkeys import GlobalHotkeys
+from localdive.hotkeys import DOUBLE_TAP_SECONDS, GlobalHotkeys
 from localdive.overlay import theme
 from localdive.overlay.pill import Pill
 from localdive.overlay.pointer import PointerOverlay
@@ -192,6 +192,8 @@ class OverlayApp(QObject):
 
     _toggle_requested = Signal()
     _cancel_requested = Signal()
+    _show_requested = Signal()
+    _quit_requested = Signal()
 
     def __init__(
         self,
@@ -201,6 +203,8 @@ class OverlayApp(QObject):
         pointer: PointerOverlay | None = None,
         palette: theme.Palette | None = None,
         autostart: Any | None = None,
+        application_bus: Any | None = None,
+        hotkey_settings: dict[str, Any] | None = None,
         hotkeys_factory: Callable[[Callable[[], None], Callable[[], None]], Any] | None = None,
     ) -> None:
         super().__init__()
@@ -208,6 +212,9 @@ class OverlayApp(QObject):
         self.pill = pill or Pill(palette=palette)
         self.pointer = pointer or PointerOverlay(palette=palette)
         self._autostart = autostart
+        self._application_bus = application_bus
+        self._unsubscribers: list[Callable[[], None]] = []
+        self._hotkey_settings = dict(hotkey_settings or {})
         self._hotkeys_factory = hotkeys_factory
         self.hotkeys: Any | None = None
         self._events = session.bus.subscribe()
@@ -240,6 +247,8 @@ class OverlayApp(QObject):
         )
         self._toggle_requested.connect(self.toggle_bar)
         self._cancel_requested.connect(self.session.cancel)
+        self._show_requested.connect(self.show_bar)
+        self._quit_requested.connect(self.quit)
         self._connect_controls()
 
     def _connect_controls(self) -> None:
@@ -255,6 +264,15 @@ class OverlayApp(QObject):
             return
         self._started = True
         self._closing = False
+        if self._application_bus is not None:
+            self._unsubscribers = [
+                self._application_bus.on(
+                    "instance.show", lambda **_: self._show_requested.emit()
+                ),
+                self._application_bus.on(
+                    "instance.stop", lambda **_: self._quit_requested.emit()
+                ),
+            ]
         if not self.pointer.layers:
             self.pointer.sync_screens()
         if self.pill._window:
@@ -276,6 +294,9 @@ class OverlayApp(QObject):
         self._started = False
         self._poll.stop()
         self._idle_timer.stop()
+        for unsubscribe in self._unsubscribers:
+            unsubscribe()
+        self._unsubscribers.clear()
         self.pointer.hide()
         self.pill.hide()
         self.tray.close()
@@ -348,10 +369,35 @@ class OverlayApp(QObject):
     def _start_hotkeys(self) -> None:
         if self._hotkeys_factory is None and not self.pill._window:
             return
-        factory = self._hotkeys_factory or (
-            lambda toggle, cancel: GlobalHotkeys(on_textbox=toggle, on_stop=cancel)
-        )
-        hotkeys = factory(self._toggle_requested.emit, self._cancel_requested.emit)
+        if self._hotkeys_factory is not None:
+            hotkeys = self._hotkeys_factory(
+                self._toggle_requested.emit,
+                self._cancel_requested.emit,
+            )
+        else:
+            defaults = GlobalHotkeys.defaults()
+            stop_parts = str(
+                self._hotkey_settings.get("stop", defaults["stop"])
+            ).split()
+            hotkeys = GlobalHotkeys(
+                ptt=str(
+                    self._hotkey_settings.get("push_to_talk", defaults["ptt"])
+                ),
+                textbox=str(
+                    self._hotkey_settings.get("text_box", defaults["textbox"])
+                ),
+                stop=stop_parts[0] if stop_parts else defaults["stop"],
+                double_tap=float(
+                    self._hotkey_settings.get(
+                        "double_tap_ms", DOUBLE_TAP_SECONDS * 1000
+                    )
+                )
+                / 1000.0,
+                on_ptt_press=getattr(self.session, "press", None),
+                on_ptt_release=getattr(self.session, "release", None),
+                on_textbox=self._toggle_requested.emit,
+                on_stop=self._cancel_requested.emit,
+            )
         self.hotkeys = hotkeys
 
         def start() -> None:
@@ -477,13 +523,23 @@ def _set_dpi_awareness() -> None:
         pass
 
 
-def run_up(session: Any) -> int:
-    """Run one duplex session with the floating overlay on the Qt main thread."""
+def run_up(config: dict[str, Any]) -> int:
+    """Build and run the resident duplex session with the floating overlay."""
+    from localdive.events import bus as application_bus
+    from localdive.session.autostart import AutostartManager
+    from localdive.session.duplex import create_local_session
+
     _set_dpi_awareness()
     app = QApplication.instance() or QApplication(sys.argv)
     app.setQuitOnLastWindowClosed(False)
     app.setApplicationName("localdive")
-    overlay = OverlayApp(session)
+    session = create_local_session(config)
+    overlay = OverlayApp(
+        session,
+        autostart=AutostartManager(),
+        application_bus=application_bus,
+        hotkey_settings=dict(config.get("hotkeys") or {}),
+    )
     overlay.start()
     quit_requested = threading.Event()
 

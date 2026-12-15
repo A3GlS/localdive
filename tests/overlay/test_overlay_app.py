@@ -1,5 +1,6 @@
 from PySide6.QtCore import QRect
 
+from localdive.events import EventBus as ApplicationEventBus
 from localdive.overlay import theme
 from localdive.overlay.app import FakeSession, OverlayApp
 from localdive.overlay.pill import ActionState, Pill
@@ -221,3 +222,28 @@ def test_idle_session_collapses_then_speech_expands(qapp, backdrop, pump) -> Non
     pump(0.05)
     assert app.pill.is_collapsed is False
     app.close()
+
+
+def test_instance_show_brings_the_pill_forward(qapp, backdrop, pump) -> None:
+    bus = ApplicationEventBus()
+    session = FakeSession()
+    pill = Pill(backdrop, window=False)
+    app = OverlayApp(
+        session,
+        pill=pill,
+        pointer=PointerOverlay(screens=[FakeScreen()], parent=backdrop),
+        application_bus=bus,
+    )
+    app.start()
+    pill.hide()
+
+    bus.emit("instance.show")
+    pump(0.05)
+
+    assert pill.isVisible()
+    assert pill._field.hasFocus()
+
+    bus.emit("instance.stop")
+    pump(0.05)
+
+    assert session.stop_count == 1
