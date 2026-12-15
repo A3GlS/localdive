@@ -5,16 +5,19 @@
   </picture>
 </p>
 
-# localdive
+<h1 align="center">localdive</h1>
 
-**The open source alternative to OpenAI Skydive.**
+<p align="center"><strong>The open source alternative to OpenAI Skydive.</strong></p>
 
-localdive sees your screen, points, clicks, types, listens and talks back with local models on Windows, macOS and Linux.
+<p align="center">localdive sees your screen, points, clicks, types, listens and talks back with local models on Windows, macOS and Linux.</p>
 
 <!-- Restore the PyPI badge after the first PyPI release. -->
-[![License](https://img.shields.io/badge/license-Apache--2.0-blue)](https://www.apache.org/licenses/LICENSE-2.0)
-[![CI](https://github.com/EschatiaLabs/localdive/actions/workflows/ci.yml/badge.svg)](https://github.com/EschatiaLabs/localdive/actions/workflows/ci.yml)
-[![Discussions](https://img.shields.io/badge/GitHub-Discussions-blue)](https://github.com/EschatiaLabs/localdive/discussions)
+<p align="center">
+<a href="https://localdive.mertkayacs.com"><img src="https://img.shields.io/badge/site-localdive.mertkayacs.com-176b58" alt="Site"></a>
+<a href="https://www.apache.org/licenses/LICENSE-2.0"><img src="https://img.shields.io/badge/license-Apache--2.0-blue" alt="License"></a>
+<a href="https://github.com/EschatiaLabs/localdive/actions/workflows/ci.yml"><img src="https://github.com/EschatiaLabs/localdive/actions/workflows/ci.yml/badge.svg" alt="CI"></a>
+<a href="https://github.com/EschatiaLabs/localdive/discussions"><img src="https://img.shields.io/badge/GitHub-Discussions-blue" alt="Discussions"></a>
+</p>
 
 <!-- demo -->
 
