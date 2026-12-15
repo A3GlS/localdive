@@ -4,7 +4,7 @@ from __future__ import annotations
 
 from collections.abc import Callable
 
-from PySide6.QtCore import QEasingCurve, QRect, Qt, QVariantAnimation, Signal
+from PySide6.QtCore import QEasingCurve, QRect, QSize, Qt, QVariantAnimation, Signal
 from PySide6.QtGui import QColor, QPainter, QScreen
 from PySide6.QtWidgets import (
     QAbstractButton,
@@ -36,10 +36,14 @@ from localdive.overlay.theme import (
 
 MODES = ("do", "show")
 
+PILL_MAX_WIDTH = 720
+
 _MARGIN_X = 20
 _MARGIN_TOP = 10
 _MARGIN_BOTTOM = 22
 _SPACING = 8
+
+_MIN_LABEL_WIDTH = 40
 
 
 def css(color: QColor) -> str:
@@ -71,12 +75,32 @@ class StatusDot(QWidget):
 
 
 class ElidedLabel(QLabel):
-    """One line of text, elided on the right when it does not fit."""
+    """One line of text, elided on the right when it does not fit.
 
-    def __init__(self, text: str = "", parent: QWidget | None = None) -> None:
+    ``width`` is the preferred width when the pill has room. The label gives it up when the
+    window is squeezed and the text elides instead.
+    """
+
+    def __init__(
+        self, text: str = "", parent: QWidget | None = None, *, width: int = 0
+    ) -> None:
         super().__init__(parent)
         self._full = text
+        self._width = width
+        if width:
+            self.setMaximumWidth(width)
         super().setText(text)
+
+    def sizeHint(self) -> QSize:  # noqa: N802
+        hint = super().sizeHint()
+        if self._width:
+            hint.setWidth(self._width)
+        return hint
+
+    def minimumSizeHint(self) -> QSize:  # noqa: N802
+        # Shrinkable, down to the room an ellipsis needs, so the pill stays inside its
+        # maximum width without the label going blank.
+        return QSize(min(self._width, _MIN_LABEL_WIDTH), super().minimumSizeHint().height())
 
     def setText(self, text: str) -> None:  # noqa: N802
         self._full = text
@@ -96,6 +120,17 @@ class ElidedLabel(QLabel):
 
     def text(self) -> str:
         return self._full
+
+
+class PillLayout(QHBoxLayout):
+    """A row layout whose total size hint keeps the preferred size.
+
+    QLayout.totalSizeHint collapses shrinkable items toward their minimum, which is what
+    adjustSize() uses, so the elidable labels would collapse to nothing under a wide font.
+    """
+
+    def totalSizeHint(self) -> QSize:  # noqa: N802
+        return self.sizeHint()
 
 
 class Pill(QWidget):
@@ -148,6 +183,7 @@ class Pill(QWidget):
         self._apply_stylesheet()
         self.set_mode(self._mode)
         self.setMinimumHeight(PILL_HEIGHT + _MARGIN_TOP + _MARGIN_BOTTOM)
+        self.setMaximumWidth(PILL_MAX_WIDTH)
         self.resize(self.sizeHint())
 
     # ---------------------------------------------------------------- build
@@ -157,17 +193,15 @@ class Pill(QWidget):
         self._dot_opacity = QGraphicsOpacityEffect(self._dot)
         self._dot.setGraphicsEffect(self._dot_opacity)
 
-        self._status_label = ElidedLabel("Ready", self)
+        self._status_label = ElidedLabel("Ready", self, width=92)
         self._status_label.setObjectName("status")
-        self._status_label.setFixedWidth(92)
         self._status_label.setFont(font(FONT_PX, theme.FONT_WEIGHT))
         self._status_label.setAccessibleName("Status")
         self._status_opacity = QGraphicsOpacityEffect(self._status_label)
         self._status_label.setGraphicsEffect(self._status_opacity)
 
-        self._transcript = ElidedLabel("", self)
+        self._transcript = ElidedLabel("", self, width=150)
         self._transcript.setObjectName("transcript")
-        self._transcript.setFixedWidth(150)
         self._transcript.setAccessibleName("Transcript")
         self._transcript_opacity = QGraphicsOpacityEffect(self._transcript)
         self._transcript.setGraphicsEffect(self._transcript_opacity)
@@ -205,7 +239,7 @@ class Pill(QWidget):
         self._stop.setAccessibleName("Stop")
         self._stop.clicked.connect(self.stop_clicked)
 
-        layout = QHBoxLayout(self)
+        layout = PillLayout(self)
         layout.setContentsMargins(_MARGIN_X + 12, _MARGIN_TOP, _MARGIN_X, _MARGIN_BOTTOM)
         layout.setSpacing(_SPACING)
         layout.addWidget(self._dot)

@@ -258,21 +258,33 @@ class PointerLayer(QWidget):
 
     def _draw_callout(self, painter: QPainter, anchor: QPoint) -> None:
         metrics = painter.fontMetrics()
-        text_rect = metrics.boundingRect(self._label)
+        margin = 8
+        available = max(self.width() - 2 * margin, 1)
+        label = self._label
+        text_rect = metrics.boundingRect(label)
+        if text_rect.width() + 20 > available:
+            # The label does not fit even with the margins; elide it to the measured space.
+            label = metrics.elidedText(label, Qt.TextElideMode.ElideRight, available - 20)
+            text_rect = metrics.boundingRect(label)
         width = text_rect.width() + 20
         height = text_rect.height() + 12
-        box = QRectF(anchor.x() + RING_RADIUS + 10, anchor.y() - height - 8, width, height)
-        if box.right() > self.width() - 8:
-            box.moveLeft(anchor.x() - RING_RADIUS - 10 - width)
-        if box.top() < 8:
-            box.moveTop(anchor.y() + RING_RADIUS + 8)
-        if box.left() < 8:
-            box.moveLeft(8)
+        # Right of the anchor first, then left of it, always clamped inside the layer.
+        x = anchor.x() + RING_RADIUS + 10
+        if x + width > self.width() - margin:
+            x = anchor.x() - RING_RADIUS - 10 - width
+        if x + width > self.width() - margin:
+            x = self.width() - margin - width
+        if x < margin:
+            x = margin
+        y = anchor.y() - height - 8
+        if y < 8:
+            y = anchor.y() + RING_RADIUS + 8
+        box = QRectF(x, y, width, height)
         painter.setPen(Qt.PenStyle.NoPen)
         painter.setBrush(self._p.callout_bg)
         painter.drawRoundedRect(box, LABEL_RADIUS, LABEL_RADIUS)
         painter.setPen(self._p.text)
-        painter.drawText(box, Qt.AlignmentFlag.AlignCenter, self._label)
+        painter.drawText(box, Qt.AlignmentFlag.AlignCenter, label)
 
 
 _GHOST_ARROW = [

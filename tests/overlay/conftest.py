@@ -5,12 +5,16 @@ os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
 
 import pytest  # noqa: E402
 from PySide6.QtCore import QPointF, QRectF, Qt  # noqa: E402
-from PySide6.QtGui import QColor, QLinearGradient, QPainter, QPen  # noqa: E402
+from PySide6.QtGui import QColor, QFont, QLinearGradient, QPainter, QPen  # noqa: E402
 from PySide6.QtTest import QTest  # noqa: E402
 from PySide6.QtWidgets import QApplication, QWidget  # noqa: E402
 
+from localdive.overlay import theme  # noqa: E402
+
 BUTTON = (640, 60, 740, 100)
 """Global rectangle of the blue button painted by the backdrop."""
+
+WIDE_FONT = os.environ.get("LOCALDIVE_TEST_WIDE_FONT") == "1"
 
 
 @pytest.fixture(scope="session")
@@ -18,6 +22,25 @@ def qapp() -> QApplication:
     app = QApplication.instance() or QApplication([])
     app.setQuitOnLastWindowClosed(False)
     yield app
+
+
+@pytest.fixture(autouse=True)
+def wide_font(qapp: QApplication, monkeypatch: pytest.MonkeyPatch) -> None:
+    """LOCALDIVE_TEST_WIDE_FONT=1 swaps in a wide font to reproduce wider system metrics."""
+    if not WIDE_FONT:
+        yield
+        return
+
+    def wider(px: int = theme.FONT_PX, weight: QFont.Weight = QFont.Weight.Normal) -> QFont:
+        result = QFont()
+        result.setFamilies(["DejaVu Serif", "Liberation Serif", "serif"])
+        result.setPixelSize(int(px * 1.8))
+        result.setWeight(weight)
+        return result
+
+    monkeypatch.setattr("localdive.overlay.pill.font", wider)
+    monkeypatch.setattr("localdive.overlay.pointer.font", wider)
+    yield
 
 
 @pytest.fixture
