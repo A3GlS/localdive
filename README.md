@@ -19,7 +19,10 @@
 <a href="https://github.com/EschatiaLabs/localdive/discussions"><img src="https://img.shields.io/badge/GitHub-Discussions-blue" alt="Discussions"></a>
 </p>
 
-<!-- demo -->
+<p align="center">
+  <img src="docs/demo/localdive-show-me.gif" alt="Asked where to turn on dark mode, localdive draws a ring around the dark mode toggle" width="900">
+</p>
+<p align="center"><sub>Real-time recording on Linux, cropped: <code>localdive point "where do I turn on dark mode"</code> with Deixis-0.8B as the eyes.</sub></p>
 
 ## Quick start
 
