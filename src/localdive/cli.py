@@ -40,8 +40,8 @@ def run_headless(
     """Print the duplex event stream as one JSON object per line."""
     output = stream or sys.stdout
     subscriber = session.bus.subscribe()
-    session.start()
     try:
+        session.start()
         while True:
             event = subscriber.get()
             output.write(

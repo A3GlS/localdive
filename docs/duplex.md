@@ -1,6 +1,6 @@
 # Duplex sessions
 
-localdive can listen while it answers and acts. A session accepts speech and typed requests, routes each request, streams reply text to the overlay, and keeps the microphone active during desktop actions. Reply speech is optional. All processing stays on the machine.
+localdive can listen while it answers and acts. A session accepts speech and typed requests, routes each request, streams reply text to the overlay, and keeps the microphone active during desktop actions. Reply speech is optional. Nothing leaves the machine unless you configure a remote model endpoint.
 
 ## Request flow
 

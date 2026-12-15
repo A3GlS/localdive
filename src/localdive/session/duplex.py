@@ -105,7 +105,6 @@ class ScreenSampler:
         self._task_active = False
         self._last_activity = time.monotonic()
         self._stop = threading.Event()
-        self._wake = threading.Event()
         self._thread: threading.Thread | None = None
         self._lock = threading.RLock()
         self._capture_lock = threading.Lock()
@@ -135,7 +134,6 @@ class ScreenSampler:
 
     def stop(self) -> None:
         self._stop.set()
-        self._wake.set()
         thread, self._thread = self._thread, None
         if thread is not None and thread is not threading.current_thread():
             thread.join(2.0)
@@ -143,19 +141,16 @@ class ScreenSampler:
     def touch(self) -> None:
         with self._lock:
             self._last_activity = time.monotonic()
-        self._wake.set()
 
     def set_muted(self, muted: bool) -> None:
         with self._lock:
             self._muted = muted
-        self._wake.set()
 
     def set_task_active(self, active: bool) -> None:
         with self._lock:
             self._task_active = active
             if active:
                 self._last_activity = time.monotonic()
-        self._wake.set()
 
     def capture(self, monitor: int | None = None) -> Shot:
         with self._lock:
@@ -170,11 +165,12 @@ class ScreenSampler:
 
     def _sample_loop(self) -> None:
         while not self._stop.is_set():
+            started = time.monotonic()
             if self._should_sample():
                 with suppress(Exception):
                     self._capture(None)
-            self._wake.wait(self.interval)
-            self._wake.clear()
+            elapsed = time.monotonic() - started
+            self._stop.wait(max(0.0, self.interval - elapsed))
 
     def _should_sample(self) -> bool:
         with self._lock:
@@ -249,6 +245,7 @@ class DuplexSession:
         self._partial_task: asyncio.Task[None] | None = None
         self._stopping = False
         self._started = False
+        self._mic_available = False
         self._mic_muted = False
         self._ptt_active = False
         self._acting = False
@@ -271,6 +268,7 @@ class DuplexSession:
         self._last_partial_at = 0.0
         self._confirmations: dict[str, _Confirmation] = {}
         self._confirmation_lock = threading.Lock()
+        self._stt_lock = threading.Lock()
         self._item_ids = itertools.count(1)
         self._response_ids = itertools.count(1)
 
@@ -366,6 +364,7 @@ class DuplexSession:
             self.recorder.on_chunk = self._on_audio_chunk
             try:
                 await self._run_sync(self.recorder.open)
+                self._mic_available = True
             except Exception as exc:
                 self._publish("error", message=f"microphone unavailable: {exc}")
                 self._mic_muted = True
@@ -390,6 +389,7 @@ class DuplexSession:
         if self.screen_sampler is not None:
             self.screen_sampler.stop()
         self._started = False
+        self._mic_available = False
         self._ptt_active = False
         self._acting = False
         self._speaking = False
@@ -523,7 +523,7 @@ class DuplexSession:
     async def _transcribe_partial(self, audio: np.ndarray, item_id: str) -> None:
         assert self.stt is not None
         try:
-            text = str(await self._run_sync(self.stt.transcribe, audio, 16_000)).strip()
+            text = str(await self._run_sync(self._transcribe_audio, audio, 16_000)).strip()
         except Exception as exc:
             self._publish("error", message=f"transcription failed: {exc}")
             return
@@ -542,7 +542,7 @@ class DuplexSession:
         if self.stt is None:
             return
         try:
-            text = str(await self._run_sync(self.stt.transcribe, audio, 16_000)).strip()
+            text = str(await self._run_sync(self._transcribe_audio, audio, 16_000)).strip()
         except Exception as exc:
             self._publish("error", message=f"transcription failed: {exc}")
             return
@@ -556,7 +556,12 @@ class DuplexSession:
         self._accept_input(item_id, text)
 
     def _press_to_talk(self) -> None:
-        if self.listen_mode != "push_to_talk" or self._mic_muted or self._ptt_active:
+        if (
+            self.listen_mode != "push_to_talk"
+            or not self._mic_available
+            or self._mic_muted
+            or self._ptt_active
+        ):
             return
         self._ptt_active = True
         self._ptt_chunks = []
@@ -838,6 +843,8 @@ class DuplexSession:
         data: dict[str, Any],
         parts: list[str],
     ) -> None:
+        if response_id in self._finished_responses:
+            return
         if event_type == "status":
             text = str(data.get("text") or "").strip()
             if text:
@@ -929,9 +936,19 @@ class DuplexSession:
         self._publish_state()
 
     def _is_listening(self) -> bool:
-        if not self._started or self._mic_muted or self.listen_mode == "off":
+        if (
+            not self._started
+            or not self._mic_available
+            or self._mic_muted
+            or self.listen_mode == "off"
+        ):
             return False
         return self.listen_mode == "always" or self._ptt_active
+
+    def _transcribe_audio(self, audio: np.ndarray, sample_rate: int) -> str:
+        assert self.stt is not None
+        with self._stt_lock:
+            return self.stt.transcribe(audio, sample_rate)
 
     def _publish_state(self) -> None:
         self._publish(
@@ -1045,8 +1062,22 @@ class LocalBackend:
         ]
 
         def approve(prompt: str) -> bool:
+            command_id = f"command-{next(sequence)}"
+            emit(
+                "command",
+                {"id": command_id, "kind": "ask", "label": prompt},
+            )
             choice = confirm(prompt, ["Allow", "Deny"])
-            return choice.strip().casefold() in {"allow", "yes", "y", "true", "1"}
+            approved = choice.strip().casefold() in {"allow", "yes", "y", "true", "1"}
+            emit(
+                "result",
+                {
+                    "id": command_id,
+                    "ok": approved,
+                    "error": "" if approved else "denied",
+                },
+            )
+            return approved
 
         try:
             with api._with_task_confirmer(approve):

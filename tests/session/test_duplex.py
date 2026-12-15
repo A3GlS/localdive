@@ -77,6 +77,8 @@ class FakeBackend:
         if self.block_run:
             while not cancelled.wait(0.01) and not self.cancelled.is_set():
                 pass
+            emit("command", {"id": "late", "kind": "click", "label": "Late click"})
+            emit("result", {"id": "late", "ok": True})
             return {"ok": False, "summary": "Task stopped"}
         emit(
             "command",
@@ -207,6 +209,60 @@ def test_speech_to_streamed_text_event_order() -> None:
         log.close()
 
 
+def test_partial_transcript_is_emitted_while_speech_is_active() -> None:
+    recorder = FakeRecorder()
+    vad = FakeVad()
+    session = DuplexSession(
+        backend=FakeBackend(),
+        recorder=recorder,
+        vad=vad,
+        stt=FakeSTT("What is", "What is open?"),
+        reply_voice=False,
+        partial_transcripts=True,
+        partial_interval=0,
+    )
+    log = EventLog(session)
+    session.start()
+    try:
+        vad.next(True)
+        recorder.push(np.full(512, 0.5, dtype=np.float32))
+        assert wait_for(lambda: bool(log.of("transcript.partial")))
+        vad.next(False, [np.full(8_000, 0.5, dtype=np.float32)])
+        recorder.push(np.zeros(512, dtype=np.float32))
+        assert wait_for(lambda: bool(log.of("transcript.final")))
+        assert log.of("transcript.partial")[0].data["text"] == "What is"
+        assert log.of("transcript.final")[0].data["text"] == "What is open?"
+    finally:
+        session.stop()
+        log.close()
+
+
+def test_push_to_talk_only_listens_between_press_and_release() -> None:
+    recorder = FakeRecorder()
+    session = DuplexSession(
+        backend=FakeBackend(),
+        recorder=recorder,
+        stt=FakeSTT("What is open?"),
+        listen_mode="push_to_talk",
+        reply_voice=False,
+    )
+    log = EventLog(session)
+    session.start()
+    try:
+        assert wait_for(lambda: bool(log.of("session.state")))
+        assert log.of("session.state")[-1].data["listening"] is False
+        session.press()
+        assert wait_for(lambda: log.of("session.state")[-1].data["listening"] is True)
+        recorder.push(np.full(8_000, 0.5, dtype=np.float32))
+        session.release()
+        assert wait_for(lambda: bool(log.of("transcript.final")))
+        assert log.of("transcript.final")[0].data["text"] == "What is open?"
+        assert log.of("session.state")[-1].data["listening"] is False
+    finally:
+        session.stop()
+        log.close()
+
+
 def test_typed_clicker_only_request_publishes_commands_and_summary() -> None:
     backend = FakeBackend(route="act")
     session = DuplexSession(backend=backend, listen_mode="off", reply_voice=False)
@@ -306,6 +362,8 @@ def test_stop_word_cancels_the_active_task() -> None:
         )
         assert backend.cancelled.is_set()
         assert len(log.of("response.created")) == 1
+        time.sleep(0.05)
+        assert log.of("computer.commands") == []
     finally:
         session.stop()
         log.close()
@@ -357,3 +415,25 @@ def test_screen_sampler_returns_latest_frame_and_tracks_change() -> None:
         assert sampler.changed is True
     finally:
         sampler.stop()
+
+
+def test_screen_sampler_never_exceeds_its_capture_rate_when_touched() -> None:
+    screen = ChangingScreen()
+    sampler = ScreenSampler(screen, interval=0.05, idle_timeout=1)
+    touching = threading.Event()
+
+    def touch_repeatedly() -> None:
+        while not touching.wait(0.005):
+            sampler.touch()
+
+    sampler.start()
+    thread = threading.Thread(target=touch_repeatedly, daemon=True)
+    thread.start()
+    try:
+        time.sleep(0.12)
+    finally:
+        touching.set()
+        thread.join(1)
+        sampler.stop()
+
+    assert screen.captures <= 3
