@@ -50,13 +50,7 @@
   <a href="../../CONTRIBUTING.md">Katkıda bulunun</a>
 </p>
 
-## Sponsorlar
-
-Bize destek olmak ister misiniz? Sponsorluk için: **[founders@eschatialabs.com](mailto:founders@eschatialabs.com?subject=Sponsorship%20inquiry%3A%20localdive)**
-
-Bu çalışmayı dünyayla paylaşabilmek için desteğinize ihtiyacımız var. GPU sponsorluklarını da kabul ediyoruz.
-
-<a href="mailto:founders@eschatialabs.com?subject=Sponsorship%20inquiry%3A%20localdive"><img src="https://raw.githubusercontent.com/EschatiaLabs/.github/main/assets/sponsor/your-logo-tr.svg" alt="Logonuz burada" width="240" height="80"></a>
+> Bize destek olmak ister misiniz? Sponsorluk için: **[founders@eschatialabs.com](mailto:founders@eschatialabs.com?subject=Sponsorship%20inquiry%3A%20localdive)**. GPU sponsorluklarını da kabul ediyoruz.
 
 ## Hızlı başlangıç
 

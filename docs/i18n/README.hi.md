@@ -52,13 +52,7 @@
   <a href="../../CONTRIBUTING.md">योगदान</a>
 </p>
 
-## प्रायोजक
-
-हमारा साथ देना चाहते हैं? प्रायोजन से जुड़ी पूछताछ के लिए: **[founders@eschatialabs.com](mailto:founders@eschatialabs.com?subject=Sponsorship%20inquiry%3A%20localdive)**
-
-इस काम को दुनिया तक पहुँचाने के लिए हमें आपके सहयोग की ज़रूरत है। हम GPU प्रायोजन भी स्वीकार करते हैं।
-
-<a href="mailto:founders@eschatialabs.com?subject=Sponsorship%20inquiry%3A%20localdive"><img src="https://raw.githubusercontent.com/EschatiaLabs/.github/main/assets/sponsor/your-logo-hi.svg" alt="आपका लोगो यहाँ" width="240" height="80"></a>
+> हमारा साथ देना चाहते हैं? प्रायोजन से जुड़ी पूछताछ के लिए: **[founders@eschatialabs.com](mailto:founders@eschatialabs.com?subject=Sponsorship%20inquiry%3A%20localdive)**। हम GPU प्रायोजन भी स्वीकार करते हैं।
 
 ## तुरंत शुरू करें
 

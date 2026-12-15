@@ -52,13 +52,7 @@
   <a href="../../CONTRIBUTING.md">Changia</a>
 </p>
 
-## Wafadhili
-
-Ungependa kutuunga mkono? Kwa maswali kuhusu udhamini: **[founders@eschatialabs.com](mailto:founders@eschatialabs.com?subject=Sponsorship%20inquiry%3A%20localdive)**
-
-Tunahitaji msaada wako ili kushiriki kazi hii na ulimwengu. Pia tunapokea udhamini wa GPU.
-
-<a href="mailto:founders@eschatialabs.com?subject=Sponsorship%20inquiry%3A%20localdive"><img src="https://raw.githubusercontent.com/EschatiaLabs/.github/main/assets/sponsor/your-logo-sw.svg" alt="Nembo yako hapa" width="240" height="80"></a>
+> Ungependa kutuunga mkono? Kwa maswali kuhusu udhamini: **[founders@eschatialabs.com](mailto:founders@eschatialabs.com?subject=Sponsorship%20inquiry%3A%20localdive)**. Pia tunapokea udhamini wa GPU.
 
 ## Kuanza haraka
 

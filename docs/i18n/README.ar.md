@@ -54,13 +54,7 @@
   <a href="../../CONTRIBUTING.md">المساهمة</a>
 </p>
 
-## الرعاة
-
-هل تريد دعمنا؟ لاستفسارات الرعاية: **[founders@eschatialabs.com](mailto:founders@eschatialabs.com?subject=Sponsorship%20inquiry%3A%20localdive)**
-
-نحتاج إلى دعمك لنشارك هذا العمل مع العالم. نقبل أيضًا الرعاية بوحدات معالجة الرسومات (GPU).
-
-<a href="mailto:founders@eschatialabs.com?subject=Sponsorship%20inquiry%3A%20localdive"><img src="https://raw.githubusercontent.com/EschatiaLabs/.github/main/assets/sponsor/your-logo-ar.svg" alt="شعارك هنا" width="240" height="80"></a>
+> هل تريد دعمنا؟ لاستفسارات الرعاية: **[founders@eschatialabs.com](mailto:founders@eschatialabs.com?subject=Sponsorship%20inquiry%3A%20localdive)**. نقبل أيضًا الرعاية بوحدات معالجة الرسومات (GPU).
 
 ## البدء السريع
 

@@ -52,13 +52,7 @@
   <a href="../../CONTRIBUTING.md">অবদান</a>
 </p>
 
-## স্পনসর
-
-আমাদের পাশে দাঁড়াতে চান? স্পনসরশিপ সংক্রান্ত যোগাযোগ: **[founders@eschatialabs.com](mailto:founders@eschatialabs.com?subject=Sponsorship%20inquiry%3A%20localdive)**
-
-এই কাজ বিশ্বের সঙ্গে ভাগ করে নিতে আমাদের আপনার সহায়তা দরকার। আমরা GPU স্পনসরশিপও গ্রহণ করি।
-
-<a href="mailto:founders@eschatialabs.com?subject=Sponsorship%20inquiry%3A%20localdive"><img src="https://raw.githubusercontent.com/EschatiaLabs/.github/main/assets/sponsor/your-logo-bn.svg" alt="আপনার লোগো এখানে" width="240" height="80"></a>
+> আমাদের পাশে দাঁড়াতে চান? স্পনসরশিপ সংক্রান্ত যোগাযোগ: **[founders@eschatialabs.com](mailto:founders@eschatialabs.com?subject=Sponsorship%20inquiry%3A%20localdive)**। আমরা GPU স্পনসরশিপও গ্রহণ করি।
 
 ## দ্রুত শুরু
 

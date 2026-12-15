@@ -52,13 +52,7 @@
   <a href="../../CONTRIBUTING.md">기여</a>
 </p>
 
-## 스폰서
-
-저희를 후원하고 싶으신가요? 스폰서십 문의: **[founders@eschatialabs.com](mailto:founders@eschatialabs.com?subject=Sponsorship%20inquiry%3A%20localdive)**
-
-이 작업을 세상과 나누려면 여러분의 후원이 필요합니다. GPU 후원도 받고 있습니다.
-
-<a href="mailto:founders@eschatialabs.com?subject=Sponsorship%20inquiry%3A%20localdive"><img src="https://raw.githubusercontent.com/EschatiaLabs/.github/main/assets/sponsor/your-logo-ko.svg" alt="여기에 귀사의 로고" width="240" height="80"></a>
+> 저희를 후원하고 싶으신가요? 스폰서십 문의: **[founders@eschatialabs.com](mailto:founders@eschatialabs.com?subject=Sponsorship%20inquiry%3A%20localdive)**. GPU 후원도 받고 있습니다.
 
 ## 빠른 시작
 

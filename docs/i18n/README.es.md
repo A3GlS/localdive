@@ -52,13 +52,7 @@
   <a href="../../CONTRIBUTING.md">Contribuir</a>
 </p>
 
-## Patrocinadores
-
-¿Quieres apoyarnos? Para patrocinios: **[founders@eschatialabs.com](mailto:founders@eschatialabs.com?subject=Sponsorship%20inquiry%3A%20localdive)**
-
-Necesitamos tu apoyo para compartir este trabajo con el mundo. También aceptamos patrocinios de GPU.
-
-<a href="mailto:founders@eschatialabs.com?subject=Sponsorship%20inquiry%3A%20localdive"><img src="https://raw.githubusercontent.com/EschatiaLabs/.github/main/assets/sponsor/your-logo-es.svg" alt="Tu logo aquí" width="240" height="80"></a>
+> ¿Quieres apoyarnos? Para patrocinios: **[founders@eschatialabs.com](mailto:founders@eschatialabs.com?subject=Sponsorship%20inquiry%3A%20localdive)**. También aceptamos patrocinios de GPU.
 
 ## Inicio rápido
 
