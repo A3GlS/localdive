@@ -1,4 +1,5 @@
 import builtins
+import re
 import sys
 from pathlib import Path
 from types import SimpleNamespace
@@ -240,18 +241,20 @@ def test_run_command_uses_auto_mode_and_help_lists_new_options(
         cli.app,
         ["run", "What is open?", "--profile", "hermes", "--decider", "custom:7b"],
     )
-    do_help = runner.invoke(cli.app, ["do", "--help"])
-    run_help = runner.invoke(cli.app, ["run", "--help"])
+    do_help = runner.invoke(cli.app, ["do", "--help"], env={"COLUMNS": "200"})
+    run_help = runner.invoke(cli.app, ["run", "--help"], env={"COLUMNS": "200"})
+    do_help_text = re.sub(r"\x1b\[[0-9;]*[A-Za-z]", "", do_help.stdout)
+    run_help_text = re.sub(r"\x1b\[[0-9;]*[A-Za-z]", "", run_help.stdout)
 
     assert result.exit_code == 0
     assert captured["goal"] == "What is open?"
     assert captured["mode"] == "auto"
     assert captured["max_steps"] == 25
     assert captured["config"]["decider"] == "custom:7b"
-    assert "--planner" in do_help.stdout
-    assert "--decider" in do_help.stdout
-    assert "--decider" in run_help.stdout
-    assert "Route a request" in run_help.stdout
+    assert "--planner" in do_help_text
+    assert "--decider" in do_help_text
+    assert "--decider" in run_help_text
+    assert "Route a request" in run_help_text
 
 
 def test_no_command_runs_up(monkeypatch: pytest.MonkeyPatch) -> None:
