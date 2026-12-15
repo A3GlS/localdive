@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import asyncio
 import itertools
+import logging
 import re
 import threading
 import time
@@ -33,6 +34,7 @@ COMMAND_KINDS = {
 }
 _SENTENCE_END = re.compile(r"(?<=[.!?])(?:\s+|$)")
 _WORDS = re.compile(r"\w+", re.UNICODE)
+log = logging.getLogger(__name__)
 
 
 class Recorder(Protocol):
@@ -103,7 +105,7 @@ class ScreenSampler:
         self._changed = False
         self._muted = False
         self._task_active = False
-        self._last_activity = time.monotonic()
+        self._last_activity = float("-inf")
         self._stop = threading.Event()
         self._thread: threading.Thread | None = None
         self._lock = threading.RLock()
@@ -124,7 +126,6 @@ class ScreenSampler:
             if self._thread is not None and self._thread.is_alive():
                 return
             self._stop.clear()
-            self._last_activity = time.monotonic()
             self._thread = threading.Thread(
                 target=self._sample_loop,
                 name="localdive-screen-sampler",
@@ -269,6 +270,7 @@ class DuplexSession:
         self._confirmations: dict[str, _Confirmation] = {}
         self._confirmation_lock = threading.Lock()
         self._stt_lock = threading.Lock()
+        self._history: list[dict[str, str]] = []
         self._item_ids = itertools.count(1)
         self._response_ids = itertools.count(1)
 
@@ -444,8 +446,6 @@ class DuplexSession:
     def _process_audio(self, block: np.ndarray) -> None:
         if not self._is_listening() or block.size == 0:
             return
-        if self.screen_sampler is not None:
-            self.screen_sampler.touch()
         rms = min(1.0, float(np.sqrt(np.mean(np.square(block, dtype=np.float64)))))
         now = time.monotonic()
         if now - self._last_level_at >= 0.05:
@@ -454,6 +454,8 @@ class DuplexSession:
 
         if self.listen_mode == "push_to_talk":
             if self._ptt_active:
+                if self.screen_sampler is not None:
+                    self.screen_sampler.touch()
                 self._ptt_chunks.append(block)
             return
         if self.vad is None:
@@ -468,6 +470,8 @@ class DuplexSession:
 
         if detected and not before:
             self._begin_speech(rms)
+        if detected and self.screen_sampler is not None:
+            self.screen_sampler.touch()
         if detected and self._speech_item_id is not None:
             self._speech_chunks.append(block)
             self._maybe_partial(now)
@@ -624,9 +628,29 @@ class DuplexSession:
                 await self._handle_request(request, self._active_response_id, self._cancel_event)
             except Exception as exc:
                 response_id = self._active_response_id
+                log.exception("duplex request failed")
+                assert response_id is not None
+                if response_id not in self._created_responses:
+                    self._publish(
+                        "response.created",
+                        response_id=response_id,
+                        item_id=request.item_id,
+                        route="ask",
+                    )
+                    self._created_responses.add(response_id)
+                failure_text = "That request failed. I'm still listening."
+                self._publish(
+                    "response.text.delta",
+                    response_id=response_id,
+                    delta=failure_text,
+                )
+                self._publish(
+                    "response.text.done",
+                    response_id=response_id,
+                    text=failure_text,
+                )
                 self._publish("error", message=str(exc))
-                if response_id is not None:
-                    self._finish_response(response_id, "failed")
+                self._finish_response(response_id, "failed")
             finally:
                 self._acting = False
                 self._active_text = None
@@ -643,6 +667,10 @@ class DuplexSession:
         cancelled: threading.Event,
     ) -> None:
         shot = self.screen_sampler.latest() if self.screen_sampler is not None else None
+        set_context = getattr(self.backend, "set_context", None)
+        if callable(set_context):
+            context = tuple(dict(turn) for turn in self._history)
+            await self._run_sync(set_context, context)
         route = str(await self._run_sync(self.backend.route, request.text, shot)).strip().lower()
         if route not in {"act", "answer", "ask", "show"}:
             raise ValueError(f"unknown response route: {route}")
@@ -657,7 +685,9 @@ class DuplexSession:
             self._finish_response(response_id, "cancelled")
             return
         if route == "answer":
-            await self._answer(request.text, response_id, shot, cancelled)
+            answer = await self._answer(request.text, response_id, shot, cancelled)
+            if answer is not None:
+                self._remember(request.text, answer, route)
             return
         if route == "ask":
             text = "What would you like me to do?"
@@ -670,6 +700,7 @@ class DuplexSession:
                 options=["Reply"],
             )
             self._finish_response(response_id, "asked")
+            self._remember(request.text, text, route)
             return
 
         self._acting = True
@@ -705,6 +736,8 @@ class DuplexSession:
             await self._speak_response(response_id, [summary], cancelled)
         status = "completed" if result.get("ok") else "failed"
         self._finish_response(response_id, status)
+        if status == "completed":
+            self._remember(request.text, text, route)
 
     async def _answer(
         self,
@@ -712,7 +745,7 @@ class DuplexSession:
         response_id: str,
         shot: Shot | None,
         cancelled: threading.Event,
-    ) -> None:
+    ) -> str | None:
         chunks: asyncio.Queue[str | BaseException | None] = asyncio.Queue()
         loop = asyncio.get_running_loop()
 
@@ -743,6 +776,10 @@ class DuplexSession:
             if chunk is None:
                 break
             if isinstance(chunk, BaseException):
+                if speech_queue is not None:
+                    speech_queue.put_nowait(None)
+                if speech_task is not None:
+                    await speech_task
                 raise chunk
             if cancelled.is_set():
                 break
@@ -760,7 +797,7 @@ class DuplexSession:
             if speech_task is not None:
                 await speech_task
             self._finish_response(response_id, "cancelled")
-            return
+            return None
         if speech_queue is not None:
             if sentence_buffer.strip():
                 speech_queue.put_nowait(sentence_buffer.strip())
@@ -769,6 +806,7 @@ class DuplexSession:
         if speech_task is not None:
             await speech_task
         self._finish_response(response_id, "completed")
+        return full
 
     async def _speak_response(
         self,
@@ -950,6 +988,9 @@ class DuplexSession:
         with self._stt_lock:
             return self.stt.transcribe(audio, sample_rate)
 
+    def _remember(self, request: str, response: str, route: str) -> None:
+        self._history.append({"request": request, "response": response, "route": route})
+
     def _publish_state(self) -> None:
         self._publish(
             "session.state",
@@ -975,6 +1016,10 @@ class LocalBackend:
 
     def __init__(self, runtime: Any) -> None:
         self.runtime = runtime
+        self._context: tuple[dict[str, str], ...] = ()
+
+    def set_context(self, context: tuple[dict[str, str], ...]) -> None:
+        self._context = context
 
     def route(self, text: str, shot: Shot | None = None) -> str:
         from localdive.decide.types import UNKNOWN, Question
@@ -987,8 +1032,15 @@ class LocalBackend:
         if self.runtime.get_optional_brain() is not None:
             criteria["answer"] = "answer with a short reply"
         criteria["ask"] = "ask the user one clarifying question"
+        input_data: dict[str, Any] = {
+            "request": text,
+            "app": snapshot.app,
+            "window": snapshot.window,
+        }
+        if self._context:
+            input_data["conversation"] = self._context
         decision = self.runtime.get_decider().decide(
-            {"request": text, "app": snapshot.app, "window": snapshot.window},
+            input_data,
             {"intent": Question(type="choice", criteria=criteria, abstain=True)},
         )
         field = decision.fields["intent"]
@@ -1082,7 +1134,7 @@ class LocalBackend:
         try:
             with api._with_task_confirmer(approve):
                 return api.run_task(
-                    text,
+                    self._contextual_request(text),
                     mode="show" if route == "show" else "do",
                     max_steps=int(self.runtime.config.get("max_steps", 25)),
                 )
@@ -1098,7 +1150,7 @@ class LocalBackend:
         if brain is None:
             yield "I can carry out on-screen requests."
             return
-        prompt = f"Answer this request briefly: {text}"
+        prompt = f"Answer this request briefly:\n{self._contextual_request(text)}"
         if bool(getattr(brain, "vision", False)):
             current = shot or self.runtime.screen.capture()
             image, _ = downscale(current.image, int(self.runtime.config.get("max_side", 1280)))
@@ -1121,6 +1173,15 @@ class LocalBackend:
         reply = brain.step(messages, [])
         if reply.content:
             yield reply.content
+
+    def _contextual_request(self, text: str) -> str:
+        if not self._context:
+            return text
+        turns = "\n".join(
+            f"User: {turn['request']}\nAssistant: {turn['response']}"
+            for turn in self._context
+        )
+        return f"Conversation context:\n{turns}\n\nCurrent request: {text}"
 
     def cancel(self) -> None:
         self.runtime.stop.stop()

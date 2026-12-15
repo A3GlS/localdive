@@ -59,6 +59,10 @@ class FakeBackend:
         self.routes: list[str] = []
         self.cancelled = threading.Event()
         self.run_started = threading.Event()
+        self.contexts: list[tuple[dict[str, str], ...]] = []
+
+    def set_context(self, context: tuple[dict[str, str], ...]) -> None:
+        self.contexts.append(context)
 
     def route(self, text: str, shot: Shot | None = None) -> str:
         self.requests.append(text)
@@ -284,6 +288,61 @@ def test_typed_clicker_only_request_publishes_commands_and_summary() -> None:
         log.close()
 
 
+def test_conversation_context_is_kept_across_requests() -> None:
+    backend = FakeBackend(answer=("First answer.",))
+    session = DuplexSession(backend=backend, listen_mode="off", reply_voice=False)
+    log = EventLog(session)
+    session.start()
+    try:
+        session.submit_text("First question")
+        assert wait_for(lambda: len(log.of("response.done")) == 1)
+        backend.answer_chunks = ("Second answer.",)
+        session.submit_text("Follow-up")
+        assert wait_for(lambda: len(log.of("response.done")) == 2)
+        assert backend.contexts[0] == ()
+        assert backend.contexts[1] == (
+            {"request": "First question", "response": "First answer.", "route": "answer"},
+        )
+    finally:
+        session.stop()
+        log.close()
+
+
+class FlakyBackend(FakeBackend):
+    def __init__(self) -> None:
+        super().__init__(answer=("Recovered.",))
+        self.calls = 0
+
+    def route(self, text: str, shot: Shot | None = None) -> str:
+        self.calls += 1
+        if self.calls == 1:
+            raise RuntimeError("request failed")
+        return super().route(text, shot)
+
+
+def test_failed_request_does_not_end_the_session() -> None:
+    backend = FlakyBackend()
+    session = DuplexSession(backend=backend, listen_mode="off", reply_voice=False)
+    log = EventLog(session)
+    session.start()
+    try:
+        session.submit_text("Fail once")
+        assert wait_for(
+            lambda: any(event.data["status"] == "failed" for event in log.of("response.done"))
+        )
+        assert log.of("response.text.done")[0].data["text"] == (
+            "That request failed. I'm still listening."
+        )
+        session.submit_text("Try again")
+        assert wait_for(
+            lambda: any(event.data["status"] == "completed" for event in log.of("response.done"))
+        )
+        assert [event.data["message"] for event in log.of("error")] == ["request failed"]
+    finally:
+        session.stop()
+        log.close()
+
+
 def test_barge_in_stops_reply_audio() -> None:
     recorder = FakeRecorder()
     vad = FakeVad()
@@ -408,6 +467,7 @@ class ChangingScreen:
 def test_screen_sampler_returns_latest_frame_and_tracks_change() -> None:
     screen = ChangingScreen()
     sampler = ScreenSampler(screen, interval=0.01, idle_timeout=1)
+    sampler.touch()
     sampler.start()
     try:
         assert wait_for(lambda: screen.captures >= 2)
@@ -437,3 +497,16 @@ def test_screen_sampler_never_exceeds_its_capture_rate_when_touched() -> None:
         sampler.stop()
 
     assert screen.captures <= 3
+
+
+def test_screen_sampler_stays_paused_until_activity() -> None:
+    screen = ChangingScreen()
+    sampler = ScreenSampler(screen, interval=0.01, idle_timeout=0.02)
+    sampler.start()
+    try:
+        time.sleep(0.04)
+        assert screen.captures == 0
+        sampler.set_task_active(True)
+        assert wait_for(lambda: screen.captures > 0)
+    finally:
+        sampler.stop()

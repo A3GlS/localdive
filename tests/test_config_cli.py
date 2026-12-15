@@ -3,6 +3,8 @@ import io
 import json
 import re
 import sys
+import threading
+from collections.abc import Callable
 from pathlib import Path
 from types import SimpleNamespace
 from typing import Any
@@ -320,7 +322,11 @@ def test_up_headless_passes_listen_and_voice_flags(monkeypatch: pytest.MonkeyPat
         return session
 
     monkeypatch.setattr("localdive.session.duplex.create_local_session", create)
-    monkeypatch.setattr(cli, "run_headless", lambda current: captured.update(session=current))
+    monkeypatch.setattr(
+        cli,
+        "run_headless",
+        lambda current, **kwargs: captured.update(session=current),
+    )
 
     result = CliRunner().invoke(
         cli.app,
@@ -333,6 +339,105 @@ def test_up_headless_passes_listen_and_voice_flags(monkeypatch: pytest.MonkeyPat
     assert captured["config"]["listen"]["mode"] == "off"
     assert captured["config"]["reply"]["voice"] is False
     assert captured["session"] is session
+
+
+class FakeInstanceControl:
+    def __init__(self, owned: bool = True) -> None:
+        self.owned = owned
+        self.closed = False
+        self.on_show: Callable[[], None] | None = None
+        self.on_stop: Callable[[], None] | None = None
+
+    def start(self, *, on_show: Callable[[], None], on_stop: Callable[[], None]) -> bool:
+        self.on_show = on_show
+        self.on_stop = on_stop
+        return self.owned
+
+    def close(self) -> None:
+        self.closed = True
+
+
+def test_second_up_notifies_the_running_instance_and_exits(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    control = FakeInstanceControl(owned=False)
+    monkeypatch.setattr(cli, "_instance_control", lambda: control)
+    monkeypatch.setattr(
+        cli,
+        "load_config",
+        lambda: pytest.fail("a secondary instance must exit before loading configuration"),
+    )
+
+    result = CliRunner().invoke(cli.app, ["up", "--headless"])
+
+    assert result.exit_code == 0
+    assert "already running" in result.output
+
+
+def test_owned_instance_is_released_after_headless_exit(monkeypatch: pytest.MonkeyPatch) -> None:
+    control = FakeInstanceControl()
+    monkeypatch.setattr(cli, "_instance_control", lambda: control)
+    monkeypatch.setattr(api, "configure", lambda config: None)
+    monkeypatch.setattr(
+        "localdive.session.duplex.create_local_session",
+        lambda *args, **kwargs: FakeDuplexSession(),
+    )
+    monkeypatch.setattr(cli, "run_headless", lambda *args, **kwargs: None)
+
+    result = CliRunner().invoke(cli.app, ["up", "--headless", "--listen", "off"])
+
+    assert result.exit_code == 0
+    assert control.closed is True
+
+
+def test_stop_notifies_the_running_instance(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setattr(cli, "notify_instance", lambda command: command == "stop")
+
+    result = CliRunner().invoke(cli.app, ["stop"])
+
+    assert result.exit_code == 0
+    assert "stopping" in result.output.lower()
+
+
+class FakeAutostartManager:
+    def __init__(self) -> None:
+        self.enabled = False
+
+    def enable(self) -> Path:
+        self.enabled = True
+        return Path("/tmp/localdive.desktop")
+
+    def disable(self) -> None:
+        self.enabled = False
+
+    def status(self) -> bool:
+        return self.enabled
+
+
+def test_autostart_commands_enable_report_and_disable(monkeypatch: pytest.MonkeyPatch) -> None:
+    manager = FakeAutostartManager()
+    monkeypatch.setattr(cli, "_autostart_manager", lambda: manager)
+    runner = CliRunner()
+
+    enabled = runner.invoke(cli.app, ["autostart", "enable"])
+    status = runner.invoke(cli.app, ["autostart", "status"])
+    disabled = runner.invoke(cli.app, ["autostart", "disable"])
+
+    assert enabled.exit_code == status.exit_code == disabled.exit_code == 0
+    assert "enabled" in enabled.output.lower()
+    assert status.output.strip() == "enabled"
+    assert "disabled" in disabled.output.lower()
+    assert manager.enabled is False
+
+
+def test_headless_stop_event_ends_the_session() -> None:
+    session = FakeDuplexSession()
+    stopped = threading.Event()
+    stopped.set()
+
+    cli.run_headless(session, stream=io.StringIO(), stop_requested=stopped)
+
+    assert session.stopped is True
 
 
 def test_up_rejects_unknown_listen_mode() -> None:

@@ -2,10 +2,12 @@ import importlib.util
 import json
 import os
 import platform
+import queue
 import shlex
 import shutil
 import subprocess
 import sys
+import threading
 import time
 from collections.abc import Callable
 from dataclasses import dataclass
@@ -23,12 +25,24 @@ from localdive.config import (
 )
 from localdive.interfaces import Point
 from localdive.providers.detect import detect_runtimes
+from localdive.session.autostart import AutostartManager
+from localdive.session.instance import InstanceControl, notify_instance
 
 app = typer.Typer(help="The open source alternative to OpenAI Skydive.", no_args_is_help=False)
 models_app = typer.Typer(help="List and install local models.")
 config_app = typer.Typer(help="Inspect and edit the configuration.")
+autostart_app = typer.Typer(help="Start localdive automatically after login.")
 app.add_typer(models_app, name="models")
 app.add_typer(config_app, name="config")
+app.add_typer(autostart_app, name="autostart")
+
+
+def _instance_control() -> InstanceControl:
+    return InstanceControl()
+
+
+def _autostart_manager() -> AutostartManager:
+    return AutostartManager()
 
 
 def run_headless(
@@ -36,14 +50,18 @@ def run_headless(
     *,
     stream: TextIO | None = None,
     until: Callable[[Any], bool] | None = None,
+    stop_requested: threading.Event | None = None,
 ) -> None:
     """Print the duplex event stream as one JSON object per line."""
     output = stream or sys.stdout
     subscriber = session.bus.subscribe()
     try:
         session.start()
-        while True:
-            event = subscriber.get()
+        while stop_requested is None or not stop_requested.is_set():
+            try:
+                event = subscriber.get(timeout=0.2)
+            except queue.Empty:
+                continue
             output.write(
                 json.dumps(
                     {"type": event.type, "data": event.data, "ts": event.ts},
@@ -72,45 +90,73 @@ def up(
             "listen mode must be always, push_to_talk, or off",
             param_hint="--listen",
         )
-    config = load_config()
-    if listen is not None:
-        config["listen"]["mode"] = listen
-    if voice is not None:
-        config["reply"]["voice"] = voice
-    api.configure(config)
+    from localdive.events import bus as application_bus
 
-    if headless:
-        from localdive.session.duplex import create_local_session
+    stop_requested = threading.Event()
+    control = _instance_control()
 
-        try:
+    def show_existing() -> None:
+        application_bus.emit("instance.show")
+
+    def stop_existing() -> None:
+        stop_requested.set()
+        application_bus.emit("instance.stop")
+
+    try:
+        owned = control.start(
+            on_show=show_existing,
+            on_stop=stop_existing,
+        )
+    except OSError as error:
+        typer.echo(f"Could not start instance control: {error}")
+        raise typer.Exit(1) from None
+    if not owned:
+        typer.echo("localdive is already running; brought its bar forward.")
+        return
+
+    try:
+        config = load_config()
+        if listen is not None:
+            config["listen"]["mode"] = listen
+        if voice is not None:
+            config["reply"]["voice"] = voice
+        api.configure(config)
+
+        if headless:
+            from localdive.session.duplex import create_local_session
+
             session = create_local_session(
                 config,
                 listen_mode=str(config["listen"]["mode"]),
                 reply_voice=voice,
             )
-            run_headless(session)
+            run_headless(session, stop_requested=stop_requested)
+            return
+
+        if not _display_available():
+            typer.echo(
+                "The overlay needs a desktop display. On Linux, use an X11 session or set DISPLAY."
+            )
+            raise typer.Exit(1)
+        try:
+            _qt_application()
+            from localdive.overlay.app import run_up
         except Exception as error:
-            typer.echo(str(error))
+            _warn_qt(error)
             raise typer.Exit(1) from None
-        return
 
-    if not _display_available():
-        typer.echo(
-            "The overlay needs a desktop display. On Linux, use an X11 session or set DISPLAY."
-        )
-        raise typer.Exit(1)
-    try:
-        _qt_application()
-        from localdive.overlay.app import run_up
+        try:
+            run_up(config)
+        except Exception as error:
+            _warn_qt(error)
+            raise typer.Exit(1) from None
+    except typer.Exit:
+        raise
     except Exception as error:
-        _warn_qt(error)
+        typer.echo(str(error))
         raise typer.Exit(1) from None
-
-    try:
-        run_up(config)
-    except Exception as error:
-        _warn_qt(error)
-        raise typer.Exit(1) from None
+    finally:
+        control.close()
 
 
 @app.callback(invoke_without_command=True)
@@ -127,6 +173,49 @@ def up_command(
 ) -> None:
     """Start the overlay, voice input, and hotkeys."""
     up(headless=headless, listen=listen, voice=voice)
+
+
+@app.command("stop")
+def stop_command() -> None:
+    """Stop the running localdive instance."""
+    if not notify_instance("stop"):
+        typer.echo("No running localdive instance was found.")
+        raise typer.Exit(1)
+    typer.echo("localdive is stopping.")
+
+
+@autostart_app.command("enable")
+def autostart_enable() -> None:
+    """Start localdive after the current user logs in."""
+    try:
+        path = _autostart_manager().enable()
+    except (OSError, RuntimeError) as error:
+        typer.echo(str(error))
+        raise typer.Exit(1) from None
+    location = f" at {path}" if path is not None else ""
+    typer.echo(f"Autostart enabled{location}.")
+
+
+@autostart_app.command("disable")
+def autostart_disable() -> None:
+    """Do not start localdive automatically after login."""
+    try:
+        _autostart_manager().disable()
+    except (OSError, RuntimeError) as error:
+        typer.echo(str(error))
+        raise typer.Exit(1) from None
+    typer.echo("Autostart disabled.")
+
+
+@autostart_app.command("status")
+def autostart_status() -> None:
+    """Report whether login startup is enabled."""
+    try:
+        enabled = _autostart_manager().status()
+    except (OSError, RuntimeError) as error:
+        typer.echo(str(error))
+        raise typer.Exit(1) from None
+    typer.echo("enabled" if enabled else "disabled")
 
 
 def _exit_with_error(result: dict[str, Any]) -> None:

@@ -11,7 +11,13 @@ localdive can listen while it answers and acts. A session accepts speech and typ
 5. An answer streams text as the language model produces it. TTS receives complete sentences while the remaining text continues to stream.
 6. Every response ends with `response.text.done` and `response.done`.
 
-The screen sampler captures at most once per second. It stores one frame and a changed flag, so the decider and Deixis can use recent screen context without waiting for a new capture. Sampling pauses after 30 seconds without activity. It also pauses while the microphone is muted and no task is active.
+The screen sampler starts paused and captures at most once per second during speech or a task. It stores one frame and a changed flag, so the decider and Deixis can use recent screen context without waiting for a new capture. Sampling pauses again after 30 seconds without activity. Quiet idle listening runs VAD only.
+
+## Long-lived sessions
+
+`localdive up` owns one private instance for the current user. A second `localdive up` brings the existing bar forward and exits instead of starting another microphone or agent. Requests share conversation context until the running process exits. A failed request publishes an `error` and a failed `response.done`; the session logs the exception and remains ready for the next request.
+
+Run `localdive stop` to end the current instance. Instance commands use an authenticated loopback socket and a state file in a user-only directory. The socket never listens on a LAN interface.
 
 ## Interruptions and corrections
 
@@ -73,6 +79,6 @@ Run the session without Qt:
 localdive up --headless --listen always --voice
 ```
 
-Standard output contains one JSON event per line. This form is intended for local process supervision, tests and integrations. It opens no network listener.
+Standard output contains one JSON event per line. This form is intended for local process supervision, tests and integrations. Instance control still uses its authenticated loopback-only socket.
 
 Use `--no-voice` to keep text replies and disable TTS. Use `--listen off` for typed input only. See [CLI](cli.md) and [configuration](configuration.md) for all settings.

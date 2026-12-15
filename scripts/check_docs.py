@@ -8,8 +8,25 @@ from pathlib import Path
 from urllib.parse import unquote
 
 ROOT = Path(__file__).resolve().parents[1]
-TOP_LEVEL = {"up", "do", "run", "point", "mcp", "setup", "doctor", "models", "config", "version"}
-SUBCOMMANDS = {"models": {"list", "pull"}, "config": {"path", "show", "edit"}}
+TOP_LEVEL = {
+    "up",
+    "stop",
+    "autostart",
+    "do",
+    "run",
+    "point",
+    "mcp",
+    "setup",
+    "doctor",
+    "models",
+    "config",
+    "version",
+}
+SUBCOMMANDS = {
+    "autostart": {"enable", "disable", "status"},
+    "models": {"list", "pull"},
+    "config": {"path", "show", "edit"},
+}
 INLINE_CODE = re.compile(r"(?<!`)`([^`\n]+)`(?!`)")
 MARKDOWN_LINK = re.compile(r"!?\[[^\]]*\]\(([^)]+)\)")
 HTML_LINK = re.compile(r"(?:href|src)=[\"']([^\"']+)[\"']")

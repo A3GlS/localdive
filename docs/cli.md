@@ -29,6 +29,22 @@ localdive up --headless --listen always --no-voice
 
 Each output line is a JSON object with `type`, `data` and monotonic `ts` fields. See the [duplex event contract](duplex.md#event-contract).
 
+Only one desktop or headless session runs for the current user. Running `localdive up` again brings the existing desktop bar forward and exits. Stop the running session with:
+
+```sh
+localdive stop
+```
+
+## Start at login
+
+```sh
+localdive autostart enable
+localdive autostart status
+localdive autostart disable
+```
+
+The login item runs `localdive up` for the current user. localdive writes a LaunchAgent under `~/Library/LaunchAgents` on macOS, an HKCU Run value on Windows, or an XDG desktop entry under `~/.config/autostart` on Linux. These commands do not require administrator privileges.
+
 ## One request
 
 Route one request through the decision model:
