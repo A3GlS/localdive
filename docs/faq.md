@@ -2,7 +2,7 @@
 
 ## Is there a free alternative to OpenAI Skydive?
 
-localdive is free and Apache-2.0 licensed. It runs models on your hardware and needs no subscription or account. Hardware and power costs remain yours, and model weights can have separate terms. See the [Skydive comparison](comparison.md).
+localdive gives your Mac, Windows or Linux computer audio computer use on your own machine. You talk, it listens, looks at the screen, clicks and types, and talks back. It is free and Apache-2.0 licensed, with no subscription or account. Hardware and power costs remain yours, and model weights can have separate terms. See the [Skydive comparison](comparison.md).
 
 ## Does localdive work on Windows, macOS and Linux?
 
@@ -10,9 +10,11 @@ Yes. Windows standard and elevated permission boundaries are documented in [inst
 
 ## Which models does localdive need?
 
-The shipped profiles use a Qwen or Hermes brain model as the default decider and language client, with Deixis eyes through Ollama. The default decider reuses the brain model, so it needs no extra download. `tiny` targets 8 GB RAM, `balanced` and `hermes` target 16 GB, and `max` targets a 24 GB GPU or Apple Silicon with 32 GB RAM. Exact tags are listed in [models](models.md).
+Four swappable local parts cover different roles: optional voice, the Deixis clicker and pointer, a decision model and an optional language model. Use all four as a voice assistant, or only Deixis plus a decision model from the CLI, an MCP client or Hermes.
 
-You can use another OpenAI-compatible server and select a matching grounding adapter. The decider endpoint must return first-token logprobs. Ollama 0.12.11 or newer is required for the shipped Ollama setup.
+The decision catalog offers Deem-4B for English, Karar-4B for Turkish, Wähler-4B for German, and stock qwen3.5 0.8B, 2B and 4B models. Other Ollama tags and runtime models with logprobs also work. Ollama 0.12.11 or newer is required because the decider reads first-token logprobs.
+
+With a brain configured, the shipped profiles reuse its Qwen or Hermes model as the default decider, so no extra download is needed. `tiny` targets 8 GB RAM, `balanced` and `hermes` target 16 GB, and `max` targets a 24 GB GPU or Apple Silicon with 32 GB RAM. Exact tags, calibration and selection settings are listed in [models](models.md). You can use another OpenAI-compatible server and select a matching grounding adapter.
 
 ## Why a decision model?
 
@@ -22,7 +24,9 @@ The older language-model tool-call loop remains available with `planner = "llm"`
 
 ## When does localdive use a language model?
 
-In the default decision loop, the existing brain client writes answers, generates text to type when the request does not quote it and produces spoken status lines. The decision model chooses every action. The older `llm` planner also uses the language model to request tool calls.
+The language model is optional. In the default decision loop, the brain client writes spoken or written answers, generates text to type when the request does not quote it, produces spoken status lines and handles assistant chat. The decision model chooses every action.
+
+With no brain configured, `run` never routes to `answer`, text to type comes from quotes only and startup continues without a language model. The older `llm` planner uses the language model to request tool calls.
 
 ## Does anything leave my computer?
 
@@ -44,7 +48,7 @@ The open source Clicky repository is a macOS voice companion and tutor whose doc
 
 ## Can localdive click without asking first?
 
-Low-risk actions can run directly under your task. The policy requires confirmation for actions such as sending, deleting, paying, installing, terminal input and credential entry. `--dry-run` previews input. `--yolo`, `--allow-risky` and the persistent risk config remove confirmation, so use them deliberately.
+At or above `act_min_confidence`, low-risk actions can run directly under your task. Below that threshold, localdive asks you before acting. The policy separately requires confirmation for actions such as sending, deleting, paying, installing, terminal input and credential entry. `--dry-run` previews input. `--yolo`, `--allow-risky` and the persistent risk config remove risk confirmation, so use them deliberately.
 
 ## How do I stop a task?
 
