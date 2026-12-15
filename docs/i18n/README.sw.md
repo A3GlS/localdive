@@ -41,7 +41,7 @@
 <p align="center">
   <a href="#kuanza-haraka">Sakinisha</a>&nbsp;&nbsp;
   <a href="#onyesho">Onyesho</a>&nbsp;&nbsp;
-  <a href="../voice.md">Sauti ya pande mbili</a>&nbsp;&nbsp;
+  <a href="../duplex.md">Sauti ya pande mbili</a>&nbsp;&nbsp;
   <a href="#jinsi-inavyofanya-kazi">Jinsi inavyofanya kazi</a>&nbsp;&nbsp;
   <a href="#modeli">Modeli</a>&nbsp;&nbsp;
   <a href="../modes.md">Hali</a>&nbsp;&nbsp;
@@ -87,6 +87,12 @@ Anzisha msaidizi mara moja:
 localdive up
 ```
 
+Washa kuanza wakati wa kuingia kupitia trei au upau wa menyu, au endesha:
+
+```sh
+localdive autostart enable
+```
+
 Inaendelea kufanya kazi chinichini na kusikiliza, kama Skydive. Kufunga upau kunauficha tu. Tumia ikoni ya trei au upau wa menyu kuonyesha upau tena, kunyamazisha maikrofoni, kuwasha au kuzima majibu ya sauti, kuwezesha kuanza wakati wa kuingia, au kuondoka.
 
 Kisha jaribu kazi:
@@ -108,7 +114,19 @@ Endesha `localdive up` mara moja na uzungumze. localdive hubaki tayari chinichin
 - **Unaweza kuirekebisha.** Toa agizo jipya wakati wa kazi. Itaacha la awali na kutumia marekebisho yako kama muktadha.
 - **Unaweza pia kuandika.** Sehemu hiyo hiyo hupokea ombi lililoandikwa.
 
-Spika zinaweza kufanya localdive isikie sauti yake. Vipokea sauti hufanya kazi vizuri zaidi. Soma mipangilio ya [sauti](../voice.md).
+Spika zinaweza kufanya localdive isikie sauti yake. Vipokea sauti hufanya kazi vizuri zaidi. Soma mipangilio ya [vipindi vya pande mbili](../duplex.md) na [sauti](../voice.md).
+
+<table>
+  <tr>
+    <td width="50%"><img src="../assets/overlay/overlay-light-listening@2x.png" alt="Upau wa kusikiliza wa localdive katika hali angavu"></td>
+    <td width="50%"><img src="../assets/overlay/overlay-dark-acting@2x.png" alt="Upau wa kutenda na kielekezi cha localdive katika hali nyeusi"></td>
+  </tr>
+  <tr>
+    <td align="center"><sub>Kusikiliza katika hali angavu</sub></td>
+    <td align="center"><sub>Kutenda katika hali nyeusi</sub></td>
+  </tr>
+</table>
+<p align="center"><sub>Imechorwa kwa FakeSession iliyojengewa ndani. Upau wa kudumu hupanuka kwa ombi na kujikunja kuwa kiashiria kidogo cha kusubiri kati ya maombi.</sub></p>
 
 ## Onyesho
 
@@ -303,6 +321,7 @@ Hakuna telemetria wala akaunti. Ukitumia endpoints za ndani, picha za skrini, sa
 - [Usakinishaji](../install.md)
 - [Modeli](../models.md)
 - [Sauti](../voice.md)
+- [Vipindi vya pande mbili](../duplex.md)
 - [Fanya na Nionyeshe](../modes.md)
 - [Usanidi](../configuration.md)
 - [MCP](../mcp.md) na [Hermes Agent](../hermes.md)

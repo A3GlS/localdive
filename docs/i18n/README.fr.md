@@ -41,7 +41,7 @@
 <p align="center">
   <a href="#démarrage-rapide">Installer</a>&nbsp;&nbsp;
   <a href="#démo">Démo</a>&nbsp;&nbsp;
-  <a href="../voice.md">Voix duplex</a>&nbsp;&nbsp;
+  <a href="../duplex.md">Voix duplex</a>&nbsp;&nbsp;
   <a href="#fonctionnement">Fonctionnement</a>&nbsp;&nbsp;
   <a href="#modèles">Modèles</a>&nbsp;&nbsp;
   <a href="../modes.md">Modes</a>&nbsp;&nbsp;
@@ -87,6 +87,12 @@ Démarrez l'assistant une seule fois :
 localdive up
 ```
 
+Activez le lancement à l'ouverture de session depuis la zone de notification ou la barre des menus, ou exécutez :
+
+```sh
+localdive autostart enable
+```
+
 Comme Skydive, il reste actif en arrière-plan et continue d'écouter. Fermer la barre ne fait que la masquer. L'icône de la zone de notification ou de la barre des menus permet de la réafficher, de couper le microphone, d'activer ou désactiver les réponses vocales, d'activer le lancement à l'ouverture de session ou de quitter.
 
 Essayez ensuite une tâche :
@@ -108,7 +114,19 @@ Lancez `localdive up` une fois, puis parlez. localdive reste prêt en arrière-p
 - **Vous pouvez le corriger.** Donnez une nouvelle instruction pendant une tâche. localdive abandonne l'ancienne et utilise votre correction comme contexte.
 - **Vous pouvez aussi écrire.** Le même champ accepte une demande saisie au clavier.
 
-Avec des haut-parleurs, localdive peut entendre sa propre voix. Un casque donne de meilleurs résultats. Consultez la documentation [voix](../voice.md) pour les réglages.
+Avec des haut-parleurs, localdive peut entendre sa propre voix. Un casque donne de meilleurs résultats. Consultez [les sessions duplex](../duplex.md) et la documentation [voix](../voice.md) pour les réglages.
+
+<table>
+  <tr>
+    <td width="50%"><img src="../assets/overlay/overlay-light-listening@2x.png" alt="Barre d'écoute de localdive en mode clair"></td>
+    <td width="50%"><img src="../assets/overlay/overlay-dark-acting@2x.png" alt="Barre d'action et pointeur de localdive en mode sombre"></td>
+  </tr>
+  <tr>
+    <td align="center"><sub>Écoute en mode clair</sub></td>
+    <td align="center"><sub>Action en mode sombre</sub></td>
+  </tr>
+</table>
+<p align="center"><sub>Rendu avec la FakeSession intégrée. La barre résidente s'agrandit pour une demande et se réduit à un petit indicateur d'attente entre les demandes.</sub></p>
 
 ## Démo
 
@@ -303,6 +321,7 @@ Aucune télémétrie, aucun compte. Avec des endpoints locaux, les captures d'é
 - [Installation](../install.md)
 - [Modèles](../models.md)
 - [Voix](../voice.md)
+- [Sessions duplex](../duplex.md)
 - [Faire et Montre-moi](../modes.md)
 - [Configuration](../configuration.md)
 - [MCP](../mcp.md) et [Hermes Agent](../hermes.md)

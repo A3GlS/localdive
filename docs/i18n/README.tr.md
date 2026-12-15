@@ -39,7 +39,7 @@
 <p align="center">
   <a href="#hızlı-başlangıç">Kurulum</a>&nbsp;&nbsp;
   <a href="#demo">Demo</a>&nbsp;&nbsp;
-  <a href="../voice.md">Çift yönlü ses</a>&nbsp;&nbsp;
+  <a href="../duplex.md">Çift yönlü ses</a>&nbsp;&nbsp;
   <a href="#nasıl-çalışır">Nasıl çalışır?</a>&nbsp;&nbsp;
   <a href="#modeller">Modeller</a>&nbsp;&nbsp;
   <a href="../modes.md">Modlar</a>&nbsp;&nbsp;
@@ -85,6 +85,12 @@ Asistanı bir kez başlatın:
 localdive up
 ```
 
+Oturum açılışında başlatmayı tepsi veya menü çubuğundan etkinleştirin ya da şu komutu çalıştırın:
+
+```sh
+localdive autostart enable
+```
+
 Skydive gibi arka planda çalışmayı ve dinlemeyi sürdürür. Çubuğu kapatmak yalnızca gizler. Tepsi veya menü çubuğu simgesinden yeniden gösterebilir, mikrofonu sessize alabilir, sesli yanıtları açıp kapatabilir, oturum açılışında başlatmayı etkinleştirebilir ya da uygulamadan çıkabilirsiniz.
 
 Ardından bir görev deneyin:
@@ -106,7 +112,19 @@ localdive do "Open https://github.com/EschatiaLabs/localdive in my browser"
 - **Düzeltebilirsiniz.** Görev sürerken yeni bir talimat verirseniz eski görevi bırakır ve düzeltmenizi bağlam olarak kullanır.
 - **İsterseniz yazabilirsiniz.** Aynı alan yazılı istekleri de kabul eder.
 
-Hoparlör kullanıldığında localdive kendi sesini duyabilir. Kulaklık en iyi sonucu verir. Ayarlar için [ses kılavuzunu](../voice.md) okuyun.
+Hoparlör kullanıldığında localdive kendi sesini duyabilir. Kulaklık en iyi sonucu verir. Ayarlar için [çift yönlü oturumlar](../duplex.md) ve [ses](../voice.md) belgelerini okuyun.
+
+<table>
+  <tr>
+    <td width="50%"><img src="../assets/overlay/overlay-light-listening@2x.png" alt="Açık modda localdive dinleme çubuğu"></td>
+    <td width="50%"><img src="../assets/overlay/overlay-dark-acting@2x.png" alt="Koyu modda localdive eylem çubuğu ve işaretçisi"></td>
+  </tr>
+  <tr>
+    <td align="center"><sub>Açık modda dinleme</sub></td>
+    <td align="center"><sub>Koyu modda eylem</sub></td>
+  </tr>
+</table>
+<p align="center"><sub>Yerleşik FakeSession ile oluşturuldu. Kalıcı çubuk bir istek geldiğinde genişler ve isteklerin arasında küçük bir boşta simgesine dönüşür.</sub></p>
 
 ## Demo
 
@@ -301,6 +319,7 @@ Telemetri ve hesap yoktur. Yerel uç noktalar kullanıldığında ekran görünt
 - [Kurulum](../install.md)
 - [Modeller](../models.md)
 - [Ses](../voice.md)
+- [Çift yönlü oturumlar](../duplex.md)
 - [Yap ve Bana göster](../modes.md)
 - [Yapılandırma](../configuration.md)
 - [MCP](../mcp.md) ve [Hermes Agent](../hermes.md)

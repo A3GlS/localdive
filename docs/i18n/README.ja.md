@@ -41,7 +41,7 @@
 <p align="center">
   <a href="#クイックスタート">インストール</a>&nbsp;&nbsp;
   <a href="#デモ">デモ</a>&nbsp;&nbsp;
-  <a href="../voice.md">双方向音声</a>&nbsp;&nbsp;
+  <a href="../duplex.md">双方向音声</a>&nbsp;&nbsp;
   <a href="#仕組み">仕組み</a>&nbsp;&nbsp;
   <a href="#モデル">モデル</a>&nbsp;&nbsp;
   <a href="../modes.md">モード</a>&nbsp;&nbsp;
@@ -87,6 +87,12 @@ localdive doctor
 localdive up
 ```
 
+システムトレイまたはメニューバーからログイン時の起動を有効にするか、次を実行します：
+
+```sh
+localdive autostart enable
+```
+
 Skydiveと同じようにバックグラウンドで動き続け、音声を聞き取ります。バーを閉じても非表示になるだけです。システムトレイまたはメニューバーのアイコンから、バーの再表示、マイクのミュート、音声応答の切り替え、ログイン時の起動、終了を操作できます。
 
 次にタスクを試します：
@@ -108,7 +114,19 @@ OSの権限、X11とWaylandに関する注意点、インストーラーのオ�
 - **指示を修正できます。** タスク中に新しい指示を出すと、古いタスクを取り消し、修正内容をコンテキストとして使います。
 - **文字でも入力できます。** 同じ入力欄にテキストの依頼を入力できます。
 
-スピーカーを使うと、localdiveが自分の音声を拾うことがあります。ヘッドホンの使用を推奨します。設定は[音声ドキュメント](../voice.md)を参照してください。
+スピーカーを使うと、localdiveが自分の音声を拾うことがあります。ヘッドホンの使用を推奨します。設定は[双方向セッション](../duplex.md)と[音声ドキュメント](../voice.md)を参照してください。
+
+<table>
+  <tr>
+    <td width="50%"><img src="../assets/overlay/overlay-light-listening@2x.png" alt="ライトモードで聞き取り中のlocaldiveバー"></td>
+    <td width="50%"><img src="../assets/overlay/overlay-dark-acting@2x.png" alt="ダークモードで操作中のlocaldiveバーとポインター"></td>
+  </tr>
+  <tr>
+    <td align="center"><sub>ライトモードで聞き取り中</sub></td>
+    <td align="center"><sub>ダークモードで操作中</sub></td>
+  </tr>
+</table>
+<p align="center"><sub>内蔵のFakeSessionからレンダリングしています。常駐バーはリクエスト時に展開し、リクエストの間は小さな待機中のオーブに戻ります。</sub></p>
 
 ## デモ
 
@@ -303,6 +321,7 @@ args = ["--from", "localdive @ git+https://github.com/EschatiaLabs/localdive", "
 - [インストール](../install.md)
 - [モデル](../models.md)
 - [音声](../voice.md)
+- [双方向セッション](../duplex.md)
 - [実行モードと案内モード](../modes.md)
 - [設定](../configuration.md)
 - [MCP](../mcp.md)と[Hermes Agent](../hermes.md)

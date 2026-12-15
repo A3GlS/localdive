@@ -41,7 +41,7 @@
 <p align="center">
   <a href="#빠른-시작">설치</a>&nbsp;&nbsp;
   <a href="#데모">데모</a>&nbsp;&nbsp;
-  <a href="../voice.md">양방향 음성</a>&nbsp;&nbsp;
+  <a href="../duplex.md">양방향 음성</a>&nbsp;&nbsp;
   <a href="#작동-방식">작동 방식</a>&nbsp;&nbsp;
   <a href="#모델">모델</a>&nbsp;&nbsp;
   <a href="../modes.md">모드</a>&nbsp;&nbsp;
@@ -87,6 +87,12 @@ localdive doctor
 localdive up
 ```
 
+시스템 트레이나 메뉴 막대에서 로그인 시 시작을 켜거나 다음 명령을 실행하세요.
+
+```sh
+localdive autostart enable
+```
+
 Skydive처럼 백그라운드에서 계속 실행되며 듣고 있습니다. 바를 닫아도 숨겨질 뿐입니다. 시스템 트레이나 메뉴 막대 아이콘에서 바 다시 표시, 마이크 음소거, 음성 답변 켜기와 끄기, 로그인 시 시작, 종료를 선택할 수 있습니다.
 
 이제 작업을 하나 시도해 보세요.
@@ -108,7 +114,19 @@ localdive do "Open https://github.com/EschatiaLabs/localdive in my browser"
 - **지시를 수정할 수 있습니다.** 작업 중 새 지시를 주면 이전 작업을 중단하고 수정 내용을 컨텍스트로 사용합니다.
 - **텍스트로 입력할 수도 있습니다.** 같은 입력란에 요청을 직접 입력할 수 있습니다.
 
-스피커를 사용하면 localdive가 자신의 음성을 들을 수 있습니다. 헤드폰이 더 안정적입니다. 설정은 [음성 문서](../voice.md)를 참고하세요.
+스피커를 사용하면 localdive가 자신의 음성을 들을 수 있습니다. 헤드폰이 더 안정적입니다. 설정은 [양방향 세션](../duplex.md)과 [음성 문서](../voice.md)를 참고하세요.
+
+<table>
+  <tr>
+    <td width="50%"><img src="../assets/overlay/overlay-light-listening@2x.png" alt="라이트 모드에서 듣는 중인 localdive 바"></td>
+    <td width="50%"><img src="../assets/overlay/overlay-dark-acting@2x.png" alt="다크 모드에서 작업 중인 localdive 바와 포인터"></td>
+  </tr>
+  <tr>
+    <td align="center"><sub>라이트 모드에서 듣는 중</sub></td>
+    <td align="center"><sub>다크 모드에서 작업 중</sub></td>
+  </tr>
+</table>
+<p align="center"><sub>내장 FakeSession으로 렌더링했습니다. 상주 바는 요청이 들어오면 펼쳐지고 요청 사이에는 작은 대기 오브로 접힙니다.</sub></p>
 
 ## 데모
 
@@ -303,6 +321,7 @@ args = ["--from", "localdive @ git+https://github.com/EschatiaLabs/localdive", "
 - [설치](../install.md)
 - [모델](../models.md)
 - [음성](../voice.md)
+- [양방향 세션](../duplex.md)
 - [실행 및 안내 모드](../modes.md)
 - [설정](../configuration.md)
 - [MCP](../mcp.md) 및 [Hermes Agent](../hermes.md)

@@ -41,7 +41,7 @@
 <p align="center">
   <a href="#início-rápido">Instalar</a>&nbsp;&nbsp;
   <a href="#demonstração">Demo</a>&nbsp;&nbsp;
-  <a href="../voice.md">Voz duplex</a>&nbsp;&nbsp;
+  <a href="../duplex.md">Voz duplex</a>&nbsp;&nbsp;
   <a href="#como-funciona">Como funciona</a>&nbsp;&nbsp;
   <a href="#modelos">Modelos</a>&nbsp;&nbsp;
   <a href="../modes.md">Modos</a>&nbsp;&nbsp;
@@ -87,6 +87,12 @@ Inicie o assistente uma vez:
 localdive up
 ```
 
+Ative a inicialização ao entrar pela bandeja ou pela barra de menus, ou execute:
+
+```sh
+localdive autostart enable
+```
+
 Ele continua em execução em segundo plano e ouvindo, como o Skydive. Fechar a barra apenas a oculta. Pelo ícone da bandeja ou da barra de menus, você pode exibi-la novamente, silenciar o microfone, ativar ou desativar as respostas por voz, habilitar a inicialização ao entrar ou sair do aplicativo.
 
 Em seguida, experimente uma tarefa:
@@ -108,7 +114,19 @@ Execute `localdive up` uma vez e fale. O localdive fica pronto em segundo plano 
 - **Pode ser corrigido.** Dê uma nova instrução durante uma tarefa. Ele abandona a anterior e usa sua correção como contexto.
 - **Você também pode digitar.** O mesmo campo recebe uma solicitação escrita.
 
-Ao usar alto-falantes, o localdive pode ouvir a própria voz. Fones de ouvido funcionam melhor. Leia a documentação de [voz](../voice.md) para conhecer as configurações.
+Ao usar alto-falantes, o localdive pode ouvir a própria voz. Fones de ouvido funcionam melhor. Leia sobre [sessões duplex](../duplex.md) e [voz](../voice.md) para conhecer as configurações.
+
+<table>
+  <tr>
+    <td width="50%"><img src="../assets/overlay/overlay-light-listening@2x.png" alt="Barra de escuta do localdive no modo claro"></td>
+    <td width="50%"><img src="../assets/overlay/overlay-dark-acting@2x.png" alt="Barra de ação e ponteiro do localdive no modo escuro"></td>
+  </tr>
+  <tr>
+    <td align="center"><sub>Escuta no modo claro</sub></td>
+    <td align="center"><sub>Ação no modo escuro</sub></td>
+  </tr>
+</table>
+<p align="center"><sub>Renderizado com a FakeSession integrada. A barra residente se expande para uma solicitação e se reduz a um pequeno indicador ocioso entre solicitações.</sub></p>
 
 ## Demonstração
 
@@ -303,6 +321,7 @@ Sem telemetria e sem conta. Com endpoints locais, capturas de tela, áudio e pro
 - [Instalação](../install.md)
 - [Modelos](../models.md)
 - [Voz](../voice.md)
+- [Sessões duplex](../duplex.md)
 - [Fazer e Mostre-me](../modes.md)
 - [Configuração](../configuration.md)
 - [MCP](../mcp.md) e [Hermes Agent](../hermes.md)

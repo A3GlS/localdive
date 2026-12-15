@@ -41,7 +41,7 @@
 <p align="center">
   <a href="#तुरंत-शुरू-करें">इंस्टॉल</a>&nbsp;&nbsp;
   <a href="#डेमो">डेमो</a>&nbsp;&nbsp;
-  <a href="../voice.md">डुप्लेक्स वॉइस</a>&nbsp;&nbsp;
+  <a href="../duplex.md">डुप्लेक्स वॉइस</a>&nbsp;&nbsp;
   <a href="#यह-कैसे-काम-करता-है">यह कैसे काम करता है</a>&nbsp;&nbsp;
   <a href="#मॉडल">मॉडल</a>&nbsp;&nbsp;
   <a href="../modes.md">मोड</a>&nbsp;&nbsp;
@@ -87,6 +87,12 @@ localdive doctor
 localdive up
 ```
 
+ट्रे या मेन्यू बार से लॉगिन पर शुरू करें विकल्प चालू करें, या यह कमांड चलाएँ:
+
+```sh
+localdive autostart enable
+```
+
 यह Skydive की तरह बैकग्राउंड में चलता और सुनता रहता है। बार बंद करने पर वह केवल छिपता है। ट्रे या मेन्यू बार आइकन से उसे फिर दिखाएँ, माइक्रोफ़ोन म्यूट करें, वॉइस जवाब चालू या बंद करें, लॉगिन पर शुरू करना सक्षम करें या ऐप बंद करें।
 
 फिर कोई काम आज़माएँ:
@@ -108,7 +114,19 @@ localdive do "Open https://github.com/EschatiaLabs/localdive in my browser"
 - **आप सुधार दे सकते हैं।** काम के दौरान नया निर्देश दें। वह पुराना काम छोड़कर आपके सुधार को संदर्भ बनाएगा।
 - **आप टाइप भी कर सकते हैं।** वही फ़ील्ड लिखी हुई रिक्वेस्ट लेता है।
 
-स्पीकर इस्तेमाल करने पर localdive अपनी ही आवाज़ सुन सकता है। हेडफ़ोन बेहतर काम करते हैं। सेटिंग के लिए [वॉइस](../voice.md) दस्तावेज़ पढ़ें।
+स्पीकर इस्तेमाल करने पर localdive अपनी ही आवाज़ सुन सकता है। हेडफ़ोन बेहतर काम करते हैं। सेटिंग के लिए [डुप्लेक्स सेशन](../duplex.md) और [वॉइस](../voice.md) दस्तावेज़ पढ़ें।
+
+<table>
+  <tr>
+    <td width="50%"><img src="../assets/overlay/overlay-light-listening@2x.png" alt="लाइट मोड में localdive की सुनने वाली बार"></td>
+    <td width="50%"><img src="../assets/overlay/overlay-dark-acting@2x.png" alt="डार्क मोड में localdive की कार्रवाई बार और पॉइंटर"></td>
+  </tr>
+  <tr>
+    <td align="center"><sub>लाइट मोड में सुनना</sub></td>
+    <td align="center"><sub>डार्क मोड में कार्रवाई</sub></td>
+  </tr>
+</table>
+<p align="center"><sub>अंदर दिए गए FakeSession से रेंडर किया गया। स्थायी बार अनुरोध आने पर फैलती है और अनुरोधों के बीच छोटे निष्क्रिय संकेतक में सिमट जाती है।</sub></p>
 
 ## डेमो
 
@@ -303,6 +321,7 @@ args = ["--from", "localdive @ git+https://github.com/EschatiaLabs/localdive", "
 - [इंस्टॉलेशन](../install.md)
 - [मॉडल](../models.md)
 - [वॉइस](../voice.md)
+- [डुप्लेक्स सेशन](../duplex.md)
 - [Do और Show me](../modes.md)
 - [कॉन्फ़िगरेशन](../configuration.md)
 - [MCP](../mcp.md) और [Hermes Agent](../hermes.md)

@@ -40,7 +40,7 @@
 <p align="center">
   <a href="#quick-start">Install</a>&nbsp;&nbsp;
   <a href="#demo">Demo</a>&nbsp;&nbsp;
-  <a href="docs/voice.md">Duplex voice</a>&nbsp;&nbsp;
+  <a href="docs/duplex.md">Duplex voice</a>&nbsp;&nbsp;
   <a href="#how-it-works">How it works</a>&nbsp;&nbsp;
   <a href="#models">Models</a>&nbsp;&nbsp;
   <a href="docs/modes.md">Modes</a>&nbsp;&nbsp;
@@ -86,6 +86,12 @@ Start the assistant once:
 localdive up
 ```
 
+Enable Start at login from the tray or menu bar, or run:
+
+```sh
+localdive autostart enable
+```
+
 It stays in the background and keeps listening, like Skydive. Closing the bar hides it. Use the tray or menu bar icon to show it again, mute the microphone, turn voice replies on or off, enable Start at login, or quit.
 
 Then try a task:
@@ -107,7 +113,19 @@ Start `localdive up` once and speak. localdive stays ready in the background and
 - **Correct it.** Give a new instruction during a task and it drops the old one. Your correction becomes the context.
 - **Type when you prefer.** The same field takes a typed request.
 
-Speakers can make localdive hear its own voice. Headphones work best. Read [voice](docs/voice.md) for the settings.
+Speakers can make localdive hear its own voice. Headphones work best. Read [duplex sessions](docs/duplex.md) and [voice](docs/voice.md) for the settings.
+
+<table>
+  <tr>
+    <td width="50%"><img src="docs/assets/overlay/overlay-light-listening@2x.png" alt="localdive listening bar in light mode"></td>
+    <td width="50%"><img src="docs/assets/overlay/overlay-dark-acting@2x.png" alt="localdive acting bar and pointer in dark mode"></td>
+  </tr>
+  <tr>
+    <td align="center"><sub>Listening in light mode</sub></td>
+    <td align="center"><sub>Acting in dark mode</sub></td>
+  </tr>
+</table>
+<p align="center"><sub>Rendered from the built-in FakeSession. The resident bar expands for a request and collapses to an idle orb between requests.</sub></p>
 
 ## Demo
 
@@ -302,6 +320,7 @@ No telemetry. No account. With local endpoints, screenshots, audio and model pro
 - [Install](docs/install.md)
 - [Models](docs/models.md)
 - [Voice](docs/voice.md)
+- [Duplex sessions](docs/duplex.md)
 - [Do and Show me](docs/modes.md)
 - [Configuration](docs/configuration.md)
 - [MCP](docs/mcp.md) and [Hermes Agent](docs/hermes.md)

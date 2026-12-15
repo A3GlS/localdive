@@ -39,7 +39,7 @@
 <p align="center">
   <a href="#schnellstart">Installation</a>&nbsp;&nbsp;
   <a href="#demo">Demo</a>&nbsp;&nbsp;
-  <a href="../voice.md">Duplex-Sprache</a>&nbsp;&nbsp;
+  <a href="../duplex.md">Duplex-Sprache</a>&nbsp;&nbsp;
   <a href="#so-funktioniert-es">Funktionsweise</a>&nbsp;&nbsp;
   <a href="#modelle">Modelle</a>&nbsp;&nbsp;
   <a href="../modes.md">Modi</a>&nbsp;&nbsp;
@@ -85,6 +85,12 @@ Starten Sie den Assistenten einmal:
 localdive up
 ```
 
+Aktivieren Sie den Start bei der Anmeldung im Infobereich oder in der Menüleiste, oder führen Sie Folgendes aus:
+
+```sh
+localdive autostart enable
+```
+
 Wie Skydive läuft er im Hintergrund weiter und hört zu. Das Schließen der Leiste blendet sie nur aus. Über das Symbol im Infobereich oder in der Menüleiste können Sie die Leiste wieder anzeigen, das Mikrofon stummschalten, Sprachantworten ein- oder ausschalten, den Start bei der Anmeldung aktivieren oder localdive beenden.
 
 Probieren Sie anschließend eine Aufgabe aus:
@@ -106,7 +112,19 @@ Starten Sie `localdive up` einmal und sprechen Sie. localdive bleibt im Hintergr
 - **Lässt sich korrigieren.** Eine neue Anweisung während einer Aufgabe verwirft die bisherige Aufgabe und übernimmt Ihre Korrektur als Kontext.
 - **Nimmt auch Texteingaben an.** Dasselbe Feld verarbeitet eine getippte Anfrage.
 
-Über Lautsprecher kann localdive die eigene Stimme hören. Kopfhörer funktionieren am besten. Die Einstellungen stehen in der [Sprachdokumentation](../voice.md).
+Über Lautsprecher kann localdive die eigene Stimme hören. Kopfhörer funktionieren am besten. Die Einstellungen stehen unter [Duplex-Sitzungen](../duplex.md) und [Sprache](../voice.md).
+
+<table>
+  <tr>
+    <td width="50%"><img src="../assets/overlay/overlay-light-listening@2x.png" alt="Zuhörleiste von localdive im hellen Modus"></td>
+    <td width="50%"><img src="../assets/overlay/overlay-dark-acting@2x.png" alt="Aktionsleiste und Zeiger von localdive im dunklen Modus"></td>
+  </tr>
+  <tr>
+    <td align="center"><sub>Zuhören im hellen Modus</sub></td>
+    <td align="center"><sub>Aktion im dunklen Modus</sub></td>
+  </tr>
+</table>
+<p align="center"><sub>Mit der integrierten FakeSession gerendert. Die dauerhafte Leiste wird bei einer Anfrage größer und zwischen Anfragen zu einem kleinen Bereitschaftspunkt.</sub></p>
 
 ## Demo
 
@@ -301,6 +319,7 @@ Keine Telemetrie, kein Konto. Mit lokalen Endpunkten bleiben Bildschirmaufnahmen
 - [Installation](../install.md)
 - [Modelle](../models.md)
 - [Sprache](../voice.md)
+- [Duplex-Sitzungen](../duplex.md)
 - [Ausführen und Zeig es mir](../modes.md)
 - [Konfiguration](../configuration.md)
 - [MCP](../mcp.md) und [Hermes Agent](../hermes.md)

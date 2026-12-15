@@ -43,7 +43,7 @@
 <p align="center">
   <a href="#البدء-السريع">التثبيت</a>&nbsp;&nbsp;
   <a href="#العرض-التوضيحي">العرض</a>&nbsp;&nbsp;
-  <a href="../voice.md">صوت مزدوج الاتجاه</a>&nbsp;&nbsp;
+  <a href="../duplex.md">صوت مزدوج الاتجاه</a>&nbsp;&nbsp;
   <a href="#كيف-يعمل">كيف يعمل</a>&nbsp;&nbsp;
   <a href="#النماذج">النماذج</a>&nbsp;&nbsp;
   <a href="../modes.md">الأوضاع</a>&nbsp;&nbsp;
@@ -89,6 +89,12 @@ localdive doctor
 localdive up
 ```
 
+فعّل التشغيل عند تسجيل الدخول من صينية النظام أو شريط القوائم، أو شغّل:
+
+```sh
+localdive autostart enable
+```
+
 يبقى قيد التشغيل في الخلفية ويواصل الاستماع مثل Skydive. إغلاق الشريط يخفيه فقط. من أيقونة صينية النظام أو شريط القوائم يمكنك إظهاره مجدداً، وكتم الميكروفون، وتشغيل الردود الصوتية أو إيقافها، وتفعيل التشغيل عند تسجيل الدخول، أو إنهاء البرنامج.
 
 جرّب بعدها مهمة:
@@ -110,7 +116,19 @@ localdive do "Open https://github.com/EschatiaLabs/localdive in my browser"
 - **يمكنك تصحيحه.** أعطه تعليمة جديدة أثناء المهمة فيترك السابقة ويستخدم تصحيحك كسياق.
 - **يمكنك الكتابة أيضاً.** يقبل الحقل نفسه طلباً مكتوباً.
 
-قد تجعل مكبرات الصوت localdive يسمع صوته. تعمل سماعات الرأس بصورة أفضل. اقرأ إعدادات [الصوت](../voice.md).
+قد تجعل مكبرات الصوت localdive يسمع صوته. تعمل سماعات الرأس بصورة أفضل. اقرأ إعدادات [الجلسات مزدوجة الاتجاه](../duplex.md) و[الصوت](../voice.md).
+
+<table>
+  <tr>
+    <td width="50%"><img src="../assets/overlay/overlay-light-listening@2x.png" alt="شريط استماع localdive في الوضع الفاتح"></td>
+    <td width="50%"><img src="../assets/overlay/overlay-dark-acting@2x.png" alt="شريط تنفيذ localdive ومؤشره في الوضع الداكن"></td>
+  </tr>
+  <tr>
+    <td align="center"><sub>الاستماع في الوضع الفاتح</sub></td>
+    <td align="center"><sub>التنفيذ في الوضع الداكن</sub></td>
+  </tr>
+</table>
+<p align="center"><sub>عُرضت باستخدام FakeSession المضمّنة. يتسع الشريط المقيم عند ورود طلب وينكمش إلى مؤشر خمول صغير بين الطلبات.</sub></p>
 
 ## العرض التوضيحي
 
@@ -305,6 +323,7 @@ args = ["--from", "localdive @ git+https://github.com/EschatiaLabs/localdive", "
 - [التثبيت](../install.md)
 - [النماذج](../models.md)
 - [الصوت](../voice.md)
+- [الجلسات مزدوجة الاتجاه](../duplex.md)
 - [نفّذ وأرني](../modes.md)
 - [الإعداد](../configuration.md)
 - [MCP](../mcp.md) و[Hermes Agent](../hermes.md)

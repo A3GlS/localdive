@@ -41,7 +41,7 @@
 <p align="center">
   <a href="#দ্রুত-শুরু">ইনস্টল</a>&nbsp;&nbsp;
   <a href="#ডেমো">ডেমো</a>&nbsp;&nbsp;
-  <a href="../voice.md">ডুপ্লেক্স ভয়েস</a>&nbsp;&nbsp;
+  <a href="../duplex.md">ডুপ্লেক্স ভয়েস</a>&nbsp;&nbsp;
   <a href="#কীভাবে-কাজ-করে">কীভাবে কাজ করে</a>&nbsp;&nbsp;
   <a href="#মডেল">মডেল</a>&nbsp;&nbsp;
   <a href="../modes.md">মোড</a>&nbsp;&nbsp;
@@ -87,6 +87,12 @@ localdive doctor
 localdive up
 ```
 
+ট্রে বা মেনু বার থেকে লগইনে চালু হওয়া সক্রিয় করুন, অথবা এই কমান্ড চালান:
+
+```sh
+localdive autostart enable
+```
+
 Skydive-এর মতো এটি ব্যাকগ্রাউন্ডে চলতে এবং শুনতে থাকে। বার বন্ধ করলে শুধু লুকিয়ে যায়। ট্রে বা মেনু বার আইকন থেকে আবার দেখান, মাইক্রোফোন মিউট করুন, ভয়েস উত্তর চালু বা বন্ধ করুন, লগইনে চালু হওয়া সক্রিয় করুন বা অ্যাপ থেকে বেরিয়ে যান।
 
 এরপর একটি কাজ চেষ্টা করুন:
@@ -108,7 +114,19 @@ localdive do "Open https://github.com/EschatiaLabs/localdive in my browser"
 - **সংশোধন করতে পারেন।** কাজ চলার সময় নতুন নির্দেশ দিন। এটি আগের কাজ ছেড়ে আপনার সংশোধনকে প্রসঙ্গ হিসেবে নেবে।
 - **টাইপও করতে পারেন।** একই ঘর লিখিত অনুরোধ নেয়।
 
-স্পিকার ব্যবহার করলে localdive নিজের কণ্ঠ শুনতে পারে। হেডফোনে ভালো ফল পাওয়া যায়। সেটিং জানতে [ভয়েস](../voice.md) নথি পড়ুন।
+স্পিকার ব্যবহার করলে localdive নিজের কণ্ঠ শুনতে পারে। হেডফোনে ভালো ফল পাওয়া যায়। সেটিং জানতে [ডুপ্লেক্স সেশন](../duplex.md) ও [ভয়েস](../voice.md) নথি পড়ুন।
+
+<table>
+  <tr>
+    <td width="50%"><img src="../assets/overlay/overlay-light-listening@2x.png" alt="লাইট মোডে localdive-এর শোনার বার"></td>
+    <td width="50%"><img src="../assets/overlay/overlay-dark-acting@2x.png" alt="ডার্ক মোডে localdive-এর কাজের বার ও পয়েন্টার"></td>
+  </tr>
+  <tr>
+    <td align="center"><sub>লাইট মোডে শোনা</sub></td>
+    <td align="center"><sub>ডার্ক মোডে কাজ</sub></td>
+  </tr>
+</table>
+<p align="center"><sub>অন্তর্ভুক্ত FakeSession দিয়ে রেন্ডার করা হয়েছে। স্থায়ী বার অনুরোধ এলে প্রসারিত হয় এবং অনুরোধের মাঝে ছোট নিষ্ক্রিয় নির্দেশকে সংকুচিত হয়।</sub></p>
 
 ## ডেমো
 
@@ -303,6 +321,7 @@ args = ["--from", "localdive @ git+https://github.com/EschatiaLabs/localdive", "
 - [ইনস্টলেশন](../install.md)
 - [মডেল](../models.md)
 - [ভয়েস](../voice.md)
+- [ডুপ্লেক্স সেশন](../duplex.md)
 - [Do ও Show me](../modes.md)
 - [কনফিগারেশন](../configuration.md)
 - [MCP](../mcp.md) এবং [Hermes Agent](../hermes.md)

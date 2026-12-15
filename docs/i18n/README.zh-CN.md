@@ -41,7 +41,7 @@
 <p align="center">
   <a href="#快速开始">安装</a>&nbsp;&nbsp;
   <a href="#演示">演示</a>&nbsp;&nbsp;
-  <a href="../voice.md">全双工语音</a>&nbsp;&nbsp;
+  <a href="../duplex.md">全双工语音</a>&nbsp;&nbsp;
   <a href="#工作原理">工作原理</a>&nbsp;&nbsp;
   <a href="#模型">模型</a>&nbsp;&nbsp;
   <a href="../modes.md">模式</a>&nbsp;&nbsp;
@@ -87,6 +87,12 @@ localdive doctor
 localdive up
 ```
 
+从系统托盘或菜单栏启用登录时启动，也可以运行：
+
+```sh
+localdive autostart enable
+```
+
 它会像 Skydive 一样常驻后台并持续倾听。关闭浮动栏只会将它隐藏。通过系统托盘或菜单栏图标，可以重新显示浮动栏、将麦克风静音、开关语音回答、启用登录时启动或退出。
 
 接着尝试一个任务：
@@ -108,7 +114,19 @@ localdive do "Open https://github.com/EschatiaLabs/localdive in my browser"
 - **可以纠正。** 在任务进行中给出新指令，它会放弃原任务，并把你的纠正作为上下文。
 - **也可以输入文字。** 同一个输入框可接收键入的请求。
 
-使用扬声器时，localdive 可能会听到自己的声音。使用耳机效果更好。设置说明见[语音文档](../voice.md)。
+使用扬声器时，localdive 可能会听到自己的声音。使用耳机效果更好。设置说明见[全双工会话](../duplex.md)和[语音文档](../voice.md)。
+
+<table>
+  <tr>
+    <td width="50%"><img src="../assets/overlay/overlay-light-listening@2x.png" alt="浅色模式下的 localdive 倾听栏"></td>
+    <td width="50%"><img src="../assets/overlay/overlay-dark-acting@2x.png" alt="深色模式下的 localdive 操作栏和指针"></td>
+  </tr>
+  <tr>
+    <td align="center"><sub>浅色模式下倾听</sub></td>
+    <td align="center"><sub>深色模式下操作</sub></td>
+  </tr>
+</table>
+<p align="center"><sub>使用内置 FakeSession 渲染。常驻栏在收到请求时展开，在请求之间收起为一个小型空闲指示点。</sub></p>
 
 ## 演示
 
@@ -303,6 +321,7 @@ args = ["--from", "localdive @ git+https://github.com/EschatiaLabs/localdive", "
 - [安装](../install.md)
 - [模型](../models.md)
 - [语音](../voice.md)
+- [全双工会话](../duplex.md)
 - [执行与指引模式](../modes.md)
 - [配置](../configuration.md)
 - [MCP](../mcp.md) 与 [Hermes Agent](../hermes.md)
