@@ -17,6 +17,8 @@ _DEFAULTS: dict[str, Any] = {
     "profile": "balanced",
     "max_side": 1280,
     "max_steps": 25,
+    "planner": "decision",
+    "act_min_confidence": 0.6,
     "cursor_speed": 0.2,
     "dry_run": False,
     "allow_risky": False,
@@ -40,7 +42,28 @@ def _profile_data() -> dict[str, Any]:
 
 
 def available_profiles() -> dict[str, Any]:
-    return deepcopy(_profile_data())
+    return {
+        name: deepcopy(profile) for name, profile in _profile_data().items() if name != "deciders"
+    }
+
+
+def available_deciders() -> dict[str, Any]:
+    return deepcopy(_profile_data().get("deciders", {}))
+
+
+def resolve_decider(config: dict[str, Any]) -> dict[str, Any]:
+    selected = config.get("decider", "")
+    if isinstance(selected, dict):
+        settings = deepcopy(selected)
+    elif selected:
+        name = str(selected)
+        settings = available_deciders().get(name, {"runtime": "ollama", "model": name})
+    else:
+        settings = {}
+    brain = config.get("brain", {})
+    settings.setdefault("runtime", brain.get("runtime", "ollama"))
+    settings.setdefault("model", brain.get("model"))
+    return settings
 
 
 def profile_config(name: str) -> dict[str, Any]:
@@ -51,7 +74,7 @@ def profile_config(name: str) -> dict[str, Any]:
     profile = profiles[name]
     config = deepcopy(_DEFAULTS)
     config["profile"] = name
-    for section in ("brain", "eyes", "stt", "tts"):
+    for section in ("brain", "eyes", "stt", "tts", "decider"):
         config[section] = profile[section]
     return config
 

@@ -8,11 +8,14 @@ import numpy as np
 from platformdirs import user_data_dir
 
 from localdive import __version__
+from localdive.a11y.types import ElementSource
+from localdive.agent.decision import DecisionLoop
 from localdive.agent.loop import AgentLoop
-from localdive.config import load_config
+from localdive.config import load_config, resolve_decider
+from localdive.decide.types import Decider
 from localdive.events import EventBus
 from localdive.grounding.grounder import VLMLocator, adapter_for
-from localdive.interfaces import STT, TTS, Actuator, Brain, Grounder, Overlay, Point, Screen
+from localdive.interfaces import STT, TTS, Actuator, Brain, Grounder, Overlay, Point, Screen, Shot
 from localdive.perception.screen import (
     MSSScreen,
     active_window,
@@ -32,6 +35,11 @@ _RUNTIME_URLS = {
 }
 
 
+class _UnavailableGrounder:
+    def locate(self, shot: Shot, target: str) -> Point:
+        return Point(0, 0, found=False, note="No vision model is configured")
+
+
 class Runtime:
     def __init__(
         self,
@@ -47,6 +55,8 @@ class Runtime:
         listener: Callable[[float], tuple[np.ndarray, int]] | None = None,
         bus: EventBus | None = None,
         stop: KillSwitch | None = None,
+        decider: Decider | None = None,
+        elements: ElementSource | None = None,
     ) -> None:
         self.config = config
         self.bus = bus or EventBus()
@@ -59,6 +69,8 @@ class Runtime:
         self._actuator = actuator
         self._brain = brain
         self._grounder = grounder
+        self._decider = decider
+        self._elements = elements
 
     def get_actuator(self) -> Actuator:
         if self._actuator is None:
@@ -72,6 +84,11 @@ class Runtime:
             self._brain = self._make_brain(self.config.get("brain", {}))
         return self._brain
 
+    def get_optional_brain(self) -> Brain | None:
+        if self._brain is None and not self.config.get("brain", {}).get("model"):
+            return None
+        return self.get_brain()
+
     def get_grounder(self) -> Grounder:
         if self._grounder is None:
             eyes = self.config.get("eyes", {})
@@ -79,10 +96,28 @@ class Runtime:
                 brain = self._make_brain(eyes)
                 adapter = adapter_for(str(eyes.get("adapter", "generic-json")))
             else:
-                brain = self.get_brain()
+                optional_brain = self.get_optional_brain()
+                if optional_brain is None:
+                    self._grounder = _UnavailableGrounder()
+                    return self._grounder
+                brain = optional_brain
                 adapter = adapter_for("generic-json")
             self._grounder = VLMLocator(brain, adapter, int(self.config.get("max_side", 1280)))
         return self._grounder
+
+    def get_decider(self) -> Decider:
+        if self._decider is None:
+            from localdive.decide import make_decider
+
+            self._decider = make_decider(resolve_decider(self.config))
+        return self._decider
+
+    def get_elements(self) -> ElementSource:
+        if self._elements is None:
+            from localdive.a11y import make_source
+
+            self._elements = make_source()
+        return self._elements
 
     @staticmethod
     def _make_brain(settings: dict[str, Any]) -> Brain:
@@ -147,9 +182,7 @@ def _get_runtime() -> Runtime:
 def _policy(runtime: Runtime) -> SafetyPolicy:
     return SafetyPolicy(
         yolo=bool(
-            runtime.config.get("allow_risky")
-            or runtime.config.get("yolo")
-            or _risk_allowed.get()
+            runtime.config.get("allow_risky") or runtime.config.get("yolo") or _risk_allowed.get()
         ),
         dry_run=bool(runtime.config.get("dry_run")),
     )
@@ -392,20 +425,42 @@ def run_task(goal: str, mode: str = "do", max_steps: int = 25) -> dict[str, Any]
         runtime = _get_runtime()
         default_log = Path(user_data_dir("localdive")) / "actions.jsonl"
         log_path = Path(str(runtime.config.get("action_log") or default_log))
-        loop = AgentLoop(
-            runtime.get_brain(),
-            runtime.screen,
-            runtime.get_grounder(),
-            runtime.get_actuator(),
-            overlay=runtime.overlay,
-            confirm=_task_confirmer.get(),
-            tts=runtime.tts,
-            bus=runtime.bus,
-            policy=_policy(runtime),
-            stop=runtime.stop,
-            max_side=int(runtime.config.get("max_side", 1280)),
-            log_path=log_path,
-        )
+        planner = str(runtime.config.get("planner", "decision"))
+        if planner not in {"decision", "llm"}:
+            raise ValueError("planner must be 'decision' or 'llm'")
+        if planner == "llm" and mode != "auto":
+            loop: AgentLoop | DecisionLoop = AgentLoop(
+                runtime.get_brain(),
+                runtime.screen,
+                runtime.get_grounder(),
+                runtime.get_actuator(),
+                overlay=runtime.overlay,
+                confirm=_task_confirmer.get(),
+                tts=runtime.tts,
+                bus=runtime.bus,
+                policy=_policy(runtime),
+                stop=runtime.stop,
+                max_side=int(runtime.config.get("max_side", 1280)),
+                log_path=log_path,
+            )
+        else:
+            loop = DecisionLoop(
+                runtime.get_decider(),
+                runtime.get_elements(),
+                runtime.screen,
+                runtime.get_grounder(),
+                runtime.get_actuator(),
+                brain=runtime.get_optional_brain(),
+                overlay=runtime.overlay,
+                confirm=_task_confirmer.get(),
+                tts=runtime.tts,
+                bus=runtime.bus,
+                policy=_policy(runtime),
+                stop=runtime.stop,
+                act_min_confidence=float(runtime.config.get("act_min_confidence", 0.6)),
+                max_side=int(runtime.config.get("max_side", 1280)),
+                log_path=log_path,
+            )
         result = loop.run(goal, mode, max_steps)
         response: dict[str, Any] = {
             "ok": result.ok,

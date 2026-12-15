@@ -227,7 +227,7 @@ class DecisionLoop:
         self._unchanged = 0
         try:
             if normalized == "auto":
-                return self._route(goal)
+                return self._route(goal, max_steps)
             return self._run_actions(goal, normalized, max_steps)
         except StoppedError:
             return self._finish(False, "Task stopped", 0)
@@ -288,7 +288,7 @@ class DecisionLoop:
                     answer = self._ask("What should I do before continuing?", "ask")
                     self._history.append(f"asked user: {'yes' if answer else 'no'}")
                     continue
-                if mode == "do" and not self._authorized(option, snapshot):
+                if mode == "do" and not self._authorized(option, snapshot, text_to_type):
                     return self._finish(False, "Action declined", step, "User declined")
 
                 self._emit_action("planned", option, step)
@@ -309,15 +309,16 @@ class DecisionLoop:
                 return self._finish(False, f"Decision step failed: {exc}", step, str(exc))
         return self._finish(False, f"Reached the {max_steps}-step limit", max_steps)
 
-    def _route(self, request: str) -> AgentResult:
+    def _route(self, request: str, max_steps: int) -> AgentResult:
         try:
             snapshot = self.elements.snapshot()
             options = [
                 ActionOption("act", "carry out the request on the screen", "act"),
                 ActionOption("show", "point at what to use without input", "show"),
-                ActionOption("answer", "answer with a short reply", "answer"),
-                ActionOption("ask", "ask the user one clarifying question", "ask"),
             ]
+            if self.brain is not None:
+                options.append(ActionOption("answer", "answer with a short reply", "answer"))
+            options.append(ActionOption("ask", "ask the user one clarifying question", "ask"))
             question = Question(
                 type="choice",
                 criteria={option.value: option.text for option in options},
@@ -331,9 +332,9 @@ class DecisionLoop:
             if intent == UNKNOWN or field.confidence < self.act_min_confidence:
                 intent = "ask"
             if intent == "act":
-                return self._run_actions(request, "do", 25)
+                return self._run_actions(request, "do", max_steps)
             if intent == "show":
-                return self._run_actions(request, "show", 25)
+                return self._run_actions(request, "show", max_steps)
             if intent == "answer":
                 return self._answer(request, snapshot)
             if intent == "ask":
@@ -459,12 +460,15 @@ class DecisionLoop:
             return "scroll", {"direction": option.kind.removeprefix("scroll_"), "amount": 5}
         return option.kind, {}
 
-    def _authorized(self, option: ActionOption, snapshot: Snapshot) -> bool:
+    def _authorized(
+        self,
+        option: ActionOption,
+        snapshot: Snapshot,
+        text_to_type: str,
+    ) -> bool:
         if self.policy.dry_run:
             return True
-        action, arguments = self._option_action(option, "")
-        if option.kind in {"type", "type_element"}:
-            arguments["text"] = "text"
+        action, arguments = self._option_action(option, text_to_type)
         decision = self.policy.evaluate(action, arguments, f"{snapshot.app} {snapshot.window}")
         if not decision.confirmation_required:
             return True

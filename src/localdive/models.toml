@@ -9,6 +9,10 @@ model = "qwen3.5:2b"
 vision = true
 verified = true
 
+[tiny.decider]
+runtime = "ollama"
+model = "qwen3.5:2b"
+
 [tiny.eyes]
 runtime = "ollama"
 model = "mertkayacs/deixis-0.8b:q4_k_m"
@@ -37,6 +41,10 @@ runtime = "ollama"
 model = "qwen3.5:4b"
 vision = true
 verified = true
+
+[balanced.decider]
+runtime = "ollama"
+model = "qwen3.5:4b"
 
 [balanced.eyes]
 runtime = "ollama"
@@ -68,6 +76,10 @@ model = "qwen3.5:27b"
 vision = true
 verified = true
 
+[max.decider]
+runtime = "ollama"
+model = "qwen3.5:27b"
+
 [max.eyes]
 runtime = "ollama"
 model = "mertkayacs/deixis-4b:q4_k_m"
@@ -97,6 +109,10 @@ model = "hermes3:8b"
 vision = false
 verified = true
 
+[hermes.decider]
+runtime = "ollama"
+model = "hermes3:8b"
+
 [hermes.eyes]
 runtime = "ollama"
 model = "mertkayacs/deixis-4b:q4_k_m"
@@ -114,3 +130,30 @@ engine = "sherpa-onnx"
 model = "csukuangfj/kokoro-int8-multi-lang-v1_1"
 voice = "af_heart"
 verified = true
+
+[deciders.deem-4b]
+runtime = "ollama"
+model = "mertkayacs/deem-4b"
+calibration = "builtin:deem-4b"
+
+[deciders.karar-4b]
+runtime = "ollama"
+model = "mertkayacs/karar-4b"
+calibration = "builtin:karar-4b"
+
+[deciders.wahler-4b]
+runtime = "ollama"
+model = "mertkayacs/wahler-4b"
+calibration = "builtin:wahler-4b"
+
+[deciders."qwen3.5-0.8b"]
+runtime = "ollama"
+model = "qwen3.5:0.8b"
+
+[deciders."qwen3.5-2b"]
+runtime = "ollama"
+model = "qwen3.5:2b"
+
+[deciders."qwen3.5-4b"]
+runtime = "ollama"
+model = "qwen3.5:4b"

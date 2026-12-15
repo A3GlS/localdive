@@ -17,7 +17,8 @@ def call(plugin, name, args):
 def test_screenshot_defaults(plugin, fake_api):
     assert call(plugin, "localdive_screenshot", {}) == {
         "ok": True,
-        "result": {"called": "screenshot", "kwargs": {"monitor": None, "max_side": 1280}}}
+        "result": {"called": "screenshot", "kwargs": {"monitor": None, "max_side": 1280}},
+    }
     assert fake_api == [("screenshot", {"monitor": None, "max_side": 1280})]
 
 
@@ -78,9 +79,16 @@ def test_press_keys(plugin, fake_api):
     assert fake_api == [("press_keys", {"keys": ["ctrl", "s"]})]
 
 
-@pytest.mark.parametrize("args", [
-    {}, {"keys": []}, {"keys": "ctrl+s"}, {"keys": ["ctrl", ""]}, {"keys": ["ctrl", 1]},
-])
+@pytest.mark.parametrize(
+    "args",
+    [
+        {},
+        {"keys": []},
+        {"keys": "ctrl+s"},
+        {"keys": ["ctrl", ""]},
+        {"keys": ["ctrl", 1]},
+    ],
+)
 def test_press_keys_rejects_bad_lists(plugin, fake_api, args):
     payload = call(plugin, "localdive_keys", args)
     assert payload["ok"] is False and "keys" in payload["error"]
@@ -133,10 +141,17 @@ def test_run_task(plugin, fake_api):
     call(plugin, "localdive_run_task", {"goal": "open the report"})
     assert fake_api == [("run_task", {"goal": "open the report", "mode": "do", "max_steps": 25})]
     fake_api.clear()
-    call(plugin, "localdive_run_task",
-         {"goal": "show me the export", "mode": "show", "max_steps": 10})
+    call(
+        plugin,
+        "localdive_run_task",
+        {"goal": "show me the export", "mode": "show", "max_steps": 10},
+    )
     assert fake_api == [
-        ("run_task", {"goal": "show me the export", "mode": "show", "max_steps": 10})]
+        ("run_task", {"goal": "show me the export", "mode": "show", "max_steps": 10})
+    ]
+    fake_api.clear()
+    call(plugin, "localdive_run_task", {"goal": "what is open", "mode": "auto"})
+    assert fake_api == [("run_task", {"goal": "what is open", "mode": "auto", "max_steps": 25})]
 
 
 def test_run_task_rejects_bad_mode(plugin, fake_api):
@@ -182,6 +197,7 @@ def test_non_object_arguments_are_rejected(plugin, fake_api):
 
 def test_extra_hermes_context_keywords_are_ignored(plugin, fake_api):
     payload = json.loads(
-        plugin.tools.HANDLERS["localdive_status"]({}, task_id="t1", session_id="s1"))
+        plugin.tools.HANDLERS["localdive_status"]({}, task_id="t1", session_id="s1")
+    )
     assert payload["ok"] is True
     assert fake_api == [("status", {})]

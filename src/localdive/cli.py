@@ -77,9 +77,7 @@ HEADLESS_POINTER_HINT = "Run `localdive up` to see the pointer on screen."
 def _display_available() -> bool:
     if sys.platform != "linux":
         return True
-    return any(
-        os.environ.get(name) for name in ("DISPLAY", "WAYLAND_DISPLAY", "QT_QPA_PLATFORM")
-    )
+    return any(os.environ.get(name) for name in ("DISPLAY", "WAYLAND_DISPLAY", "QT_QPA_PLATFORM"))
 
 
 def _qt_application() -> Any:
@@ -243,9 +241,19 @@ def do(
     dry_run: bool = typer.Option(False, "--dry-run"),
     yolo: bool = typer.Option(False, "--yolo"),
     profile: str | None = typer.Option(None, "--profile"),
+    planner: str | None = typer.Option(None, "--planner", help="Planner: decision or llm."),
+    decider: str | None = typer.Option(None, "--decider", help="Catalog name or raw Ollama tag."),
 ) -> None:
     """Carry out a task or guide you with live step logs."""
     config = profile_config(profile) if profile else load_config()
+    if planner is not None:
+        if planner not in {"decision", "llm"}:
+            raise typer.BadParameter("planner must be decision or llm")
+        config["planner"] = planner
+    if decider is not None:
+        if not decider.strip():
+            raise typer.BadParameter("decider cannot be empty")
+        config["decider"] = decider.strip()
     config["dry_run"] = dry_run
     config["yolo"] = yolo
     api.configure(config)
@@ -267,6 +275,40 @@ def do(
     finally:
         if temporary is not None:
             _detach_temporary_overlay(runtime, temporary, linger=show)
+
+
+@app.command()
+def run(
+    request: str,
+    dry_run: bool = typer.Option(False, "--dry-run"),
+    yolo: bool = typer.Option(False, "--yolo"),
+    profile: str | None = typer.Option(None, "--profile"),
+    decider: str | None = typer.Option(None, "--decider", help="Catalog name or raw Ollama tag."),
+) -> None:
+    """Route a request to act, show, answer, or ask."""
+    config = profile_config(profile) if profile else load_config()
+    if decider is not None:
+        if not decider.strip():
+            raise typer.BadParameter("decider cannot be empty")
+        config["decider"] = decider.strip()
+    config["dry_run"] = dry_run
+    config["yolo"] = yolo
+    api.configure(config)
+    runtime = api._get_runtime()
+    _attach_live_log(runtime)
+    temporary = _attach_temporary_overlay(runtime)
+    try:
+        with api._with_task_confirmer(_terminal_confirm):
+            result = api.run_task(
+                request,
+                mode="auto",
+                max_steps=int(config.get("max_steps", 25)),
+            )
+        _exit_with_error(result)
+        typer.echo(str(result.get("summary", "Done")))
+    finally:
+        if temporary is not None:
+            _detach_temporary_overlay(runtime, temporary, linger=True)
 
 
 @app.command()
@@ -494,9 +536,10 @@ def _permission_checks() -> list[Check]:
 
 
 def _voice_checks() -> list[Check]:
-    if importlib.util.find_spec("sounddevice") is None or importlib.util.find_spec(
-        "sherpa_onnx"
-    ) is None:
+    if (
+        importlib.util.find_spec("sounddevice") is None
+        or importlib.util.find_spec("sherpa_onnx") is None
+    ):
         return [Check("Voice", False, "Voice extras are missing", 'Install "localdive[voice]".')]
     from localdive.voice import audio
 

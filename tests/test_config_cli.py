@@ -8,7 +8,14 @@ import pytest
 from typer.testing import CliRunner
 
 from localdive import api, cli
-from localdive.config import available_profiles, load_config, profile_config, save_config
+from localdive.config import (
+    available_deciders,
+    available_profiles,
+    load_config,
+    profile_config,
+    resolve_decider,
+    save_config,
+)
 from localdive.events import EventBus
 from localdive.interfaces import Point
 from localdive.providers.detect import RuntimeInfo
@@ -29,9 +36,34 @@ def test_profiles_are_complete_and_verified() -> None:
             assert profile[section]["verified"] is True
         assert profile["brain"]["runtime"] == "ollama"
         assert profile["brain"]["vision"] is (name != "hermes")
+        assert profile["decider"]["model"] == profile["brain"]["model"]
+        assert profile["decider"]["runtime"] == "ollama"
         assert profile["eyes"]["adapter"] == "deixis"
         assert profile["eyes"]["model"].endswith(":q4_k_m")
     assert "one model active" in profiles["tiny"]["description"]
+
+
+def test_decider_catalog_lookup_and_raw_tag() -> None:
+    catalog = available_deciders()
+
+    assert set(catalog) == {
+        "deem-4b",
+        "karar-4b",
+        "wahler-4b",
+        "qwen3.5-0.8b",
+        "qwen3.5-2b",
+        "qwen3.5-4b",
+    }
+    assert resolve_decider({"decider": "deem-4b"}) == {
+        "runtime": "ollama",
+        "model": "mertkayacs/deem-4b",
+        "calibration": "builtin:deem-4b",
+    }
+    assert resolve_decider({"decider": "custom/decider:7b"}) == {
+        "runtime": "ollama",
+        "model": "custom/decider:7b",
+    }
+    assert resolve_decider(profile_config("tiny"))["model"] == "qwen3.5:2b"
 
 
 def test_config_round_trip_and_deep_merge(tmp_path: Path) -> None:
@@ -48,6 +80,9 @@ def test_config_round_trip_and_deep_merge(tmp_path: Path) -> None:
     assert loaded["brain"]["timeout"] == 12
     assert loaded["brain"]["model"] == "qwen3.5:2b"
     assert loaded["eyes"]["adapter"] == "deixis"
+    assert loaded["decider"]["model"] == "qwen3.5:2b"
+    assert loaded["planner"] == "decision"
+    assert loaded["act_min_confidence"] == 0.6
     assert loaded["hotkeys"]["text_box"] == "ctrl+alt+l"
 
 
@@ -156,7 +191,19 @@ def test_do_passes_mode_and_safety_flags(monkeypatch: pytest.MonkeyPatch) -> Non
 
     result = CliRunner().invoke(
         cli.app,
-        ["do", "Guide me", "--show", "--dry-run", "--yolo", "--profile", "hermes"],
+        [
+            "do",
+            "Guide me",
+            "--show",
+            "--dry-run",
+            "--yolo",
+            "--profile",
+            "hermes",
+            "--planner",
+            "llm",
+            "--decider",
+            "deem-4b",
+        ],
     )
 
     assert result.exit_code == 0
@@ -164,8 +211,47 @@ def test_do_passes_mode_and_safety_flags(monkeypatch: pytest.MonkeyPatch) -> Non
     assert captured["mode"] == "show"
     assert captured["max_steps"] == 25
     assert captured["config"]["profile"] == "hermes"
+    assert captured["config"]["planner"] == "llm"
+    assert captured["config"]["decider"] == "deem-4b"
     assert captured["config"]["dry_run"] is True
     assert captured["config"]["yolo"] is True
+
+
+def test_run_command_uses_auto_mode_and_help_lists_new_options(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    captured: dict[str, Any] = {}
+    runtime = SimpleNamespace(bus=EventBus(), overlay=None)
+
+    def configure(config: dict[str, Any]) -> None:
+        captured["config"] = config
+
+    monkeypatch.setattr(api, "configure", configure)
+    monkeypatch.setattr(api, "_get_runtime", lambda: runtime)
+    monkeypatch.setattr(cli, "_attach_temporary_overlay", lambda current: None)
+
+    def run_task(goal: str, mode: str, max_steps: int) -> dict[str, Any]:
+        captured.update(goal=goal, mode=mode, max_steps=max_steps)
+        return {"ok": True, "summary": "Finished"}
+
+    monkeypatch.setattr(api, "run_task", run_task)
+    runner = CliRunner()
+    result = runner.invoke(
+        cli.app,
+        ["run", "What is open?", "--profile", "hermes", "--decider", "custom:7b"],
+    )
+    do_help = runner.invoke(cli.app, ["do", "--help"])
+    run_help = runner.invoke(cli.app, ["run", "--help"])
+
+    assert result.exit_code == 0
+    assert captured["goal"] == "What is open?"
+    assert captured["mode"] == "auto"
+    assert captured["max_steps"] == 25
+    assert captured["config"]["decider"] == "custom:7b"
+    assert "--planner" in do_help.stdout
+    assert "--decider" in do_help.stdout
+    assert "--decider" in run_help.stdout
+    assert "Route a request" in run_help.stdout
 
 
 def test_no_command_runs_up(monkeypatch: pytest.MonkeyPatch) -> None:

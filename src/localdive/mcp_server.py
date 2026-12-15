@@ -2,7 +2,7 @@ import asyncio
 import ipaddress
 import json
 from collections.abc import Callable
-from typing import Any
+from typing import Any, Literal
 
 from mcp.server.fastmcp import Context, FastMCP
 from mcp.types import ImageContent, TextContent
@@ -22,9 +22,7 @@ async def _elicit(ctx: Context, prompt: str) -> bool:
         result = await ctx.elicit(prompt, RiskConfirmation)
     except Exception:
         return False
-    return result.action == "accept" and bool(
-        result.data and result.data.approved
-    )
+    return result.action == "accept" and bool(result.data and result.data.approved)
 
 
 async def _run_action(
@@ -175,7 +173,7 @@ def create_server(
     async def run_task(
         ctx: Context,
         goal: str,
-        mode: str = "do",
+        mode: Literal["do", "show", "auto"] = "do",
         max_steps: int = 25,
     ) -> dict[str, Any]:
         runtime = api._get_runtime()

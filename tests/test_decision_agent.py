@@ -11,6 +11,7 @@ from localdive.agent.decision import DecisionLoop
 from localdive.decide.types import Decision, FieldResult
 from localdive.events import EventBus
 from localdive.interfaces import BrainReply, Point, Shot
+from localdive.safety.policy import SafetyPolicy
 
 
 class FakeDecider:
@@ -138,6 +139,7 @@ def make_loop(
     confirm: Callable[[str], bool] | None = None,
     tts: FakeTTS | None = None,
     bus: EventBus | None = None,
+    policy: SafetyPolicy | None = None,
     log_path: Path | None = None,
 ) -> tuple[DecisionLoop, RecordingActuator, FakeDecider]:
     decider = FakeDecider(choices, confidence)
@@ -153,6 +155,7 @@ def make_loop(
         confirm=confirm,
         tts=tts,
         bus=bus,
+        policy=policy,
         sleep=lambda seconds: None,
         log_path=log_path,
     )
@@ -192,7 +195,12 @@ def test_todo_text_is_typed_once_then_enter_then_done() -> None:
             return "done"
         return "enter"
 
-    loop, actuator, decider = make_loop(source, choose, brain=brain)
+    loop, actuator, decider = make_loop(
+        source,
+        choose,
+        brain=brain,
+        policy=SafetyPolicy(yolo=True),
+    )
 
     def typed(text: str) -> None:
         source.current = snapshot_with(
@@ -318,6 +326,26 @@ def test_unquoted_text_is_requested_once_with_deterministic_limits() -> None:
     assert result.ok
     assert len(brain.calls) == 1
     assert brain.calls[0][2] == {"temperature": 0, "max_tokens": 40}
+
+
+def test_no_brain_router_omits_answer_and_text_stays_empty() -> None:
+    field = Element(0, "textbox", "New task", "", (10, 10, 100, 20), focused=True)
+    source = FakeElements(snapshot_with(field))
+    loop, actuator, decider = make_loop(
+        source,
+        ["ask", "done"],
+        brain=None,
+        confirm=lambda prompt: True,
+    )
+
+    routed = loop.run("What is open?", mode="auto")
+    decided = loop.run("Type hello")
+
+    assert routed.ok
+    assert decided.ok
+    assert set(decider.calls[0][1]) == {"act", "show", "ask"}
+    assert decider.calls[1][0]["text_to_type"] == ""
+    assert actuator.events == []
 
 
 def test_three_unchanged_steps_stop_the_run() -> None:

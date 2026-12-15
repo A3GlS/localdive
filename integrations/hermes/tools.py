@@ -12,7 +12,7 @@ from typing import Any
 
 _BUTTONS = {"left", "right", "middle"}
 _DIRECTIONS = {"up", "down", "left", "right"}
-_MODES = {"do", "show"}
+_MODES = {"do", "show", "auto"}
 
 
 def _json(data: Any) -> str:
@@ -24,7 +24,8 @@ def _api() -> Any:
         from localdive import api
     except Exception as exc:  # localdive missing or broken install
         raise RuntimeError(
-            "localdive is not installed. Install it with: pip install localdive") from exc
+            "localdive is not installed. Install it with: pip install localdive"
+        ) from exc
     return api
 
 
@@ -114,15 +115,20 @@ def click(args: dict) -> Any:
         return _api().click(target=target, button=button, double=double)
     if args.get("x") is None or args.get("y") is None:
         raise ValueError("give a target, or both x and y")
-    return _api().click(x=_int(args, "x", 0, -100_000, 100_000),
-                        y=_int(args, "y", 0, -100_000, 100_000),
-                        button=button, double=double)
+    return _api().click(
+        x=_int(args, "x", 0, -100_000, 100_000),
+        y=_int(args, "y", 0, -100_000, 100_000),
+        button=button,
+        double=double,
+    )
 
 
 def type_text(args: dict) -> Any:
-    return _api().type_text(text=_text(args, "text", required=True),
-                            target=_optional_text(args, "target"),
-                            enter=_flag(args, "enter"))
+    return _api().type_text(
+        text=_text(args, "text", required=True),
+        target=_optional_text(args, "target"),
+        enter=_flag(args, "enter"),
+    )
 
 
 def press_keys(args: dict) -> Any:
@@ -135,9 +141,11 @@ def press_keys(args: dict) -> Any:
 
 
 def scroll(args: dict) -> Any:
-    return _api().scroll(direction=_choice(args, "direction", _DIRECTIONS),
-                         amount=_int(args, "amount", 5, 1, 100),
-                         target=_optional_text(args, "target"))
+    return _api().scroll(
+        direction=_choice(args, "direction", _DIRECTIONS),
+        amount=_int(args, "amount", 5, 1, 100),
+        target=_optional_text(args, "target"),
+    )
 
 
 def open_what(args: dict) -> Any:
@@ -157,9 +165,11 @@ def listen(args: dict) -> Any:
 
 
 def run_task(args: dict) -> Any:
-    return _api().run_task(goal=_text(args, "goal", required=True),
-                           mode=_choice(args, "mode", _MODES, "do"),
-                           max_steps=_int(args, "max_steps", 25, 1, 200))
+    return _api().run_task(
+        goal=_text(args, "goal", required=True),
+        mode=_choice(args, "mode", _MODES, "do"),
+        max_steps=_int(args, "max_steps", 25, 1, 200),
+    )
 
 
 def status(args: dict) -> Any:

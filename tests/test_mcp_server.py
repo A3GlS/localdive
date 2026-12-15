@@ -114,3 +114,29 @@ def test_mcp_elicitation_allow_and_decline(tmp_path: Path) -> None:
             assert actuator.clicks == [(25, 50)]
 
     asyncio.run(scenario())
+
+
+def test_mcp_run_task_accepts_auto(monkeypatch: Any) -> None:
+    calls: list[tuple[str, str, int]] = []
+
+    def fake_run_task(goal: str, mode: str, max_steps: int) -> dict[str, Any]:
+        calls.append((goal, mode, max_steps))
+        return {"ok": True, "summary": "Routed"}
+
+    monkeypatch.setattr(api, "run_task", fake_run_task)
+    server = create_server()
+
+    async def scenario() -> None:
+        async with create_connected_server_and_client_session(server) as session:
+            await session.initialize()
+            tools = await session.list_tools()
+            run_task = next(tool for tool in tools.tools if tool.name == "run_task")
+            assert "auto" in run_task.inputSchema["properties"]["mode"]["enum"]
+            result = await session.call_tool(
+                "run_task",
+                {"goal": "What is open?", "mode": "auto"},
+            )
+            assert structured(result)["ok"]
+
+    asyncio.run(scenario())
+    assert calls == [("What is open?", "auto", 25)]

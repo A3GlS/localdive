@@ -26,6 +26,7 @@ def test_every_command_has_one_line_help() -> None:
     commands = [
         (["up", "--help"], "Start the overlay"),
         (["do", "--help"], "Carry out a task"),
+        (["run", "--help"], "Route a request"),
         (["point", "--help"], "Point at a screen element"),
         (["mcp", "--help"], "Run the MCP server"),
         (["setup", "--help"], "Recommend a profile"),
