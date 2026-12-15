@@ -58,11 +58,27 @@
 
 ثبّت [Ollama](https://ollama.com) 0.12.11 أو إصداراً أحدث وشغّله لاستخدام ملفات تعريف النماذج الافتراضية. يقرأ نموذج القرار قيم logprobs لأول token. بعد ذلك ثبّت localdive.
 
+أسهل طريقة للبدء على أي نظام تشغيل هي npm. يتطلب ذلك [Node.js](https://nodejs.org) 18 أو أحدث، و[uv](https://docs.astral.sh/uv/getting-started/installation/) أو pipx في `PATH`:
+
+```sh
+npx localdive
+```
+
+للاحتفاظ بالأمر `localdive`، ثبّته على مستوى النظام:
+
+```sh
+npm install -g localdive
+```
+
+يتطلب `npx localdive` و`npm install -g localdive` إصدار npm من localdive. وحتى نشره، استخدم أوامر Homebrew أو Scoop أو uv أو pipx أدناه.
+
 ### macOS
 
 ```sh
 brew install eschatialabs/tap/localdive
 ```
+
+إذا كان Node.js مثبتًا، يمكنك بدلًا من ذلك تشغيل `npx localdive` أو `npm install -g localdive`.
 
 ### Windows
 
@@ -71,11 +87,23 @@ scoop bucket add eschatialabs https://github.com/EschatiaLabs/scoop-bucket
 scoop install localdive
 ```
 
+إذا كان Node.js مثبتًا، يمكنك بدلًا من ذلك تشغيل `npx localdive` أو `npm install -g localdive`.
+
 ### Linux
 
 ```sh
 brew install eschatialabs/tap/localdive
 ```
+
+إذا كان Node.js مثبتًا، يمكنك بدلًا من ذلك تشغيل `npx localdive` أو `npm install -g localdive`.
+
+على Debian أو Ubuntu، ثبّت مكتبات الصوت وQt إذا كانت غير موجودة:
+
+```sh
+sudo apt install libportaudio2 libegl1 libgl1 libxkbcommon-x11-0 libxcb-cursor0
+```
+
+استخدم جلسة X11. في Wayland توجد قيود على الإدخال والتقاط الشاشة في هذا الإصدار.
 
 ### أي نظام تشغيل (npm وpnpm وBun)
 

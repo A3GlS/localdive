@@ -56,11 +56,27 @@
 
 デフォルトのモデルプロファイルを使うには、[Ollama](https://ollama.com) 0.12.11以降をインストールして起動します。意思決定モデルは最初のtokenのlogprobsを読み取ります。その後、localdiveをインストールします。
 
+どのOSでも、最も簡単な始め方はnpmです。[Node.js](https://nodejs.org) 18以降と、`PATH`上の[uv](https://docs.astral.sh/uv/getting-started/installation/)またはpipxが必要です：
+
+```sh
+npx localdive
+```
+
+`localdive`コマンドを引き続き使うには、グローバルにインストールします：
+
+```sh
+npm install -g localdive
+```
+
+`npx localdive`と`npm install -g localdive`にはlocaldiveのnpmリリースが必要です。公開されるまでは、以下のHomebrew、Scoop、uv、pipxのコマンドを使ってください。
+
 ### macOS
 
 ```sh
 brew install eschatialabs/tap/localdive
 ```
+
+Node.jsがある場合は、代わりに`npx localdive`または`npm install -g localdive`を実行できます。
 
 ### Windows
 
@@ -69,11 +85,23 @@ scoop bucket add eschatialabs https://github.com/EschatiaLabs/scoop-bucket
 scoop install localdive
 ```
 
+Node.jsがある場合は、代わりに`npx localdive`または`npm install -g localdive`を実行できます。
+
 ### Linux
 
 ```sh
 brew install eschatialabs/tap/localdive
 ```
+
+Node.jsがある場合は、代わりに`npx localdive`または`npm install -g localdive`を実行できます。
+
+DebianまたはUbuntuで音声とQtのライブラリがない場合は、インストールします：
+
+```sh
+sudo apt install libportaudio2 libegl1 libgl1 libxkbcommon-x11-0 libxcb-cursor0
+```
+
+X11セッションを使ってください。このリリースでは、Waylandでの入力と画面キャプチャに制限があります。
 
 ### すべてのOS（npm、pnpm、Bun）
 

@@ -56,11 +56,27 @@
 
 使用默认模型配置前，请安装并启动 [Ollama](https://ollama.com) 0.12.11 或更高版本。决策模型会读取首个 token 的 logprobs。然后安装 localdive。
 
+在任何操作系统上，最简单的开始方式是 npm。它需要 [Node.js](https://nodejs.org) 18 或更高版本，以及 `PATH` 中的 [uv](https://docs.astral.sh/uv/getting-started/installation/) 或 pipx：
+
+```sh
+npx localdive
+```
+
+要保留 `localdive` 命令，请全局安装：
+
+```sh
+npm install -g localdive
+```
+
+`npx localdive` 和 `npm install -g localdive` 需要 localdive 的 npm 版本。在它发布之前，请使用下面的 Homebrew、Scoop、uv 或 pipx 命令。
+
 ### macOS
 
 ```sh
 brew install eschatialabs/tap/localdive
 ```
+
+如果已安装 Node.js，也可以运行 `npx localdive` 或 `npm install -g localdive`。
 
 ### Windows
 
@@ -69,11 +85,23 @@ scoop bucket add eschatialabs https://github.com/EschatiaLabs/scoop-bucket
 scoop install localdive
 ```
 
+如果已安装 Node.js，也可以运行 `npx localdive` 或 `npm install -g localdive`。
+
 ### Linux
 
 ```sh
 brew install eschatialabs/tap/localdive
 ```
+
+如果已安装 Node.js，也可以运行 `npx localdive` 或 `npm install -g localdive`。
+
+在 Debian 或 Ubuntu 上，如果缺少音频和 Qt 库，请安装：
+
+```sh
+sudo apt install libportaudio2 libegl1 libgl1 libxkbcommon-x11-0 libxcb-cursor0
+```
+
+请使用 X11 会话。在此版本中，Wayland 的输入和屏幕捕获存在限制。
 
 ### 任意操作系统（npm、pnpm、Bun）
 

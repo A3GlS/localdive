@@ -4,6 +4,17 @@ localdive supports Windows, macOS and Linux. Python 3.11 or newer is required. T
 
 ## Install
 
+### Any OS with npm
+
+The easiest start on any OS. It needs Node.js 18 or newer and either uv or pipx on `PATH`.
+
+```sh
+npx localdive
+npm install -g localdive
+```
+
+`npx localdive` and `npm install -g localdive` need the localdive npm release. Until it is published, use the Homebrew, Scoop, uv, or pipx commands below.
+
 ### macOS and Linux
 
 ```sh
@@ -29,7 +40,7 @@ uv tool install "localdive[all] @ git+https://github.com/EschatiaLabs/localdive"
 pipx install "localdive[all] @ git+https://github.com/EschatiaLabs/localdive"
 ```
 
-PyPI and npm packages are coming.
+The PyPI package is coming. The npm launcher runs the matching release wheel from GitHub and needs the localdive npm release.
 
 The `all` extra includes the PySide6 overlay, sherpa-onnx voice support, sounddevice and the platform frameworks. The base package includes the CLI, MCP server, local runtime clients, screen capture, actions and agent loop.
 

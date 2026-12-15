@@ -54,11 +54,27 @@
 
 Varsayılan model profilleri için [Ollama](https://ollama.com) 0.12.11 veya daha yeni bir sürümü kurup başlatın. Karar modeli ilk token logproblarını okur. Ardından localdive'ı kurun.
 
+Her işletim sisteminde en kolay başlangıç npm'dir. [Node.js](https://nodejs.org) 18 veya üzeri ve `PATH` üzerinde [uv](https://docs.astral.sh/uv/getting-started/installation/) ya da pipx gerekir:
+
+```sh
+npx localdive
+```
+
+`localdive` komutunu kalıcı olarak kullanmak için sistem genelinde kurun:
+
+```sh
+npm install -g localdive
+```
+
+`npx localdive` ve `npm install -g localdive`, localdive'ın npm sürümünü gerektirir. Yayımlanana kadar aşağıdaki Homebrew, Scoop, uv veya pipx komutlarını kullanın.
+
 ### macOS
 
 ```sh
 brew install eschatialabs/tap/localdive
 ```
+
+Node.js varsa bunun yerine `npx localdive` ya da `npm install -g localdive` çalıştırın.
 
 ### Windows
 
@@ -67,11 +83,23 @@ scoop bucket add eschatialabs https://github.com/EschatiaLabs/scoop-bucket
 scoop install localdive
 ```
 
+Node.js varsa bunun yerine `npx localdive` ya da `npm install -g localdive` çalıştırın.
+
 ### Linux
 
 ```sh
 brew install eschatialabs/tap/localdive
 ```
+
+Node.js varsa bunun yerine `npx localdive` ya da `npm install -g localdive` çalıştırın.
+
+Debian veya Ubuntu'da ses ve Qt kitaplıkları eksikse kurun:
+
+```sh
+sudo apt install libportaudio2 libegl1 libgl1 libxkbcommon-x11-0 libxcb-cursor0
+```
+
+X11 oturumu kullanın. Wayland'de bu sürümde giriş ve ekran yakalama sınırlıdır.
 
 ### Her işletim sistemi (npm, pnpm, Bun)
 

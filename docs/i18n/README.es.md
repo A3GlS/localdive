@@ -56,11 +56,27 @@
 
 Instala e inicia [Ollama](https://ollama.com) 0.12.11 o una versión posterior para usar los perfiles predeterminados. El modelo de decisión lee los logprobs del primer token. Después, instala localdive.
 
+La forma más fácil de empezar en cualquier sistema es npm. Necesita [Node.js](https://nodejs.org) 18 o posterior y [uv](https://docs.astral.sh/uv/getting-started/installation/) o pipx en el `PATH`:
+
+```sh
+npx localdive
+```
+
+Para conservar el comando `localdive`, instálelo de forma global:
+
+```sh
+npm install -g localdive
+```
+
+`npx localdive` y `npm install -g localdive` necesitan la versión npm de localdive. Hasta que se publique, use los comandos de Homebrew, Scoop, uv o pipx de abajo.
+
 ### macOS
 
 ```sh
 brew install eschatialabs/tap/localdive
 ```
+
+Si tiene Node.js, puede ejecutar `npx localdive` o `npm install -g localdive`.
 
 ### Windows
 
@@ -69,11 +85,23 @@ scoop bucket add eschatialabs https://github.com/EschatiaLabs/scoop-bucket
 scoop install localdive
 ```
 
+Si tiene Node.js, puede ejecutar `npx localdive` o `npm install -g localdive`.
+
 ### Linux
 
 ```sh
 brew install eschatialabs/tap/localdive
 ```
+
+Si tiene Node.js, puede ejecutar `npx localdive` o `npm install -g localdive`.
+
+En Debian o Ubuntu, instale las bibliotecas de audio y Qt si faltan:
+
+```sh
+sudo apt install libportaudio2 libegl1 libgl1 libxkbcommon-x11-0 libxcb-cursor0
+```
+
+Use una sesión X11. En Wayland, la entrada y la captura tienen límites en esta versión.
 
 ### Cualquier sistema operativo (npm, pnpm, Bun)
 

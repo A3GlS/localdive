@@ -56,11 +56,27 @@
 
 Sakinisha na uanzishe [Ollama](https://ollama.com) 0.12.11 au toleo jipya zaidi ili kutumia wasifu chaguo-msingi. Modeli ya uamuzi husoma logprobs za token ya kwanza. Kisha sakinisha localdive.
 
+Njia rahisi zaidi ya kuanza kwenye mfumo wowote ni npm. Inahitaji [Node.js](https://nodejs.org) 18 au mpya zaidi, na [uv](https://docs.astral.sh/uv/getting-started/installation/) au pipx kwenye `PATH`:
+
+```sh
+npx localdive
+```
+
+Ili kuendelea kutumia amri ya `localdive`, isakinishe kwa mfumo mzima:
+
+```sh
+npm install -g localdive
+```
+
+`npx localdive` na `npm install -g localdive` zinahitaji toleo la npm la localdive. Hadi litakapochapishwa, tumia amri za Homebrew, Scoop, uv au pipx hapa chini.
+
 ### macOS
 
 ```sh
 brew install eschatialabs/tap/localdive
 ```
+
+Ukiwa na Node.js, unaweza badala yake kuendesha `npx localdive` au `npm install -g localdive`.
 
 ### Windows
 
@@ -69,11 +85,23 @@ scoop bucket add eschatialabs https://github.com/EschatiaLabs/scoop-bucket
 scoop install localdive
 ```
 
+Ukiwa na Node.js, unaweza badala yake kuendesha `npx localdive` au `npm install -g localdive`.
+
 ### Linux
 
 ```sh
 brew install eschatialabs/tap/localdive
 ```
+
+Ukiwa na Node.js, unaweza badala yake kuendesha `npx localdive` au `npm install -g localdive`.
+
+Kwenye Debian au Ubuntu, sakinisha maktaba za sauti na Qt ikiwa hazipo:
+
+```sh
+sudo apt install libportaudio2 libegl1 libgl1 libxkbcommon-x11-0 libxcb-cursor0
+```
+
+Tumia kipindi cha X11. Kwenye Wayland, ingizo na unasa wa skrini vina vikwazo katika toleo hili.
 
 ### Mfumo wowote (npm, pnpm, Bun)
 

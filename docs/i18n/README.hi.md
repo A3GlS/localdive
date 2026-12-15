@@ -56,11 +56,27 @@
 
 डिफ़ॉल्ट मॉडल प्रोफ़ाइल के लिए [Ollama](https://ollama.com) 0.12.11 या नया संस्करण इंस्टॉल करके चलाएँ। निर्णय मॉडल पहले token के logprobs पढ़ता है। इसके बाद localdive इंस्टॉल करें।
 
+किसी भी ऑपरेटिंग सिस्टम पर शुरू करने का सबसे आसान तरीका npm है। इसके लिए [Node.js](https://nodejs.org) 18 या नया और `PATH` में [uv](https://docs.astral.sh/uv/getting-started/installation/) या pipx चाहिए:
+
+```sh
+npx localdive
+```
+
+`localdive` कमांड हमेशा के लिए रखने के लिए इसे पूरे सिस्टम में इंस्टॉल करें:
+
+```sh
+npm install -g localdive
+```
+
+`npx localdive` और `npm install -g localdive` के लिए localdive का npm रिलीज़ चाहिए। इसके प्रकाशित होने तक नीचे दिए गए Homebrew, Scoop, uv या pipx कमांड इस्तेमाल करें।
+
 ### macOS
 
 ```sh
 brew install eschatialabs/tap/localdive
 ```
+
+Node.js होने पर इसके बजाय `npx localdive` या `npm install -g localdive` चला सकते हैं।
 
 ### Windows
 
@@ -69,11 +85,23 @@ scoop bucket add eschatialabs https://github.com/EschatiaLabs/scoop-bucket
 scoop install localdive
 ```
 
+Node.js होने पर इसके बजाय `npx localdive` या `npm install -g localdive` चला सकते हैं।
+
 ### Linux
 
 ```sh
 brew install eschatialabs/tap/localdive
 ```
+
+Node.js होने पर इसके बजाय `npx localdive` या `npm install -g localdive` चला सकते हैं।
+
+Debian या Ubuntu पर ऑडियो और Qt लाइब्रेरी न हों तो उन्हें इंस्टॉल करें:
+
+```sh
+sudo apt install libportaudio2 libegl1 libgl1 libxkbcommon-x11-0 libxcb-cursor0
+```
+
+X11 सेशन इस्तेमाल करें। Wayland पर इस रिलीज़ में इनपुट और स्क्रीन कैप्चर सीमित हैं।
 
 ### कोई भी ऑपरेटिंग सिस्टम (npm, pnpm, Bun)
 
