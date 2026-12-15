@@ -70,6 +70,8 @@ UIA_ROLES: dict[Any, str] = {
     "controltypeslider": "slider",
     "spinner": "textbox",
     "controltypespinner": "textbox",
+    "switch": "switch",
+    "controltypeswitch": "switch",
     "tabitem": "tab",
     "controltypetabitem": "tab",
     "treeitem": "treeitem",
