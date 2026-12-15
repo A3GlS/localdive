@@ -1,0 +1,99 @@
+const test = require("node:test");
+const assert = require("node:assert/strict");
+const fs = require("node:fs");
+const os = require("node:os");
+const path = require("node:path");
+const { spawnSync } = require("node:child_process");
+
+const packageJson = require("../package.json");
+const { buildCommand } = require("../bin/localdive.js");
+
+const launcherPath = path.join(__dirname, "..", "bin", "localdive.js");
+const userArgs = ["mcp", "--allow-risky", "argument with a space"];
+const commandCases = [
+  {
+    tool: "uvx",
+    command: "uvx",
+    args: ["--from", `localdive==${packageJson.version}`, "localdive", ...userArgs],
+    exitCode: 23,
+  },
+  {
+    tool: "uv",
+    command: "uv",
+    args: [
+      "tool",
+      "run",
+      "--from",
+      `localdive==${packageJson.version}`,
+      "localdive",
+      ...userArgs,
+    ],
+    exitCode: 24,
+  },
+  {
+    tool: "pipx",
+    command: "pipx",
+    args: ["run", "--spec", `localdive==${packageJson.version}`, "localdive", ...userArgs],
+    exitCode: 25,
+  },
+];
+
+for (const { tool, command, args, exitCode } of commandCases) {
+  test(`buildCommand builds ${tool} and preserves user arguments`, () => {
+    assert.deepStrictEqual(buildCommand(tool, packageJson.version, userArgs), { command, args });
+  });
+
+  test(
+    `${tool} runs with inherited stdout and returns its exit code`,
+    { skip: process.platform === "win32" },
+    (t) => {
+      const tempDir = fs.mkdtempSync(path.join(os.tmpdir(), "localdive-npm-"));
+      t.after(() => fs.rmSync(tempDir, { recursive: true, force: true }));
+
+      const argsFile = path.join(tempDir, "args.txt");
+      const fakePath = path.join(tempDir, tool);
+      const script = `#!/bin/sh
+printf '%s\\n' "$@" > "$LOCALDIVE_ARGS_FILE"
+printf '${tool} fake stdout\\n'
+exit ${exitCode}
+`;
+      fs.writeFileSync(fakePath, script, { mode: 0o755 });
+
+      const result = spawnSync(process.execPath, [launcherPath, ...userArgs], {
+        env: { ...process.env, PATH: tempDir, LOCALDIVE_ARGS_FILE: argsFile },
+        encoding: "utf8",
+      });
+
+      assert.ifError(result.error);
+      assert.strictEqual(result.status, exitCode);
+      assert.strictEqual(result.stdout, `${tool} fake stdout\n`);
+      assert.strictEqual(result.stderr, "");
+      assert.strictEqual(fs.readFileSync(argsFile, "utf8"), `${args.join("\n")}\n`);
+    },
+  );
+}
+
+test("npm and Python package versions match", () => {
+  const pyprojectPath = path.join(__dirname, "..", "..", "pyproject.toml");
+  const pyproject = fs.readFileSync(pyprojectPath, "utf8");
+  const match = pyproject.match(/^version = "([^"]+)"$/m);
+
+  assert.ok(match, "pyproject.toml has a version line");
+  assert.strictEqual(packageJson.version, match[1]);
+});
+
+test("an empty PATH reports the uv install page on stderr", () => {
+  const result = spawnSync(process.execPath, [launcherPath, "mcp"], {
+    env: { ...process.env, PATH: "" },
+    encoding: "utf8",
+  });
+
+  assert.ifError(result.error);
+  assert.strictEqual(result.status, 1);
+  assert.strictEqual(result.stdout, "");
+  assert.ok(result.stderr.includes("localdive needs uv"));
+  assert.ok(
+    result.stderr.includes("https://docs.astral.sh/uv/getting-started/installation/"),
+  );
+  assert.strictEqual(result.stderr.trim().split(/\r?\n/).length, 2);
+});

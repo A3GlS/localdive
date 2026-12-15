@@ -98,3 +98,19 @@ jobs:
         with:
           args: --offline --no-progress --exclude-path .venv .
           fail: true
+
+  npm-launcher:
+    name: npm launcher ${{ matrix.os }}
+    runs-on: ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest, macos-latest]
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v6
+        with:
+          node-version: "22"
+      - name: Test
+        run: npm test
+        working-directory: npm
