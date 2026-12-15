@@ -1,4 +1,9 @@
-<p align="center"><img src="docs/brand/svg/localdive-mark.svg" alt="localdive" width="96"></p>
+<p align="center">
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="docs/brand/svg/localdive-mark-on-dark.svg">
+    <img src="docs/brand/svg/localdive-mark.svg" alt="localdive" width="96">
+  </picture>
+</p>
 
 # localdive
 
