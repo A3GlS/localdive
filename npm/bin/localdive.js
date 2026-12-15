@@ -5,20 +5,21 @@ const os = require("node:os");
 const { version: packageVersion } = require("../package.json");
 
 function buildCommand(tool, version, args) {
-  const spec = `localdive==${version}`;
+  const wheelUrl = `https://github.com/EschatiaLabs/localdive/releases/download/v${version}/localdive-${version}-py3-none-any.whl`;
+  const uvSpec = `localdive @ ${wheelUrl}`;
 
   switch (tool) {
     case "uvx":
-      return { command: "uvx", args: ["--from", spec, "localdive", ...args] };
+      return { command: "uvx", args: ["--from", uvSpec, "localdive", ...args] };
     case "uv":
       return {
         command: "uv",
-        args: ["tool", "run", "--from", spec, "localdive", ...args],
+        args: ["tool", "run", "--from", uvSpec, "localdive", ...args],
       };
     case "pipx":
       return {
         command: "pipx",
-        args: ["run", "--spec", spec, "localdive", ...args],
+        args: ["run", "--spec", wheelUrl, "localdive", ...args],
       };
     default:
       throw new TypeError(`Unknown launcher tool: ${tool}`);

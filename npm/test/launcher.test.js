@@ -10,11 +10,13 @@ const { buildCommand } = require("../bin/localdive.js");
 
 const launcherPath = path.join(__dirname, "..", "bin", "localdive.js");
 const userArgs = ["mcp", "--allow-risky", "argument with a space"];
+const wheelUrl = `https://github.com/EschatiaLabs/localdive/releases/download/v${packageJson.version}/localdive-${packageJson.version}-py3-none-any.whl`;
+const uvSpec = `localdive @ ${wheelUrl}`;
 const commandCases = [
   {
     tool: "uvx",
     command: "uvx",
-    args: ["--from", `localdive==${packageJson.version}`, "localdive", ...userArgs],
+    args: ["--from", uvSpec, "localdive", ...userArgs],
     exitCode: 23,
   },
   {
@@ -24,7 +26,7 @@ const commandCases = [
       "tool",
       "run",
       "--from",
-      `localdive==${packageJson.version}`,
+      uvSpec,
       "localdive",
       ...userArgs,
     ],
@@ -33,7 +35,7 @@ const commandCases = [
   {
     tool: "pipx",
     command: "pipx",
-    args: ["run", "--spec", `localdive==${packageJson.version}`, "localdive", ...userArgs],
+    args: ["run", "--spec", wheelUrl, "localdive", ...userArgs],
     exitCode: 25,
   },
 ];

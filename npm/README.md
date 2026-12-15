@@ -1,6 +1,6 @@
 # localdive
 
-localdive is the open source alternative to OpenAI Skydive. This package runs the localdive Python CLI from PyPI, pinned to the npm package version.
+localdive is the open source alternative to OpenAI Skydive. This package runs the matching localdive Python CLI wheel from its GitHub release.
 
 Install [uv](https://docs.astral.sh/uv/getting-started/installation/) before using the launcher. It uses `pipx` as a fallback when uv is unavailable.
 
