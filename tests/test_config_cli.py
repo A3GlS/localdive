@@ -206,12 +206,13 @@ def test_point_supports_safety_flags_and_live_log(monkeypatch: pytest.MonkeyPatc
     runtime = SimpleNamespace(bus=EventBus(), overlay=None)
     monkeypatch.setattr(api, "_get_runtime", lambda: runtime)
     monkeypatch.setattr(api, "configure", lambda config: captured.update(config))
+    monkeypatch.setattr(cli, "_attach_temporary_overlay", lambda current: None)
 
     def locate(what: str) -> dict[str, Any]:
         runtime.bus.emit("point", point=Point(4, 5), target=what, note="")
         return {"ok": True, "x": 4, "y": 5}
 
-    monkeypatch.setattr(api, "point", locate)
+    monkeypatch.setattr(api, "locate", locate)
     result = CliRunner().invoke(
         cli.app,
         ["point", "Save", "--dry-run", "--yolo", "--profile", "hermes"],
@@ -224,6 +225,135 @@ def test_point_supports_safety_flags_and_live_log(monkeypatch: pytest.MonkeyPatc
     assert "Locating Save" in result.stdout
     assert "Grounded Save at 4,5" in result.stdout
     assert "Pointed at 4,5" in result.stdout
+
+
+class FakeTemporaryOverlay:
+    def __init__(self) -> None:
+        self.failed = False
+        self.points: list[Point] = []
+        self.closed: list[bool] = []
+
+    def show_point(self, point: Point, label: str = "") -> None:
+        self.points.append(point)
+
+    def close(self, linger: bool = True) -> None:
+        self.closed.append(linger)
+
+
+def test_point_without_running_overlay_uses_temporary_overlay(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    runtime = SimpleNamespace(bus=EventBus(), overlay=None)
+    overlay = FakeTemporaryOverlay()
+    monkeypatch.setattr(api, "configure", lambda config: None)
+    monkeypatch.setattr(api, "_get_runtime", lambda: runtime)
+
+    def attach(current: SimpleNamespace) -> FakeTemporaryOverlay:
+        current.overlay = overlay
+        return overlay
+
+    monkeypatch.setattr(cli, "_attach_temporary_overlay", attach)
+    monkeypatch.setattr(
+        api,
+        "locate",
+        lambda what: {
+            "ok": True,
+            "x": 20,
+            "y": 30,
+            "box": (10, 20, 30, 40),
+            "note": "Save button",
+        },
+    )
+
+    result = CliRunner().invoke(cli.app, ["point", "Save"])
+
+    assert result.exit_code == 0
+    assert [(point.x, point.y, point.box) for point in overlay.points] == [
+        (20, 30, (10, 20, 30, 40))
+    ]
+    assert overlay.closed == [True]
+    assert "Run `localdive up`" not in result.stdout
+
+
+def test_point_headless_prints_coordinates_box_and_up_hint(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    runtime = SimpleNamespace(bus=EventBus(), overlay=None)
+    monkeypatch.setattr(api, "configure", lambda config: None)
+    monkeypatch.setattr(api, "_get_runtime", lambda: runtime)
+    monkeypatch.setattr(cli, "_attach_temporary_overlay", lambda current: None)
+    monkeypatch.setattr(
+        api,
+        "locate",
+        lambda what: {
+            "ok": True,
+            "x": 20,
+            "y": 30,
+            "box": (10, 20, 30, 40),
+            "note": "",
+        },
+    )
+
+    result = CliRunner().invoke(cli.app, ["point", "Save"])
+
+    assert result.exit_code == 0
+    assert "Pointed at 20,30" in result.stdout
+    assert "Target box: (10, 20, 30, 40)" in result.stdout
+    assert "Run `localdive up` to see the pointer on screen." in result.stdout
+
+
+def test_do_show_without_running_overlay_uses_temporary_overlay(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    runtime = SimpleNamespace(bus=EventBus(), overlay=None)
+    overlay = FakeTemporaryOverlay()
+    monkeypatch.setattr(api, "configure", lambda config: None)
+    monkeypatch.setattr(api, "_get_runtime", lambda: runtime)
+
+    def attach(current: SimpleNamespace) -> FakeTemporaryOverlay:
+        current.overlay = overlay
+        return overlay
+
+    def run_task(goal: str, mode: str, max_steps: int) -> dict[str, Any]:
+        point = Point(20, 30, box=(10, 20, 30, 40))
+        runtime.bus.emit("point", point=point, target="Save", note="")
+        runtime.overlay.show_point(point)
+        return {"ok": True, "summary": "Finished"}
+
+    monkeypatch.setattr(cli, "_attach_temporary_overlay", attach)
+    monkeypatch.setattr(api, "run_task", run_task)
+
+    result = CliRunner().invoke(cli.app, ["do", "Guide me", "--show"])
+
+    assert result.exit_code == 0
+    assert len(overlay.points) == 1
+    assert overlay.closed == [True]
+    assert "Run `localdive up`" not in result.stdout
+
+
+def test_do_show_headless_prints_box_and_up_hint(monkeypatch: pytest.MonkeyPatch) -> None:
+    runtime = SimpleNamespace(bus=EventBus(), overlay=None)
+    monkeypatch.setattr(api, "configure", lambda config: None)
+    monkeypatch.setattr(api, "_get_runtime", lambda: runtime)
+    monkeypatch.setattr(cli, "_attach_temporary_overlay", lambda current: None)
+
+    def run_task(goal: str, mode: str, max_steps: int) -> dict[str, Any]:
+        runtime.bus.emit(
+            "point",
+            point=Point(20, 30, box=(10, 20, 30, 40)),
+            target="Save",
+            note="",
+        )
+        return {"ok": True, "summary": "Finished"}
+
+    monkeypatch.setattr(api, "run_task", run_task)
+
+    result = CliRunner().invoke(cli.app, ["do", "Guide me", "--show"])
+
+    assert result.exit_code == 0
+    assert "Grounded Save at 20,30" in result.stdout
+    assert "Target box: (10, 20, 30, 40)" in result.stdout
+    assert "Run `localdive up` to see the pointer on screen." in result.stdout
 
 
 def test_models_pull_runs_ollama_for_each_profile_model(

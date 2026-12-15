@@ -5,6 +5,7 @@ import shlex
 import shutil
 import subprocess
 import sys
+import time
 from dataclasses import dataclass
 from typing import Any
 
@@ -18,6 +19,7 @@ from localdive.config import (
     profile_config,
     save_config,
 )
+from localdive.interfaces import Point
 from localdive.providers.detect import detect_runtimes
 
 app = typer.Typer(help="The open source alternative to OpenAI Skydive.", no_args_is_help=False)
@@ -57,6 +59,123 @@ def _exit_with_error(result: dict[str, Any]) -> None:
     raise typer.Exit(1)
 
 
+TEMPORARY_POINTER_SECONDS = 3.0
+HEADLESS_POINTER_HINT = "Run `localdive up` to see the pointer on screen."
+
+
+def _display_available() -> bool:
+    if sys.platform != "linux":
+        return True
+    return any(
+        os.environ.get(name) for name in ("DISPLAY", "WAYLAND_DISPLAY", "QT_QPA_PLATFORM")
+    )
+
+
+def _qt_application() -> Any:
+    from PySide6.QtWidgets import QApplication
+
+    return QApplication.instance() or QApplication([])
+
+
+class _TemporaryOverlay:
+    def __init__(self, application: Any, pointer: Any) -> None:
+        self._application = application
+        self._pointer = pointer
+        self._shown = False
+        self.failed = False
+
+    def _fail(self) -> None:
+        self.failed = True
+        try:
+            self._pointer.clear()
+            self._application.processEvents()
+        except Exception:
+            pass
+
+    def show_point(self, point: Point, label: str = "") -> None:
+        if self.failed:
+            return
+        try:
+            self._pointer.show_point(point.x, point.y, label or point.note)
+            if point.box is not None:
+                self._pointer.show_box(point.box, label or point.note)
+            self._shown = True
+            self._application.processEvents()
+        except Exception:
+            self._fail()
+
+    def show_box(self, box: tuple[int, int, int, int], label: str = "") -> None:
+        if self.failed:
+            return
+        try:
+            self._pointer.show_box(box, label)
+            self._shown = True
+            self._application.processEvents()
+        except Exception:
+            self._fail()
+
+    def clear(self) -> None:
+        if self.failed:
+            return
+        try:
+            self._pointer.clear()
+            self._application.processEvents()
+        except Exception:
+            self._fail()
+
+    def set_status(self, status: str) -> None:
+        pass
+
+    def ask_confirm(self, prompt: str) -> bool:
+        return typer.confirm(prompt, default=False)
+
+    def close(self, linger: bool = True) -> None:
+        if self.failed:
+            return
+        try:
+            if linger and self._shown:
+                deadline = time.monotonic() + TEMPORARY_POINTER_SECONDS
+                while time.monotonic() < deadline:
+                    self._application.processEvents()
+                    time.sleep(0.02)
+            self._pointer.clear()
+            self._application.processEvents()
+        except Exception:
+            self._fail()
+
+
+def _attach_temporary_overlay(runtime: api.Runtime) -> _TemporaryOverlay | None:
+    if runtime.overlay is not None or not _display_available():
+        return None
+    try:
+        application = _qt_application()
+        from localdive.overlay.pointer import PointerOverlay
+
+        pointer = PointerOverlay()
+        pointer.sync_screens()
+    except Exception:
+        return None
+    overlay = _TemporaryOverlay(application, pointer)
+    runtime.overlay = overlay
+    return overlay
+
+
+def _detach_temporary_overlay(
+    runtime: api.Runtime,
+    overlay: _TemporaryOverlay,
+    *,
+    linger: bool,
+) -> None:
+    if runtime.overlay is overlay:
+        runtime.overlay = None
+    overlay.close(linger=linger)
+
+
+def _echo_target_box(box: Any) -> None:
+    if box is not None:
+        typer.echo(f"Target box: {tuple(box)}")
+
+
 def _attach_live_log(runtime: api.Runtime) -> None:
     def step(**data: Any) -> None:
         typer.echo(f"Step {data['step']}/{data['max_steps']}")
@@ -69,6 +188,7 @@ def _attach_live_log(runtime: api.Runtime) -> None:
         located = data["point"]
         if located.found:
             typer.echo(f"Grounded {data['target']} at {located.x},{located.y}")
+            _echo_target_box(located.box)
 
     runtime.bus.on("step", step)
     runtime.bus.on("action", action)
@@ -95,15 +215,24 @@ def do(
     config["dry_run"] = dry_run
     config["yolo"] = yolo
     api.configure(config)
-    _attach_live_log(api._get_runtime())
-    with api._with_task_confirmer(_terminal_confirm):
-        result = api.run_task(
-            task,
-            mode="show" if show else "do",
-            max_steps=int(config.get("max_steps", 25)),
-        )
-    _exit_with_error(result)
-    typer.echo(str(result.get("summary", "Done")))
+    runtime = api._get_runtime()
+    _attach_live_log(runtime)
+    had_overlay = runtime.overlay is not None
+    temporary = _attach_temporary_overlay(runtime) if show and not had_overlay else None
+    try:
+        with api._with_task_confirmer(_terminal_confirm):
+            result = api.run_task(
+                task,
+                mode="show" if show else "do",
+                max_steps=int(config.get("max_steps", 25)),
+            )
+        _exit_with_error(result)
+        typer.echo(str(result.get("summary", "Done")))
+        if show and not had_overlay and (temporary is None or temporary.failed):
+            typer.echo(HEADLESS_POINTER_HINT)
+    finally:
+        if temporary is not None:
+            _detach_temporary_overlay(runtime, temporary, linger=show)
 
 
 @app.command()
@@ -118,11 +247,30 @@ def point(
     config["dry_run"] = dry_run
     config["yolo"] = yolo
     api.configure(config)
-    _attach_live_log(api._get_runtime())
-    typer.echo(f"Locating {what}")
-    result = api.point(what)
-    _exit_with_error(result)
-    typer.echo(f"Pointed at {result['x']},{result['y']}")
+    runtime = api._get_runtime()
+    _attach_live_log(runtime)
+    had_overlay = runtime.overlay is not None
+    temporary = _attach_temporary_overlay(runtime) if not had_overlay else None
+    try:
+        typer.echo(f"Locating {what}")
+        result = api.locate(what)
+        _exit_with_error(result)
+        box = result.get("box")
+        located = Point(
+            int(result["x"]),
+            int(result["y"]),
+            box=tuple(box) if box is not None else None,
+            note=str(result.get("note") or ""),
+        )
+        if runtime.overlay is not None:
+            runtime.overlay.show_point(located, located.note)
+        typer.echo(f"Pointed at {located.x},{located.y}")
+        _echo_target_box(located.box)
+        if not had_overlay and (temporary is None or temporary.failed):
+            typer.echo(HEADLESS_POINTER_HINT)
+    finally:
+        if temporary is not None:
+            _detach_temporary_overlay(runtime, temporary, linger=True)
 
 
 @app.command()
