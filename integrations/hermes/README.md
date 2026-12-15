@@ -44,14 +44,20 @@ hermes plugins install localdive
 - `localdive_point`: draw a ring or box and explain, without clicking. The Show me action.
 - `localdive_say`: speak text out loud with the local voice.
 - `localdive_listen`: record the microphone and return the transcript.
-- `localdive_run_task`: hand a whole goal to localdive's own agent loop, in Do or Show me mode.
+- `localdive_run_task`: hand a whole goal to localdive's decision loop, in Do or Show me mode, or route it with `auto`.
 - `localdive_status`: setup state, providers, models and overlay.
 
 ## Modes
 
+Each task step captures the screen and reads the OS accessibility tree. A decision model scores labeled actions in
+one forward pass and returns a probability. At or above `act_min_confidence`, localdive acts after the safety policy.
+Below it, localdive asks the user. Accessible elements supply targets, with Deixis as the visual fallback. The brain
+writes replies, text to type and spoken status lines.
+
 - Do: localdive carries out the task: click, type, scroll, open apps.
 - Show me: localdive points at the element, draws a ring or box and explains the next step out loud. It never
   clicks in this mode.
+- Auto: one routing decision chooses `act`, `show`, `answer` or `ask` before localdive follows that route.
 
 ## Safety
 

@@ -27,7 +27,7 @@
 
 ## Quick start
 
-Install and start [Ollama](https://ollama.com) for the default model profiles. Then install localdive with one command.
+Install and start [Ollama](https://ollama.com) 0.12.11 or newer for the default model profiles. The decider reads first-token logprobs. Then install localdive with one command.
 
 ### macOS and Linux
 
@@ -67,6 +67,7 @@ Read the [installation guide](docs/install.md) for OS permissions, X11 and Wayla
 
 ## What it does
 
+- **Decision loop** picks each action with one forward pass and a probability. The brain writes replies, text to type and spoken status lines.
 - **Do mode** carries out a task. It can click, type, scroll, drag, open apps and press keys.
 - **Show me mode** points at the right control, draws a ring or box and explains the next step. It never clicks in this mode.
 - **Voice** supports push-to-talk, local speech recognition, spoken replies and interruption.
@@ -86,7 +87,21 @@ localdive do "Show me where to change the wallpaper" --show
 localdive point "the Save button"
 ```
 
+Route one request to `act`, `show`, `answer` or `ask`:
+
+```sh
+localdive run "Show me where to change the wallpaper"
+```
+
 Read [Do and Show me](docs/modes.md), [voice](docs/voice.md) and [safety](docs/safety.md).
+
+## How it works
+
+Each step captures the screen and reads the OS accessibility tree. UI Automation, AX and AT-SPI supply element names, roles, values and boxes on Windows, macOS and Linux. A decision model scores a short list of labeled actions in one forward pass, and localdive reads the probabilities from the first answer token.
+
+At or above `act_min_confidence`, localdive acts after the safety policy. Below it, localdive asks you. Accessible element boxes supply targets, with Deixis as the visual fallback. The language model writes answers, unquoted text to type and spoken status lines. After each action, localdive checks for a screen change before the next decision.
+
+The older language-model tool-call loop remains available with `--planner llm`. See [architecture](docs/architecture.md) and [configuration](docs/configuration.md).
 
 ## localdive and Skydive
 
@@ -97,7 +112,7 @@ This comparison uses the launch facts published on December 14, 2026. localdive 
 | Platforms | Windows, macOS, Linux | ChatGPT desktop app for macOS at launch |
 | Price | Free, Apache-2.0 | Pro plans at $100 or $500 per month; Business Premium users are also eligible |
 | Regions | No region lock | Pro rollout excludes the EEA, UK and Switzerland at launch |
-| Models | Local models on your machine | OpenAI GPT-6 family in the cloud |
+| Models | A local decision model picks actions; language and grounding models handle words and targets | OpenAI GPT-6 family in the cloud |
 | Screen and audio | Stay on your machine with local endpoints | Screen images and audio stream to OpenAI |
 | Open source | Apache-2.0 | No source release is listed in the cited launch facts |
 | MCP | Local MCP server, plus a Hermes Agent plugin | No MCP interface is listed in the cited launch facts |
@@ -106,9 +121,9 @@ The products make different trade-offs. See the [sourced comparison](docs/compar
 
 ## Models
 
-Profiles in `src/localdive/models.toml` pair a brain with a grounding model. These tags are the values shipped in the code.
+Profiles in `src/localdive/models.toml` select a brain model and a grounding model. The brain model is also the default decider, so the decision loop needs no extra download. These tags are the values shipped in the code.
 
-| Profile | Hardware guide | Brain | Eyes |
+| Profile | Hardware guide | Brain and default decider | Eyes |
 |---|---|---|---|
 | `tiny` | CPU, 8 GB RAM | `qwen3.5:2b` | `mertkayacs/deixis-0.8b:q4_k_m` |
 | `balanced` | 16 GB RAM | `qwen3.5:4b` | `mertkayacs/deixis-4b:q4_k_m` |
@@ -120,7 +135,7 @@ localdive models list
 localdive models pull balanced
 ```
 
-You can also point the brain and eyes at any OpenAI-compatible server. See [models](docs/models.md) and [configuration](docs/configuration.md) for endpoint and adapter settings.
+You can also point the brain and eyes at any OpenAI-compatible server. A custom decider endpoint must return first-token logprobs. See [models](docs/models.md) and [configuration](docs/configuration.md) for endpoint, decider and adapter settings.
 
 ## Use it from your agent
 
@@ -258,7 +273,7 @@ Yes. Standard Windows apps are supported. To control an elevated app, localdive 
 
 ### Which models does it need?
 
-The default profiles pair Qwen or Hermes with Deixis through Ollama. Voice uses sherpa-onnx models. You can configure another model served through an OpenAI-compatible endpoint.
+The default profiles use Qwen or Hermes as the brain and default decider, with Deixis eyes through Ollama. The decider reuses the brain model, so no extra download is needed. Voice uses sherpa-onnx models. You can configure another model served through an OpenAI-compatible endpoint.
 
 ### Does anything leave my computer?
 

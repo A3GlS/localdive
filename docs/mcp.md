@@ -38,10 +38,10 @@ localdive doctor
 | `point` | `target`, `note=""` | Draw a pointer without clicking |
 | `say` | `text` | Speak through the attached local voice |
 | `listen` | `seconds=8` | Record and transcribe the microphone |
-| `run_task` | `goal`, `mode="do"`, `max_steps=25` | Run the local agent loop |
+| `run_task` | `goal`, `mode="do"`, `max_steps=25` | Run the decision loop; modes are `do`, `show` and `auto` |
 | `status` | None | Version, profile, stop state, overlay and voice state |
 
-Give `click` either a target or both coordinates. Use Show mode through `run_task` with `mode="show"` to remove input actions from the agent registry.
+Give `click` either a target or both coordinates. Use `mode="show"` to remove input actions from the decision options. Use `mode="auto"` to make one routing decision among `act`, `show`, `answer` and `ask` before localdive follows that route.
 
 ## Client configuration
 

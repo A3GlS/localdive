@@ -50,7 +50,7 @@ The catalog draft is `integrations/hermes/plugin-catalog-localdive.yaml`. Its co
 | `localdive_point` | Draw a ring or box with an optional note |
 | `localdive_say` | Speak through the local voice |
 | `localdive_listen` | Record the microphone and return a transcript |
-| `localdive_run_task` | Run a goal in Do or Show mode |
+| `localdive_run_task` | Run a goal in Do or Show mode, or route it with `auto` |
 | `localdive_status` | Report version, profile, stop, overlay and voice state |
 
 Ask Hermes to take a screenshot or point at a safe target first. Risky actions use localdive's confirmation policy.

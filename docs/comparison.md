@@ -11,7 +11,7 @@ The Skydive rows are limited to the launch facts in the product design.
 | Launch platform | Windows, macOS, Linux | ChatGPT desktop app for macOS |
 | Price | Free, Apache-2.0 | Pro plans at $100 or $500 per month; Business Premium users are also eligible |
 | Regions | No region lock | Pro rollout excludes the EEA, UK and Switzerland at launch |
-| Model execution | Your machine with local endpoints | OpenAI GPT-6 family in the cloud |
+| Model execution | A local decision model picks actions; language and grounding models handle words and targets | OpenAI GPT-6 family in the cloud |
 | Data path | Local screen and audio processing with local endpoints | Screen images and audio stream to OpenAI |
 | Source | Apache-2.0 | No source release is listed in the cited launch facts |
 | Agent integration | MCP server and Hermes Agent plugin | No MCP interface is listed in the cited launch facts |

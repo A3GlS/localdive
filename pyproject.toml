@@ -5,13 +5,14 @@ build-backend = "hatchling.build"
 [project]
 name = "localdive"
 version = "0.1.0"
-description = "The open source alternative to OpenAI Skydive. Local models see your screen, point, click, type, listen and talk. Windows, macOS, Linux."
+description = "The open source alternative to OpenAI Skydive. Local decision, grounding, language and voice models for Windows, macOS and Linux."
 dynamic = ["readme"]
 license = "Apache-2.0"
 requires-python = ">=3.11"
 authors = [{ name = "Mert Kaya" }]
 keywords = [
   "computer use",
+  "decision model",
   "skydive alternative",
   "local AI",
   "MCP",

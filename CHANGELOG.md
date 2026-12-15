@@ -2,7 +2,14 @@
 
 All notable changes to localdive are recorded here. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and versioning follows [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
-## Unreleased
+## [Unreleased]
+
+### Added
+
+- Decision loop with one forward pass per action, first-token probabilities, optional fitted calibration and a confidence gate that acts or asks.
+- OS accessibility snapshots through UI Automation, AX and AT-SPI, with Deixis as the visual target fallback.
+- `localdive run` request routing across `act`, `show`, `answer` and `ask`.
+- `--planner decision|llm`, with the older language-model tool-call loop available through `llm`.
 
 ### Fixed
 
