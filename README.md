@@ -7,9 +7,9 @@
 
 <h1 align="center">localdive</h1>
 
-<p align="center"><strong>The open source alternative to OpenAI Skydive.</strong></p>
+<p align="center"><strong>Audio computer use for Mac, Windows and Linux.</strong></p>
 
-<p align="center">localdive sees your screen, points, clicks, types, listens and talks back with local models on Windows, macOS and Linux.</p>
+<p align="center">localdive is the open source alternative to OpenAI Skydive. You talk, it listens, looks at your screen, clicks and types, and talks back with local models on your own machine.</p>
 
 <!-- mcp-name: io.github.EschatiaLabs/localdive -->
 <!-- Restore the PyPI badge after the first PyPI release. -->
@@ -67,7 +67,7 @@ Read the [installation guide](docs/install.md) for OS permissions, X11 and Wayla
 
 ## What it does
 
-- **Decision loop** picks each action with one forward pass and a probability. The brain writes replies, text to type and spoken status lines.
+- **Decision loop** picks each action with one forward pass and a probability. The optional brain writes replies, text to type and spoken status lines.
 - **Do mode** carries out a task. It can click, type, scroll, drag, open apps and press keys.
 - **Show me mode** points at the right control, draws a ring or box and explains the next step. It never clicks in this mode.
 - **Voice** supports push-to-talk, local speech recognition, spoken replies and interruption.
@@ -97,11 +97,18 @@ Read [Do and Show me](docs/modes.md), [voice](docs/voice.md) and [safety](docs/s
 
 ## How it works
 
-Each step captures the screen and reads the OS accessibility tree. UI Automation, AX and AT-SPI supply element names, roles, values and boxes on Windows, macOS and Linux. A decision model scores a short list of labeled actions in one forward pass, and localdive reads the probabilities from the first answer token.
+localdive has four local parts. Each one is swappable, and you can use any subset:
 
-At or above `act_min_confidence`, localdive acts after the safety policy. Below it, localdive asks you. Accessible element boxes supply targets, with Deixis as the visual fallback. The language model writes answers, unquoted text to type and spoken status lines. After each action, localdive checks for a screen change before the next decision.
+1. **Voice, optional:** VoxCPM provides speech and voice cloning. The lighter sherpa-onnx path uses Kokoro or Piper to speak and Moonshine to listen. You can type instead.
+2. **Deixis, the clicker and pointer:** sees the screen and points at or clicks the target.
+3. **Decision model:** picks each action. Choose Deem-4B for English, Karar-4B for Turkish, Wähler-4B for German, a stock Qwen model or another model with logprobs.
+4. **Language model, optional:** writes spoken or written answers, text to type and assistant replies.
 
-The older language-model tool-call loop remains available with `--planner llm`. See [architecture](docs/architecture.md) and [configuration](docs/configuration.md).
+Use all four as a voice assistant that works your computer, or run only the clicker (Deixis plus a decision model) from the CLI, an MCP client or Hermes.
+
+For each action, localdive captures the screen and reads the OS accessibility tree. The decision model scores a short list of labeled actions in one forward pass, and localdive reads the probabilities from the first answer token. At or above `act_min_confidence`, localdive acts after the safety policy. Below it, localdive asks you. Accessible element boxes supply targets, with Deixis as the visual fallback. After each action, localdive checks for a screen change before the next decision.
+
+The older language-model tool-call loop remains available with `--planner llm`. See [models](docs/models.md), [architecture](docs/architecture.md) and [configuration](docs/configuration.md).
 
 ## localdive and Skydive
 
