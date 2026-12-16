@@ -15,6 +15,7 @@ from localdive.a11y.base import (
     normalize_role,
 )
 from localdive.a11y.types import Element, Snapshot
+from localdive.perception.windows import Window, WindowSource, make_windows
 
 _CHECKED_ROLES = {"checkbox", "radio", "switch"}
 _VALUE_ROLES = {"combobox", "slider", "textbox"}
@@ -24,100 +25,70 @@ _PERMISSION_NOTE = (
 )
 
 
-def _load_ax() -> tuple[Any, Any]:
-    from AppKit import NSWorkspace
-    from ApplicationServices import (  # type: ignore[attr-defined]
-        AXIsProcessTrusted,
-        AXUIElementCopyAttributeValue,
-        AXUIElementCreateApplication,
-        AXValueGetValue,
-        kAXValueTypeCGPoint,
-        kAXValueTypeCGSize,
-    )
+def _load_ax() -> Any:
+    import ApplicationServices
 
-    services = {
-        "AXIsProcessTrusted": AXIsProcessTrusted,
-        "AXUIElementCopyAttributeValue": AXUIElementCopyAttributeValue,
-        "AXUIElementCreateApplication": AXUIElementCreateApplication,
-        "AXValueGetValue": AXValueGetValue,
-        "kAXValueTypeCGPoint": kAXValueTypeCGPoint,
-        "kAXValueTypeCGSize": kAXValueTypeCGSize,
-    }
-    return NSWorkspace, services
+    return ApplicationServices
+
+
+def _window_id(element: Any) -> int:
+    from localdive.perception.macos import window_id
+
+    return window_id(element)
 
 
 class AxSource:
-    """Read the frontmost application's focused accessibility window."""
+    """Read the accessibility tree of one window."""
 
     def __init__(
         self,
-        workspace: Any | None = None,
-        services: Any | None = None,
+        windows: WindowSource | None = None,
         *,
-        origin: tuple[int, int] = (0, 0),
-        scale: float = 1.0,
         clock: Callable[[], float] | None = None,
     ) -> None:
-        if workspace is None or services is None:
-            workspace, services = _load_ax()
-        self._workspace = workspace
-        self._services = services
-        self._origin = origin
-        self._scale = scale
+        self._services = _load_ax()
+        self._windows = windows or make_windows()
         self._clock = clock or time.monotonic
 
-    def snapshot(self, max_elements: int = 200, timeout_s: float = 1.5) -> Snapshot:
+    def snapshot(
+        self,
+        max_elements: int = 200,
+        timeout_s: float = 1.5,
+        window: Window | None = None,
+    ) -> Snapshot:
+        if not self._services.AXIsProcessTrusted():
+            return Snapshot(app="", window="", elements=(), source="none", note=_PERMISSION_NOTE)
+        window = window or self._windows.target()
+        if window is None:
+            return Snapshot(app="", window="", elements=(), source="ax", note="no window is open")
         try:
-            if not self._call("AXIsProcessTrusted"):
-                return Snapshot(
-                    app="", window="", elements=(), source="none", note=_PERMISSION_NOTE
-                )
-            application = self._workspace.sharedWorkspace().frontmostApplication()
-            if application is None:
-                return Snapshot(
-                    app="", window="", elements=(), source="ax", note="no frontmost application"
-                )
-            app_name = clean_name(application.localizedName())
-            ax_application = self._call(
-                "AXUIElementCreateApplication", application.processIdentifier()
-            )
-            window = self._attribute(ax_application, "AXFocusedWindow")
-            if window is None:
-                return Snapshot(
-                    app=app_name,
-                    window="",
-                    elements=(),
-                    source="ax",
-                    note="no focused accessibility window",
-                )
-            window_name = clean_name(self._attribute(window, "AXTitle"))
             budget = TraversalBudget(max_elements, timeout_s, self._clock)
-            elements, note = self._walk(window, budget)
+            root = self._root(window)
+            if root is None:
+                elements, note = [], "the window has no accessibility information"
+            else:
+                elements, note = self._walk(root, budget)
         except Exception as exc:
-            return Snapshot(
-                app="",
-                window="",
-                elements=(),
-                source="ax",
-                note=f"Accessibility snapshot failed: {exc}",
-            )
+            elements, note = [], f"Accessibility snapshot failed: {exc}"
         if not elements and not note:
             note = "no actionable elements"
         return Snapshot(
-            app=app_name,
-            window=window_name,
+            app=window.app,
+            window=clean_name(window.title),
             elements=tuple(elements),
             source="ax",
             note=note,
         )
 
-    def _call(self, name: str, *args: Any) -> Any:
-        if isinstance(self._services, dict):
-            return self._services[name](*args)
-        return getattr(self._services, name)(*args)
+    def _root(self, window: Window) -> Any:
+        application = self._services.AXUIElementCreateApplication(window.pid)
+        for element in self._attribute(application, "AXWindows") or []:
+            if _window_id(element) == window.id:
+                return element
+        return self._attribute(application, "AXFocusedWindow")
 
     def _attribute(self, element: Any, name: str) -> Any:
-        error, value = self._call("AXUIElementCopyAttributeValue", element, name, None)
+        error, value = self._services.AXUIElementCopyAttributeValue(element, name, None)
         return value if error == 0 else None
 
     def _walk(self, window: Any, budget: TraversalBudget) -> tuple[list[Element], str]:
@@ -152,7 +123,7 @@ class AxSource:
         size = self._value_ref(self._attribute(node, "AXSize"), "kAXValueTypeCGSize")
         if position is None or size is None:
             return None
-        box = map_box((*position, *size), self._origin, self._scale)
+        box = map_box((*position, *size))
         visible = self._attribute(node, "AXVisible")
         if not keep_element(
             role,
@@ -184,7 +155,9 @@ class AxSource:
         if value is None:
             return None
         if not isinstance(value, tuple | list):
-            result = self._call("AXValueGetValue", value, self._constant(value_type), None)
+            result = self._services.AXValueGetValue(
+                value, getattr(self._services, value_type), None
+            )
             if not isinstance(result, tuple) or len(result) != 2 or not result[0]:
                 return None
             value = result[1]
@@ -195,11 +168,6 @@ class AxSource:
         if first is not None:
             return float(first), float(value.height)
         return float(value[0]), float(value[1])
-
-    def _constant(self, name: str) -> Any:
-        if isinstance(self._services, dict):
-            return self._services[name]
-        return getattr(self._services, name)
 
     @staticmethod
     def _checked(value: Any) -> bool | None:
