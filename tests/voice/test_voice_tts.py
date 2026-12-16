@@ -1,3 +1,4 @@
+import threading
 from types import SimpleNamespace
 
 import numpy as np
@@ -9,8 +10,6 @@ from localdive.voice.tts import (
     SherpaTTS,
     TTSError,
     build_tts,
-    sherpa_major,
-    stop_value,
     voice_sid,
 )
 
@@ -28,7 +27,6 @@ class FakeTtsConfig(Config):
 
 
 class FakeSynth:
-    stop_return = 0
     chunks = (np.ones(100, dtype=np.float32), np.ones(200, dtype=np.float32))
     error: Exception | None = None
     after_first_chunk = None
@@ -45,39 +43,41 @@ class FakeSynth:
         for index, chunk in enumerate(FakeSynth.chunks):
             if callback is None:
                 continue
-            if callback(chunk, (index + 1) / len(FakeSynth.chunks)) == FakeSynth.stop_return:
+            if callback(chunk, (index + 1) / len(FakeSynth.chunks)) == 0:
                 break
             if index == 0 and FakeSynth.after_first_chunk is not None:
                 FakeSynth.after_first_chunk()
 
 
 class FakePlayer:
+    level = 0.25
+
     def __init__(self) -> None:
         self.items: list[tuple[np.ndarray, int]] = []
         self.begins = 0
-        self.ends = 0
-        self.drains = 0
+        self.ended = threading.Event()
         self.stops = 0
 
     def begin(self) -> None:
         self.begins += 1
+        self.ended.clear()
 
     def enqueue(self, samples: np.ndarray, sample_rate: int) -> None:
         self.items.append((samples, sample_rate))
 
     def end(self) -> None:
-        self.ends += 1
+        self.ended.set()
 
-    def drain(self, should_stop=None) -> None:
-        self.drains += 1
+    def drain(self) -> None:
+        self.ended.wait(2)
 
     def stop(self) -> None:
         self.stops += 1
+        self.ended.set()
 
 
 @pytest.fixture(autouse=True)
 def reset_synth() -> None:
-    FakeSynth.stop_return = 0
     FakeSynth.error = None
     FakeSynth.after_first_chunk = None
 
@@ -109,68 +109,44 @@ def info(engine: str) -> ModelInfo:
 
 
 def kokoro_dir(root) -> None:
-    (root / "espeak-ng-data").mkdir(parents=True)
+    root.mkdir(parents=True, exist_ok=True)
     (root / "voices.bin").write_bytes(b"v")
     for name in ("model.onnx", "model.int8.onnx", "tokens.txt"):
         (root / name).write_bytes(b"x")
 
 
-# ---------------------------------------------------------------- version handling
-
-
-@pytest.mark.parametrize(
-    ("module", "expected"),
-    [
-        (SimpleNamespace(__version__="2.0.4"), 2),
-        (SimpleNamespace(__version__="1.13.8"), 1),
-        (SimpleNamespace(version="1.11.5"), 1),
-        (SimpleNamespace(version="2.0.0"), 2),
-    ],
-)
-def test_sherpa_major_reads_the_version_attribute(module: SimpleNamespace, expected: int) -> None:
-    assert sherpa_major(module) == expected
-
-
-def test_sherpa_major_falls_back_to_package_metadata(monkeypatch: pytest.MonkeyPatch) -> None:
-    monkeypatch.setattr(tts_module.importlib.metadata, "version", lambda name: "1.13.0")
-
-    assert sherpa_major(SimpleNamespace()) == 1
-
-
-def test_sherpa_major_rejects_garbage() -> None:
-    with pytest.raises(TTSError, match="cannot read"):
-        sherpa_major(SimpleNamespace(__version__="unknown"))
-
-
-def test_the_stop_value_flips_between_major_versions() -> None:
-    assert stop_value(1) == 1
-    assert stop_value(2) == 0
-
-
 # ---------------------------------------------------------------- speak
 
 
-@pytest.mark.parametrize("major", [1, 2])
-def test_speak_streams_every_chunk_to_the_player(major: int) -> None:
-    FakeSynth.stop_return = stop_value(major)
+def test_speak_streams_every_chunk_to_the_player() -> None:
     synth = FakeSynth(Config())
     player = FakePlayer()
-    wrapper = SherpaTTS(synth, player=player, sid=3, speed=1.2, major=major)
+    wrapper = SherpaTTS(synth, player=player, sid=3, speed=1.2)
 
     wrapper.speak("  Hello there  ")
 
     assert synth.calls == [("Hello there", 3, 1.2)]
     assert [rate for _, rate in player.items] == [24_000, 24_000]
     assert [samples.size for samples, _ in player.items] == [100, 200]
-    assert (player.begins, player.ends, player.drains) == (1, 1, 1)
+    assert player.begins == 1
+    assert wrapper.level == 0.25
 
 
-@pytest.mark.parametrize("major", [1, 2])
-def test_stop_during_synthesis_keeps_earlier_chunks_only(major: int) -> None:
-    FakeSynth.stop_return = stop_value(major)
+def test_chunks_are_copied_because_sherpa_reuses_its_memory(monkeypatch) -> None:
+    memory = np.ones(100, dtype=np.float32)
+    monkeypatch.setattr(FakeSynth, "chunks", (memory,))
+    FakeSynth.after_first_chunk = lambda: memory.fill(0)
+    player = FakePlayer()
+
+    SherpaTTS(FakeSynth(Config()), player=player).speak("Hello")
+
+    assert player.items[0][0].min() == 1
+
+
+def test_stop_during_synthesis_keeps_earlier_chunks_only() -> None:
     synth = FakeSynth(Config())
     player = FakePlayer()
-    wrapper = SherpaTTS(synth, player=player, major=major)
+    wrapper = SherpaTTS(synth, player=player)
     FakeSynth.after_first_chunk = wrapper.stop
 
     wrapper.speak("A long sentence")
@@ -181,6 +157,34 @@ def test_stop_during_synthesis_keeps_earlier_chunks_only(major: int) -> None:
     FakeSynth.after_first_chunk = None
     wrapper.speak("And again")
     assert [samples.size for samples, _ in player.items] == [100, 100, 200]
+
+
+def test_stop_returns_at_once_although_the_model_still_works() -> None:
+    working, release = threading.Event(), threading.Event()
+
+    def slow() -> None:
+        working.set()
+        release.wait(5)
+
+    FakeSynth.after_first_chunk = slow
+    synth = FakeSynth(Config())
+    wrapper = SherpaTTS(synth, player=FakePlayer())
+    speaking = threading.Thread(target=wrapper.speak, args=("A long sentence",))
+    speaking.start()
+    assert working.wait(2)
+
+    wrapper.stop()
+    speaking.join(1)
+    assert not speaking.is_alive()
+
+    FakeSynth.after_first_chunk = None
+    following = threading.Thread(target=wrapper.speak, args=("The next one",))
+    following.start()
+    following.join(0.05)
+    assert len(synth.calls) == 1  # one sentence at a time on one model
+    release.set()
+    following.join(2)
+    assert len(synth.calls) == 2
 
 
 def test_empty_text_does_nothing() -> None:
@@ -208,7 +212,7 @@ def test_sample_rate_comes_from_the_synthesizer() -> None:
 # ---------------------------------------------------------------- builders
 
 
-def test_kokoro_config_uses_int8_lexicon_and_espeak_fallback(fake_sherpa, tmp_path) -> None:
+def test_kokoro_config_uses_the_int8_model_and_the_lexicon(fake_sherpa, tmp_path) -> None:
     kokoro_dir(tmp_path / "model")
     (tmp_path / "lex.txt").write_text("word w ER0 D")
     tn = tmp_path / "english_tn.fst"
@@ -229,13 +233,11 @@ def test_kokoro_config_uses_int8_lexicon_and_espeak_fallback(fake_sherpa, tmp_pa
         "voices": str(tmp_path / "model" / "voices.bin"),
         "tokens": str(tmp_path / "model" / "tokens.txt"),
         "lexicon": str(tmp_path / "lex.txt"),
-        "data_dir": str(tmp_path / "model" / "espeak-ng-data"),
     }
     assert synth.config.kwargs["rule_fsts"] == str(tn)
 
 
 def test_vits_config(fake_sherpa, tmp_path) -> None:
-    (tmp_path / "espeak-ng-data").mkdir()
     for name in ("en_US-amy-low.onnx", "tokens.txt"):
         (tmp_path / name).write_bytes(b"x")
 
@@ -245,7 +247,6 @@ def test_vits_config(fake_sherpa, tmp_path) -> None:
         "model": str(tmp_path / "en_US-amy-low.onnx"),
         "tokens": str(tmp_path / "tokens.txt"),
         "lexicon": "",
-        "data_dir": str(tmp_path / "espeak-ng-data"),
     }
     assert synth.config.kwargs["rule_fsts"] == ""
 

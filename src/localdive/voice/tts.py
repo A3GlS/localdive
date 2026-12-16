@@ -1,14 +1,7 @@
-"""Offline speech synthesis through sherpa-onnx.
-
-sherpa-onnx 1.x and 2.x disagree on the generate() callback: in 1.x a non-zero return stops
-synthesis, in 2.x zero stops it. The wrapper reads the installed version and returns the right
-value, so the stop works on both.
-"""
+"""Offline speech synthesis through sherpa-onnx."""
 
 from __future__ import annotations
 
-import importlib.metadata
-import re
 import threading
 from pathlib import Path
 
@@ -34,32 +27,12 @@ KOKORO_V0_19_VOICES = (
 )
 """Speaker ids of the Kokoro v0.19 voices.bin file, in file order."""
 
-_JOIN_TIMEOUT = 30.0
+_STOP, _CONTINUE = 0, 1
+"""What the generate() callback of sherpa-onnx 2.x returns."""
 
 
 class TTSError(RuntimeError):
     """A synthesizer could not be built or speaking failed."""
-
-
-def sherpa_major(module: object = None) -> int:
-    """Major version of the installed sherpa-onnx."""
-    source = module if module is not None else sherpa_onnx
-    raw = getattr(source, "__version__", None) or getattr(source, "version", None)
-    if not raw:
-        raw = importlib.metadata.version("sherpa-onnx")
-    match = re.match(r"\s*(\d+)", str(raw))
-    if match is None:
-        raise TTSError(f"cannot read the sherpa-onnx version {raw!r}")
-    return int(match.group(1))
-
-
-def stop_value(major: int) -> int:
-    """What the generate() callback must return to stop synthesis."""
-    return 1 if major < 2 else 0
-
-
-def _continue_value(major: int) -> int:
-    return 0 if major < 2 else 1
 
 
 def _pick(model_dir: Path, pattern: str) -> Path:
@@ -94,12 +67,7 @@ def build_tts(
     text_normalisation: Path | None = None,
     num_threads: int = 1,
 ) -> object:
-    """Create the sherpa-onnx synthesizer for a registry entry.
-
-    The lexicon is the text frontend in sherpa-onnx 2.x. The bundled espeak-ng data is kept
-    for 1.x, where it still handles words the lexicon does not know.
-    """
-    espeak = model_dir / "espeak-ng-data"
+    """Create the sherpa-onnx synthesizer for a registry entry."""
     tokens = _pick(model_dir, "tokens.txt")
     if info.engine == "kokoro":
         voices = model_dir / "voices.bin"
@@ -111,7 +79,6 @@ def build_tts(
                 voices=str(voices),
                 tokens=str(tokens),
                 lexicon=_or_empty(lexicon),
-                data_dir=_or_empty(espeak),
             ),
             num_threads=num_threads,
             provider="cpu",
@@ -123,7 +90,6 @@ def build_tts(
                 model=str(_pick(model_dir, "*.onnx")),
                 tokens=str(tokens),
                 lexicon=_or_empty(lexicon),
-                data_dir=_or_empty(espeak),
             ),
             num_threads=num_threads,
             provider="cpu",
@@ -148,25 +114,17 @@ class SherpaTTS:
     """Implements the TTS protocol.
 
     ``speak`` synthesizes on a worker thread and plays each chunk as it arrives, so playback
-    starts before the whole sentence is generated and ``stop`` cuts it within milliseconds.
+    starts before the whole sentence is generated. ``stop`` silences it at once, the rest of the
+    synthesis ends in the background.
     """
 
     def __init__(
-        self,
-        tts: object,
-        *,
-        player: AudioPlayer,
-        sid: int = 0,
-        speed: float = 1.0,
-        major: int | None = None,
+        self, tts: object, *, player: AudioPlayer, sid: int = 0, speed: float = 1.0
     ) -> None:
-        major = sherpa_major() if major is None else major
         self._tts = tts
         self._player = player
         self.sid = sid
         self.speed = speed
-        self._stop_value = stop_value(major)
-        self._continue_value = _continue_value(major)
         self._stop = threading.Event()
         self._worker: threading.Thread | None = None
         self._error: BaseException | None = None
@@ -175,53 +133,51 @@ class SherpaTTS:
     def sample_rate(self) -> int:
         return int(self._tts.sample_rate)  # type: ignore[attr-defined]
 
+    @property
+    def level(self) -> float:
+        """How loud the voice is right now."""
+        return self._player.level
+
     def speak(self, text: str) -> None:
         """Block until the sentence has played or stop() was called."""
         text = (text or "").strip()
         if not text:
             return
-        self._join_previous()
+        if self._worker is not None:
+            self._worker.join()
         self._stop.clear()
         self._error = None
         self._player.begin()
-        done = threading.Event()
-
-        def on_chunk(samples: np.ndarray, progress: float) -> int:
-            if self._stop.is_set():
-                return self._stop_value
-            self._player.enqueue(samples, self.sample_rate)
-            return self._continue_value
-
-        def synthesize() -> None:
-            try:
-                self._tts.generate(text, sid=self.sid, speed=self.speed, callback=on_chunk)  # type: ignore[attr-defined]
-            except Exception as exc:
-                # Raised on the worker thread; speak() re-raises it on the caller's thread.
-                self._error = exc
-            finally:
-                self._player.end()
-                done.set()
-
-        self._worker = threading.Thread(target=synthesize, name="localdive-tts", daemon=True)
+        self._worker = threading.Thread(
+            target=self._synthesize, args=(text,), name="localdive-tts", daemon=True
+        )
         self._worker.start()
-        self._player.drain(self._stop.is_set)
-        done.wait(_JOIN_TIMEOUT)
+        self._player.drain()
         if self._error is not None:
             raise TTSError(f"speech synthesis failed: {self._error}") from self._error
+
+    def _synthesize(self, text: str) -> None:
+        try:
+            self._tts.generate(  # type: ignore[attr-defined]
+                text, sid=self.sid, speed=self.speed, callback=self._on_chunk
+            )
+        except Exception as exc:
+            # speak() raises it on the caller's thread.
+            self._error = exc
+        finally:
+            self._player.end()
+
+    def _on_chunk(self, samples: np.ndarray, progress: float) -> int:
+        if self._stop.is_set():
+            return _STOP
+        # The array belongs to sherpa-onnx and changes after the callback.
+        self._player.enqueue(np.array(samples, dtype=np.float32), self.sample_rate)
+        return _CONTINUE
 
     def stop(self) -> None:
         """Stop the sentence that is playing. Safe from any thread."""
         self._stop.set()
         self._player.stop()
-
-    def close(self) -> None:
-        self.stop()
-        self._join_previous()
-
-    def _join_previous(self) -> None:
-        worker, self._worker = self._worker, None
-        if worker is not None and worker is not threading.current_thread():
-            worker.join(_JOIN_TIMEOUT)
 
 
 def load_tts(
