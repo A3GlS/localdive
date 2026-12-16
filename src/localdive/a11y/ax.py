@@ -10,6 +10,7 @@ from localdive.a11y.base import (
     AX_ROLES,
     TraversalBudget,
     clean_name,
+    clip,
     keep_element,
     map_box,
     normalize_role,
@@ -67,7 +68,7 @@ class AxSource:
             if root is None:
                 elements, note = [], "the window has no accessibility information"
             else:
-                elements, note = self._walk(root, budget)
+                elements, note = self._walk(root, budget, window.box)
         except Exception as exc:
             elements, note = [], f"Accessibility snapshot failed: {exc}"
         if not elements and not note:
@@ -91,18 +92,33 @@ class AxSource:
         error, value = self._services.AXUIElementCopyAttributeValue(element, name, None)
         return value if error == 0 else None
 
-    def _walk(self, window: Any, budget: TraversalBudget) -> tuple[list[Element], str]:
+    def _walk(
+        self,
+        window: Any,
+        budget: TraversalBudget,
+        area: tuple[int, int, int, int],
+    ) -> tuple[list[Element], str]:
         elements: list[Element] = []
-        stack = [window]
+        stack = [(window, area)]
         partial = False
         while stack:
-            node = stack.pop()
+            node, area = stack.pop()
             if not budget.visit():
                 break
-            children = self._attribute(node, "AXChildren") or []
-            stack.extend(reversed(children))
             try:
-                element = self._element(node, len(elements))
+                box = self._box(node)
+            except Exception:
+                box = None
+                partial = True
+            inside = clip(box, area) if box is not None else area
+            children = self._attribute(node, "AXChildren") or []
+            child_areas = self._child_areas(children, inside)
+            stack.extend(
+                (child, child_area)
+                for child, child_area in reversed(list(zip(children, child_areas, strict=True)))
+            )
+            try:
+                element = self._element(node, len(elements), box, area)
             except Exception:
                 partial = True
                 continue
@@ -111,7 +127,62 @@ class AxSource:
         note = budget.note or ("some accessibility nodes could not be read" if partial else "")
         return elements, note
 
-    def _element(self, node: Any, element_id: int) -> Element | None:
+    def _child_areas(
+        self,
+        children: list[Any],
+        area: tuple[int, int, int, int],
+    ) -> list[tuple[int, int, int, int]]:
+        """Use a vertical scrollbar to find the viewport of its aligned sibling content."""
+        boxes = []
+        for child in children:
+            try:
+                boxes.append(self._box(child))
+            except Exception:
+                boxes.append(None)
+        areas = [area] * len(children)
+        for bar_index, (child, bar) in enumerate(zip(children, boxes, strict=True)):
+            if (
+                self._attribute(child, "AXRole") != "AXScrollBar"
+                or bar is None
+                or bar[3] <= bar[2]
+            ):
+                continue
+            anchors = [
+                box
+                for index, box in enumerate(boxes)
+                if index != bar_index
+                and box is not None
+                and box[0] + box[2] <= bar[0]
+                and box[1] < bar[1] + bar[3]
+                and bar[1] < box[1] + box[3]
+            ]
+            if not anchors:
+                continue
+            left = min(box[0] for box in anchors)
+            right = max(box[0] + box[2] for box in anchors)
+            viewport = clip(area, (area[0], bar[1], bar[0] + bar[2] - area[0], bar[3]))
+            for index, box in enumerate(boxes):
+                if (
+                    box is not None
+                    and box[0] < right
+                    and left < box[0] + box[2]
+                    and box[0] + box[2] <= bar[0]
+                ):
+                    areas[index] = viewport
+        return areas
+
+    def _box(self, node: Any) -> tuple[int, int, int, int] | None:
+        position = self._value_ref(self._attribute(node, "AXPosition"), "kAXValueTypeCGPoint")
+        size = self._value_ref(self._attribute(node, "AXSize"), "kAXValueTypeCGSize")
+        return None if position is None or size is None else map_box((*position, *size))
+
+    def _element(
+        self,
+        node: Any,
+        element_id: int,
+        box: tuple[int, int, int, int] | None,
+        area: tuple[int, int, int, int],
+    ) -> Element | None:
         role = normalize_role(
             self._attribute(node, "AXRole"),
             AX_ROLES,
@@ -119,19 +190,18 @@ class AxSource:
         )
         enabled = bool(self._attribute(node, "AXEnabled"))
         focused = bool(self._attribute(node, "AXFocused"))
-        position = self._value_ref(self._attribute(node, "AXPosition"), "kAXValueTypeCGPoint")
-        size = self._value_ref(self._attribute(node, "AXSize"), "kAXValueTypeCGSize")
-        if position is None or size is None:
+        if box is None:
             return None
-        box = map_box((*position, *size))
         visible = self._attribute(node, "AXVisible")
+        shown = not bool(self._attribute(node, "AXHidden"))
+        shown = shown and (visible is None or bool(visible))
+        seen = clip(box, area)
+        shown = shown and seen[2] >= min(4, box[2]) and seen[3] >= min(4, box[3])
         if not keep_element(
             role,
             box,
-            enabled=enabled,
+            enabled=True,
             focused=focused,
-            offscreen=bool(self._attribute(node, "AXHidden")),
-            visible=True if visible is None else bool(visible),
         ):
             return None
         name = clean_name(self._attribute(node, "AXTitle"))
@@ -149,6 +219,7 @@ class AxSource:
             enabled=enabled,
             focused=focused,
             checked=checked,
+            visible=shown,
         )
 
     def _value_ref(self, value: Any, value_type: str) -> tuple[float, float] | None:
