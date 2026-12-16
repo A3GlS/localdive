@@ -9,6 +9,8 @@ from enum import Enum
 
 from PySide6.QtCore import (
     QEasingCurve,
+    QEvent,
+    QObject,
     QRect,
     QRectF,
     QSize,
@@ -17,9 +19,20 @@ from PySide6.QtCore import (
     QVariantAnimation,
     Signal,
 )
-from PySide6.QtGui import QColor, QIcon, QLinearGradient, QPainter, QPen, QScreen
+from PySide6.QtGui import (
+    QColor,
+    QCursor,
+    QGuiApplication,
+    QIcon,
+    QLinearGradient,
+    QPainter,
+    QPen,
+    QRegion,
+    QScreen,
+)
 from PySide6.QtWidgets import (
     QAbstractButton,
+    QGraphicsOpacityEffect,
     QHBoxLayout,
     QLabel,
     QLineEdit,
@@ -35,7 +48,11 @@ from localdive.overlay.confirm import InlineConfirm
 from localdive.overlay.theme import Palette, Status, font, rgba
 
 PILL_MAX_WIDTH = 800
-PILL_MIN_WIDTH = 350
+WINDOW_HEIGHT = 640
+"""Room for the bar and the tallest card."""
+SCREEN_GAP = 12
+BOTTOM_GAP = 28
+CARD_GAP = 2
 ANSWER_RETENTION_MS = 12_000
 DEFAULT_RETENTION_MS = 6_000
 ORB_SIZE = 64
@@ -74,7 +91,7 @@ def tinted_standard_icon(widget: QWidget, standard: QStyle.StandardPixmap, color
 
 
 class GlassPanel(QWidget):
-    """One rounded glass surface with room for its shadow."""
+    """One rounded glass surface with a clear margin."""
 
     def __init__(
         self,
@@ -85,7 +102,40 @@ class GlassPanel(QWidget):
         super().__init__(parent)
         self.palette = palette
         self.radius = radius
+        self._fade: QVariantAnimation | None = None
         self.setAttribute(Qt.WidgetAttribute.WA_TranslucentBackground)
+
+    def fade(self, visible: bool) -> None:
+        """Appear or disappear in place. A new fade starts at the opacity of a running one."""
+        if self._fade is not None and self._fade.endValue() == float(visible):
+            return
+        effect = self.graphicsEffect()
+        start = effect.opacity() if effect is not None else float(self.isVisibleTo(self.parent()))
+        if self._fade is not None:
+            self._fade.stop()
+            self._fade = None
+        if theme.reduced_motion() or start == float(visible):
+            self._finish_fade(visible)
+            return
+        if effect is None:
+            effect = QGraphicsOpacityEffect(self)
+            effect.setOpacity(start)
+            self.setGraphicsEffect(effect)
+        self.show()
+        fade = QVariantAnimation(self)
+        fade.setStartValue(start)
+        fade.setEndValue(float(visible))
+        fade.setDuration(theme.TRANSITION_MS)
+        fade.setEasingCurve(QEasingCurve.Type.OutCubic)
+        fade.valueChanged.connect(effect.setOpacity)
+        fade.finished.connect(lambda: self._finish_fade(visible))
+        self._fade = fade
+        fade.start(QVariantAnimation.DeletionPolicy.DeleteWhenStopped)
+
+    def _finish_fade(self, visible: bool) -> None:
+        self._fade = None
+        self.setGraphicsEffect(None)
+        self.setVisible(visible)
 
     @property
     def body_rect(self) -> QRect:
@@ -239,7 +289,7 @@ class FadingLabel(QLabel):
 
     def paintEvent(self, event) -> None:  # noqa: N802
         super().paintEvent(event)
-        if not self.fade_enabled or self.sizeHint().height() <= self.maximumHeight():
+        if not self.fade_enabled or self.heightForWidth(self.width()) <= self.height():
             return
         fade_height = min(18, self.height())
         gradient = QLinearGradient(0, self.height() - fade_height, 0, self.height())
@@ -460,7 +510,7 @@ class ReplyCard(GlassPanel):
         self.confirm: InlineConfirm | None = None
         self.retention_timer = QTimer(self)
         self.retention_timer.setSingleShot(True)
-        self.retention_timer.timeout.connect(self.hide)
+        self.retention_timer.timeout.connect(lambda: self.fade(False))
         self.setCursor(Qt.CursorShape.PointingHandCursor)
         self.setFocusPolicy(Qt.FocusPolicy.StrongFocus)
         self.setAccessibleName(strings.text(self._locale, "reply_accessible"))
@@ -511,14 +561,14 @@ class ReplyCard(GlassPanel):
         self._clear_actions()
         self.clear_confirm()
         self._refresh_text()
-        self.show()
+        self.fade(True)
 
     def append_text(self, delta: str) -> None:
         self.current_text += delta
         if self.exchanges:
             self.exchanges[-1].reply = self.current_text
         self._refresh_text()
-        self.show()
+        self.fade(True)
 
     def finish_text(self, text: str) -> None:
         self.current_text = text
@@ -544,7 +594,7 @@ class ReplyCard(GlassPanel):
             self.action_chips[chip.command_id] = chip
             self._chips_layout.insertWidget(self._chips_layout.count() - 1, chip)
         self._chips.setVisible(bool(commands))
-        self.show()
+        self.fade(True)
 
     def set_results(self, results: list[dict]) -> None:
         for result in results:
@@ -567,13 +617,14 @@ class ReplyCard(GlassPanel):
         self.confirm = confirm
         self._confirm_slot.addWidget(confirm)
         confirm.show()
-        self.show()
+        self.fade(True)
         confirm.setFocus(Qt.FocusReason.OtherFocusReason)
 
     def clear_confirm(self) -> None:
         if self.confirm is None:
             return
         self._confirm_slot.removeWidget(self.confirm)
+        self.confirm.hide()  # deleteLater alone can leave it in the next picture
         self.confirm.deleteLater()
         self.confirm = None
 
@@ -658,6 +709,7 @@ class ReplyCard(GlassPanel):
     def _clear_actions(self) -> None:
         for chip in self.action_chips.values():
             self._chips_layout.removeWidget(chip)
+            chip.hide()
             chip.deleteLater()
         self.action_chips.clear()
         self._chips.hide()
@@ -697,7 +749,12 @@ class ReplyCard(GlassPanel):
 
 
 class Pill(QWidget):
-    """Bottom-centre full-duplex control surface."""
+    """The bar, the card that opens beside it and the orb it folds into.
+
+    All three share one see-through window that keeps its size. A window that grows with its
+    content shows the old picture at a wrong place for a moment on Windows and X11, and the new
+    one cut off on macOS.
+    """
 
     text_submitted = Signal(str)
     text_edited = Signal()
@@ -714,39 +771,36 @@ class Pill(QWidget):
         parent: QWidget | None = None,
         *,
         palette: Palette | None = None,
-        window: bool = True,
     ) -> None:
         super().__init__(parent)
         self._p = palette or Palette.system()
-        self._window = window
         self._locale = strings.DEFAULT_LOCALE
         self._state = "idle"
         self._last_request = ""
         self._is_collapsed = False
-        self._expanded_width = PILL_MAX_WIDTH
-        self._reply_was_visible = False
-        self._geometry_animation: QVariantAnimation | None = None
-        self._animations: list[QVariantAnimation] = []
-        if window:
+        self._opens_up = True
+        # X11 and macOS give a window every click inside its mask, even where it is see-through.
+        # Windows passes those clicks on, and shows the new picture in the old mask for a moment.
+        self._needs_mask = parent is None and QGuiApplication.platformName() != "windows"
+        self._opening: QVariantAnimation | None = None
+        if parent is None:
             self.setWindowFlags(
                 Qt.WindowType.Tool
                 | Qt.WindowType.FramelessWindowHint
                 | Qt.WindowType.WindowStaysOnTopHint
             )
-            self.setAttribute(Qt.WidgetAttribute.WA_TranslucentBackground)
             self.setAttribute(Qt.WidgetAttribute.WA_MacAlwaysShowToolWindow)
-        else:
-            self.setAttribute(Qt.WidgetAttribute.WA_NoSystemBackground)
+        self.setAttribute(Qt.WidgetAttribute.WA_TranslucentBackground)
         self.setAttribute(Qt.WidgetAttribute.WA_ShowWithoutActivating)
         self.setWindowTitle(strings.PRODUCT_NAME)
         self.setFocusPolicy(Qt.FocusPolicy.StrongFocus)
         self.setFont(font(theme.FONT_PX))
-        self.setMinimumWidth(PILL_MIN_WIDTH)
-        self.setMaximumWidth(PILL_MAX_WIDTH)
+        self.resize(PILL_MAX_WIDTH, WINDOW_HEIGHT)
         self._build()
+        self._bar_top = self.height() - self._bar.height()
         self.set_locale(self._locale)
         self._apply_styles()
-        self.resize(PILL_MAX_WIDTH, self.sizeHint().height())
+        self._arrange()
 
     @property
     def state(self) -> str:
@@ -763,20 +817,16 @@ class Pill(QWidget):
             self._field.hasFocus()
             or bool(self._field.text())
             or self.reply.isVisible()
-            or self.underMouse()
+            or self._under_mouse
         )
 
     @property
-    def body_rect(self) -> QRect:
-        return self._bar.geometry().adjusted(
-            theme.PANEL_MARGIN,
-            theme.PANEL_MARGIN - 2,
-            -theme.PANEL_MARGIN,
-            -theme.PANEL_MARGIN,
-        )
+    def _under_mouse(self) -> bool:
+        return self._shape.contains(self.mapFromGlobal(QCursor.pos()))
 
     def _build(self) -> None:
         self.reply = ReplyCard(self._p, self)
+        self.reply.installEventFilter(self)
         self.reply.confirm_answered.connect(self.confirm_answered)
         self._bar = GlassPanel(self._p, theme.PILL_RADIUS, self)
         self._bar.setFixedHeight(theme.PILL_HEIGHT + theme.PANEL_MARGIN * 2)
@@ -846,12 +896,6 @@ class Pill(QWidget):
         bar_layout.addWidget(self._close)
         self._bar_layout = bar_layout
 
-        layout = QVBoxLayout(self)
-        layout.setContentsMargins(0, 0, 0, 0)
-        layout.setSpacing(2)
-        layout.addWidget(self.reply)
-        layout.addWidget(self._bar)
-        layout.addWidget(self._orb, alignment=Qt.AlignmentFlag.AlignHCenter)
         self.setTabOrder(self._mic, self._field)
         self.setTabOrder(self._field, self._voice)
         self.setTabOrder(self._voice, self._close)
@@ -953,27 +997,22 @@ class Pill(QWidget):
         self.expand_from_orb()
         self.reply.begin(response_id, route, self._last_request)
         self.set_state("thinking")
-        self.adjust_for_content()
 
     def append_response_text(self, delta: str) -> None:
         self.reply.append_text(delta)
-        self.adjust_for_content()
 
     def finish_response_text(self, text: str) -> None:
         self.reply.finish_text(text)
-        self.adjust_for_content()
 
     def finish_response(self, status: str) -> None:
         self.reply.finish(status)
         if status == "failed":
             self.set_state("error")
-        self.adjust_for_content()
 
     def set_actions(self, commands: list[dict]) -> None:
         self.expand_from_orb()
         self.reply.set_actions(commands)
         self.set_state("acting")
-        self.adjust_for_content()
 
     def set_action_results(self, results: list[dict]) -> None:
         self.reply.set_results(results)
@@ -981,138 +1020,97 @@ class Pill(QWidget):
     def show_confirm(self, response_id: str, prompt: str, options: list[str]) -> None:
         self.expand_from_orb()
         self.reply.show_confirm(response_id, prompt, options)
-        self.adjust_for_content()
 
-    def focus_text(self) -> None:
-        self.expand_from_orb()
-        self.show()
-        self.raise_()
-        self.activateWindow()
-        self._field.setFocus(Qt.FocusReason.ShortcutFocusReason)
-        self._field.selectAll()
+    def place(self, screen: QScreen) -> None:
+        """Put the bar at the bottom center of a screen."""
+        area = screen.availableGeometry()
+        bar = self._bar.height()
+        width = min(PILL_MAX_WIDTH, area.width() - 2 * SCREEN_GAP)
+        height = min(WINDOW_HEIGHT, area.height())
+        top = area.height() - BOTTOM_GAP - bar
+        # The window stays on the screen. Near the top and the bottom it moves with the bar,
+        # in between the bar moves inside it, so there is always room for the card on one side.
+        self._bar_top = min(max(top - (area.height() - height) // 2, 0), height - bar)
+        self._opens_up = self._bar_top * 2 >= height - bar
+        left = area.x() + (area.width() - width) // 2
+        self.setGeometry(left, area.y() + top - self._bar_top, width, height)
+        self._update_responsive_controls(width)
+        self._arrange()
 
-    def place(self, screen: QScreen, margin: int = 28) -> None:
-        if hasattr(screen, "availableGeometry"):
-            geometry = screen.availableGeometry()
+    def _arrange(self) -> None:
+        """Put the card, the bar and the orb at their places in the window."""
+        width, bar = self.width(), self._bar.height()
+        card = self.reply.heightForWidth(width)
+        if card < 0:  # nothing wraps while the card has no text
+            card = self.reply.sizeHint().height()
+        if self._opens_up:
+            card_bottom = self._bar_top - CARD_GAP
+            card_top = max(card_bottom - card, 0)
         else:
-            geometry = screen.geometry()
-        width = min(PILL_MAX_WIDTH, max(1, geometry.width() - 24))
-        self.resize(width, self.height())
-        self.adjust_for_content()
-        self.move(
-            geometry.x() + (geometry.width() - self.width()) // 2,
-            geometry.y() + geometry.height() - self.height() - margin,
-        )
+            card_top = self._bar_top + bar + CARD_GAP
+            card_bottom = min(card_top + card, self.height())
+        self.reply.setGeometry(0, card_top, width, card_bottom - card_top)
+        self._bar.setGeometry(0, self._bar_top, width, bar)
+        orb_top = self._bar_top + (bar - ORB_SIZE if self._opens_up else 0)
+        self._orb.move((width - ORB_SIZE) // 2, orb_top)
+        self._shape = QRegion()
+        for part in (self.reply, self._bar, self._orb):
+            if part.isVisibleTo(self):
+                self._shape += part.body_rect.translated(part.pos()).adjusted(-1, -1, 1, 1)
+        if self._needs_mask:
+            # The old parts stay in the mask until the new picture is painted, so nothing is cut.
+            self.setMask(self.mask() + self._shape)
 
-    def adjust_for_content(self) -> None:
-        if self._is_collapsed:
-            return
-        reply_layout = self.reply.layout()
-        if reply_layout is not None:
-            reply_layout.activate()
-        self.layout().activate()
-        reply_height = self.reply.sizeHint().height() if self.reply.isVisible() else 0
-        spacing = self.layout().spacing() if self.reply.isVisible() else 0
-        target = self._bar.height() + reply_height + spacing
-        self.resize(self.width(), max(self._bar.height(), target))
+    def event(self, event: QEvent) -> bool:
+        if event.type() == QEvent.Type.LayoutRequest:  # a part was shown or hidden
+            self._arrange()
+        handled = super().event(event)
+        if event.type() == QEvent.Type.UpdateRequest and self._needs_mask:  # painted
+            self.setMask(self._shape)
+        return handled
+
+    def eventFilter(self, watched: QObject, event: QEvent) -> bool:  # noqa: N802
+        # The content of the card changed. Qt would tell this window one round of events later,
+        # and paint the new content in the old size in between.
+        if watched is self.reply and event.type() == QEvent.Type.LayoutRequest:
+            self._arrange()
+        return super().eventFilter(watched, event)
 
     def collapse_to_orb(self) -> None:
         if self._is_collapsed or not self.isVisible():
             return
         self._is_collapsed = True
-        self._expanded_width = max(PILL_MIN_WIDTH, self.width())
-        self._reply_was_visible = self.reply.isVisible()
-        center_x = self.geometry().center().x()
-        bottom = self.geometry().bottom()
-        self.reply.hide()
-        self._bar.hide()
-        self._orb.show()
-        self.setMinimumWidth(ORB_SIZE)
-        self.setMaximumWidth(ORB_SIZE)
-        target = QRect(center_x - ORB_SIZE // 2, bottom - ORB_SIZE + 1, ORB_SIZE, ORB_SIZE)
-        self._set_geometry(target)
+        self.reply.fade(False)
+        self._bar.fade(False)
+        self._orb.fade(True)
 
     def expand_from_orb(self, *, focus: bool = False) -> None:
-        if not self._is_collapsed:
-            if focus:
-                self._focus_field()
-            return
-        center_x = self.geometry().center().x()
-        bottom = self.geometry().bottom()
-        self._is_collapsed = False
-        self.setMinimumWidth(PILL_MIN_WIDTH)
-        self.setMaximumWidth(PILL_MAX_WIDTH)
-        self._orb.hide()
-        self._bar.show()
-        restore_reply = self._reply_was_visible and (
-            self.reply.is_streaming
-            or self.reply.retention_timer.isActive()
-            or self.reply.confirm is not None
-        )
-        self.reply.setVisible(restore_reply)
-        reply_layout = self.reply.layout()
-        if reply_layout is not None:
-            reply_layout.activate()
-        self.layout().activate()
-        reply_height = self.reply.sizeHint().height() if restore_reply else 0
-        spacing = self.layout().spacing() if restore_reply else 0
-        target_height = self._bar.height() + reply_height + spacing
-        target = QRect(
-            center_x - self._expanded_width // 2,
-            bottom - target_height + 1,
-            self._expanded_width,
-            target_height,
-        )
-        self._set_geometry(target)
+        if self._is_collapsed:
+            self._is_collapsed = False
+            self._orb.fade(False)
+            self._bar.fade(True)
         if focus:
-            QTimer.singleShot(0, self, self._focus_field)
-
-    def _focus_field(self) -> None:
-        self.show()
-        self.raise_()
-        self.activateWindow()
-        self._field.setFocus(Qt.FocusReason.ShortcutFocusReason)
-        self._field.selectAll()
-
-    def _set_geometry(self, target: QRect) -> None:
-        if self._geometry_animation is not None:
-            self._geometry_animation.stop()
-            self._geometry_animation.deleteLater()
-            self._geometry_animation = None
-        if theme.reduced_motion() or not self._window:
-            self.setGeometry(target)
-            return
-        animation = QVariantAnimation(self)
-        animation.setStartValue(self.geometry())
-        animation.setEndValue(target)
-        animation.setDuration(theme.motion_duration())
-        animation.setEasingCurve(QEasingCurve.Type.OutCubic)
-        animation.valueChanged.connect(lambda value: self.setGeometry(value))
-        animation.finished.connect(lambda: setattr(self, "_geometry_animation", None))
-        animation.finished.connect(animation.deleteLater)
-        self._geometry_animation = animation
-        animation.start()
+            self.show()
+            self.raise_()
+            self.activateWindow()
+            self._field.setFocus(Qt.FocusReason.ShortcutFocusReason)
+            self._field.selectAll()
 
     def show_pill(self) -> None:
-        if not self._window or theme.reduced_motion():
+        if self._opening is not None or self.isVisible() or theme.reduced_motion():
             self.show()
             return
         self.setWindowOpacity(0.0)
         self.show()
-        animation = QVariantAnimation(self)
-        animation.setStartValue(0.0)
-        animation.setEndValue(1.0)
-        animation.setDuration(theme.motion_duration())
-        animation.setEasingCurve(QEasingCurve.Type.OutCubic)
-        animation.valueChanged.connect(lambda value: self.setWindowOpacity(float(value)))
-        self._run(animation)
-
-    def hide_pill(self) -> None:
-        self.hide()
-
-    def resizeEvent(self, event) -> None:  # noqa: N802
-        super().resizeEvent(event)
-        self._update_responsive_controls(self.width())
+        opening = QVariantAnimation(self)
+        opening.setStartValue(0.0)
+        opening.setEndValue(1.0)
+        opening.setDuration(theme.TRANSITION_MS)
+        opening.setEasingCurve(QEasingCurve.Type.OutCubic)
+        opening.valueChanged.connect(self.setWindowOpacity)
+        opening.finished.connect(lambda: setattr(self, "_opening", None))
+        self._opening = opening
+        opening.start(QVariantAnimation.DeletionPolicy.DeleteWhenStopped)
 
     def _update_responsive_controls(self, width: int) -> None:
         wide = width >= 620
@@ -1187,12 +1185,3 @@ class Pill(QWidget):
                 ]
             )
         )
-
-    def _run(self, animation: QVariantAnimation) -> None:
-        self._animations = [
-            item for item in self._animations if item.state() == QVariantAnimation.State.Running
-        ]
-        self._animations.append(animation)
-        animation.finished.connect(lambda: self._animations.remove(animation))
-        animation.finished.connect(animation.deleteLater)
-        animation.start()
