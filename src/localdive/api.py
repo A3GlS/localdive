@@ -11,6 +11,7 @@ from localdive import __version__
 from localdive.a11y.types import ElementSource
 from localdive.agent.decision import DecisionLoop
 from localdive.agent.loop import AgentLoop
+from localdive.agent.result import failure
 from localdive.config import load_config, resolve_decider
 from localdive.decide.types import Decider
 from localdive.events import EventBus
@@ -22,17 +23,10 @@ from localdive.perception.screen import (
     downscale,
     png_base64,
 )
-from localdive.providers.openai_compat import OpenAICompatBrain
+from localdive.providers import make_brain
 from localdive.safety.killswitch import KillSwitch
 from localdive.safety.policy import SafetyPolicy
 
-_RUNTIME_URLS = {
-    "ollama": "http://127.0.0.1:11434/v1",
-    "lmstudio": "http://127.0.0.1:1234/v1",
-    "llama.cpp": "http://127.0.0.1:8080/v1",
-    "mlx-vlm": "http://127.0.0.1:8080/v1",
-    "vllm": "http://127.0.0.1:8000/v1",
-}
 _VOICE_INSTALL = (
     "Voice support is missing. Install localdive[voice] from source: "
     "https://github.com/EschatiaLabs/localdive#install"
@@ -85,7 +79,7 @@ class Runtime:
 
     def get_brain(self) -> Brain:
         if self._brain is None:
-            self._brain = self._make_brain(self.config.get("brain", {}))
+            self._brain = make_brain(self.config.get("brain", {}), on_event=self._model_event)
         return self._brain
 
     def get_optional_brain(self) -> Brain | None:
@@ -97,7 +91,7 @@ class Runtime:
         if self._grounder is None:
             eyes = self.config.get("eyes", {})
             if eyes:
-                brain = self._make_brain(eyes)
+                brain = make_brain(eyes, role="eyes", on_event=self._model_event)
                 adapter = adapter_for(str(eyes.get("adapter", "generic-json")))
             else:
                 optional_brain = self.get_optional_brain()
@@ -123,21 +117,8 @@ class Runtime:
             self._elements = make_source()
         return self._elements
 
-    @staticmethod
-    def _make_brain(settings: dict[str, Any]) -> Brain:
-        model = settings.get("model")
-        if not model:
-            raise RuntimeError("No local model is configured. Run 'localdive setup' first.")
-        runtime = str(settings.get("runtime", "ollama"))
-        base_url = str(settings.get("base_url") or _RUNTIME_URLS.get(runtime, ""))
-        if not base_url:
-            raise RuntimeError(f"No endpoint is configured for runtime {runtime}")
-        return OpenAICompatBrain(
-            base_url,
-            str(model),
-            vision=bool(settings.get("vision", True)),
-            timeout=float(settings.get("timeout", 60.0)),
-        )
+    def _model_event(self, event: dict[str, Any]) -> None:
+        self.bus.emit("model", **event)
 
 
 _runtime: Runtime | None = None
@@ -192,7 +173,8 @@ def _policy(runtime: Runtime) -> SafetyPolicy:
     )
 
 
-def _authorize(action: str, arguments: dict[str, Any]) -> str | None:
+def _authorize(action: str, arguments: dict[str, Any]) -> dict[str, Any] | None:
+    """Ask for a risky action. Returns the answer for the caller when it must not happen."""
     runtime = _get_runtime()
     policy = _policy(runtime)
     if policy.dry_run:
@@ -213,10 +195,14 @@ def _authorize(action: str, arguments: dict[str, Any]) -> str | None:
     runtime.bus.emit("confirm_reply", approved=approved, action=action)
     if approved:
         return None
-    return (
-        "Risky action refused. Confirm it through the overlay or MCP client, "
-        "or allow risky actions explicitly."
-    )
+    asked = confirmer is not None or runtime.overlay is not None
+    return {
+        "ok": False,
+        "error": "Risky action refused, and nothing was done.",
+        "reason": decision.reason,
+        "code": "declined" if asked else "needs_user",
+        "fix": "Confirm it in the overlay or the MCP client, or allow risky actions explicitly.",
+    }
 
 
 @contextmanager
@@ -235,6 +221,18 @@ def _with_task_confirmer(confirmer: Callable[[str], bool]) -> Iterator[None]:
         yield
     finally:
         _task_confirmer.reset(token)
+
+
+def _failed(error: Exception, **details: Any) -> dict[str, Any]:
+    ended = failure(error)
+    return {
+        "ok": False,
+        "error": ended.summary,
+        "reason": ended.reason,
+        "code": ended.code,
+        "fix": ended.fix,
+        **details,
+    }
 
 
 def _resolve(
@@ -272,7 +270,7 @@ def screenshot(monitor: int | None = None, max_side: int = 1280) -> dict[str, An
             "monitor": shot.monitor,
         }
     except Exception as exc:
-        return {"ok": False, "error": str(exc)}
+        return _failed(exc)
 
 
 def locate(target: str) -> dict[str, Any]:
@@ -287,7 +285,7 @@ def locate(target: str) -> dict[str, Any]:
             "note": point.note,
         }
     except Exception as exc:
-        return {"ok": False, "found": False, "error": str(exc)}
+        return _failed(exc, found=False)
 
 
 def click(
@@ -301,7 +299,7 @@ def click(
     try:
         refusal = _authorize("click", arguments)
         if refusal:
-            return {"ok": False, "error": refusal}
+            return refusal
         point = _resolve(target, x, y)
         _show_point(point, "Would click" if _policy(_get_runtime()).dry_run else "Click")
         if not _policy(_get_runtime()).dry_run:
@@ -309,7 +307,7 @@ def click(
         _get_runtime().bus.emit("action", action="click", arguments=arguments, status="done")
         return {"ok": True, "x": point.x, "y": point.y, "button": button, "double": double}
     except Exception as exc:
-        return {"ok": False, "error": str(exc)}
+        return _failed(exc)
 
 
 def type_text(text: str, target: str | None = None, enter: bool = False) -> dict[str, Any]:
@@ -317,7 +315,7 @@ def type_text(text: str, target: str | None = None, enter: bool = False) -> dict
     try:
         refusal = _authorize("type_text", arguments)
         if refusal:
-            return {"ok": False, "error": refusal}
+            return refusal
         runtime = _get_runtime()
         if target:
             point = _resolve(target)
@@ -331,7 +329,7 @@ def type_text(text: str, target: str | None = None, enter: bool = False) -> dict
         runtime.bus.emit("action", action="type_text", arguments=arguments, status="done")
         return {"ok": True, "characters": len(text), "enter": enter}
     except Exception as exc:
-        return {"ok": False, "error": str(exc)}
+        return _failed(exc)
 
 
 def press_keys(keys: list[str]) -> dict[str, Any]:
@@ -339,13 +337,13 @@ def press_keys(keys: list[str]) -> dict[str, Any]:
     try:
         refusal = _authorize("press_keys", arguments)
         if refusal:
-            return {"ok": False, "error": refusal}
+            return refusal
         if not _policy(_get_runtime()).dry_run:
             _get_runtime().get_actuator().press_keys(keys)
         _get_runtime().bus.emit("action", action="press_keys", arguments=arguments, status="done")
         return {"ok": True, "keys": keys}
     except Exception as exc:
-        return {"ok": False, "error": str(exc)}
+        return _failed(exc)
 
 
 def scroll(direction: str, amount: int = 5, target: str | None = None) -> dict[str, Any]:
@@ -353,7 +351,7 @@ def scroll(direction: str, amount: int = 5, target: str | None = None) -> dict[s
     try:
         refusal = _authorize("scroll", arguments)
         if refusal:
-            return {"ok": False, "error": refusal}
+            return refusal
         point = _resolve(target) if target else None
         if point:
             _show_point(point, "Scroll")
@@ -367,7 +365,7 @@ def scroll(direction: str, amount: int = 5, target: str | None = None) -> dict[s
         _get_runtime().bus.emit("action", action="scroll", arguments=arguments, status="done")
         return {"ok": True, "direction": direction, "amount": amount}
     except Exception as exc:
-        return {"ok": False, "error": str(exc)}
+        return _failed(exc)
 
 
 def open(what: str) -> dict[str, Any]:
@@ -375,7 +373,7 @@ def open(what: str) -> dict[str, Any]:
     try:
         refusal = _authorize("open", arguments)
         if refusal:
-            return {"ok": False, "error": refusal}
+            return refusal
         if not _policy(_get_runtime()).dry_run:
             from localdive.actions.apps import open_target
 
@@ -383,7 +381,7 @@ def open(what: str) -> dict[str, Any]:
         _get_runtime().bus.emit("action", action="open", arguments=arguments, status="done")
         return {"ok": True, "what": what}
     except Exception as exc:
-        return {"ok": False, "error": str(exc)}
+        return _failed(exc)
 
 
 def point(target: str, note: str = "") -> dict[str, Any]:
@@ -391,37 +389,37 @@ def point(target: str, note: str = "") -> dict[str, Any]:
         runtime = _get_runtime()
         found = _resolve(target)
         if runtime.overlay is None:
-            return {"ok": False, "error": "The overlay is not running"}
+            raise RuntimeError("The overlay is not running")
         runtime.overlay.show_point(found, note)
         return {"ok": True, "x": found.x, "y": found.y, "note": note}
     except Exception as exc:
-        return {"ok": False, "error": str(exc)}
+        return _failed(exc)
 
 
 def say(text: str) -> dict[str, Any]:
     try:
         runtime = _get_runtime()
         if runtime.tts is None and runtime.overlay is None:
-            return {"ok": False, "error": _VOICE_INSTALL}
+            raise RuntimeError(_VOICE_INSTALL)
         runtime.bus.emit("say", text=text)
         if runtime.tts is not None:
             runtime.tts.speak(text)
         return {"ok": True, "text": text}
     except Exception as exc:
-        return {"ok": False, "error": str(exc)}
+        return _failed(exc)
 
 
 def listen(seconds: float = 8.0) -> dict[str, Any]:
     try:
         runtime = _get_runtime()
         if runtime.stt is None or runtime.listener is None:
-            return {"ok": False, "error": _VOICE_INSTALL}
+            raise RuntimeError(_VOICE_INSTALL)
         audio, sample_rate = runtime.listener(seconds)
         transcript = runtime.stt.transcribe(audio, sample_rate)
         runtime.bus.emit("transcript", text=transcript)
         return {"ok": True, "text": transcript, "seconds": seconds}
     except Exception as exc:
-        return {"ok": False, "error": str(exc)}
+        return _failed(exc)
 
 
 def run_task(goal: str, mode: str = "do", max_steps: int = 25) -> dict[str, Any]:
@@ -471,12 +469,13 @@ def run_task(goal: str, mode: str = "do", max_steps: int = 25) -> dict[str, Any]
             "summary": result.summary,
             "steps": result.steps,
             "reason": result.reason,
+            "code": result.code,
         }
         if not result.ok:
-            response["error"] = result.summary
+            response.update(error=result.summary, fix=result.fix)
         return response
     except Exception as exc:
-        return {"ok": False, "error": str(exc)}
+        return _failed(exc)
 
 
 def status() -> dict[str, Any]:
@@ -491,4 +490,4 @@ def status() -> dict[str, Any]:
             "voice": runtime.tts is not None,
         }
     except Exception as exc:
-        return {"ok": False, "error": str(exc)}
+        return _failed(exc)
