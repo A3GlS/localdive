@@ -5,10 +5,13 @@ import time
 import unicodedata
 from collections.abc import Callable, Collection, Iterator
 from contextlib import ExitStack, contextmanager
-from typing import Any, Protocol
+from typing import TYPE_CHECKING, Any, Protocol
 
 from localdive.perception.screen import enable_dpi_awareness
 from localdive.safety.killswitch import KillSwitch, StoppedError
+
+if TYPE_CHECKING:
+    from localdive.actions.x11 import X11Keyboard
 
 #: Pauses in seconds. Some apps miss a press that is over at once.
 _HOLD_S, _SCROLL_S, _DRAG_S = 0.03, 0.015, 0.3
@@ -113,6 +116,7 @@ class PynputBackend:
         self._key_code = keyboard.KeyCode
         self._button_enum = mouse.Button
         self.keys = {key.name for key in keyboard.Key} | {"win"}
+        self._x11 = _x11_keyboard()
 
     def position(self) -> tuple[int, int]:
         x, y = self._mouse.position
@@ -136,13 +140,40 @@ class PynputBackend:
         return self._key_enum["cmd" if key == "win" else key]
 
     def key_down(self, key: str) -> None:
+        if self._x11 is not None and self._x11.has(key):
+            self._x11.press(key)
+            return
         self._keyboard.press(self._key(key))
 
     def key_up(self, key: str) -> None:
-        self._keyboard.release(self._key(key))
+        if self._x11 is None or not self._x11.release(key):
+            self._keyboard.release(self._key(key))
 
     def type_character(self, character: str) -> None:
+        if self._x11 is not None and self._x11.has(character):
+            self._x11.press(character)
+            self._x11.release(character)
+            return
         self._keyboard.type(character)
+
+
+def _x11_keyboard() -> "X11Keyboard | None":
+    """Return the keys of the X server where it can press them, else None."""
+    if not sys.platform.startswith("linux"):
+        return None
+    try:
+        from Xlib import display
+
+        from localdive.actions.x11 import X11Keyboard
+
+        connection = display.Display()
+        if not connection.has_extension("XTEST"):
+            connection.close()
+            return None
+        return X11Keyboard(connection)
+    except Exception:
+        # Without a display or the extension pynput's way stays the only one.
+        return None
 
 
 class PynputActuator:
