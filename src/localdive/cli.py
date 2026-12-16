@@ -14,7 +14,6 @@ from contextlib import contextmanager
 from dataclasses import dataclass
 from typing import Any, TextIO
 
-import httpx
 import typer
 
 from localdive import __version__, api
@@ -916,24 +915,29 @@ def models_list() -> None:
 
 
 def _pull_voice(config: dict[str, Any]) -> None:
-    from localdive.voice import models
+    from localdive.voice.models import format_size
+    from localdive.voice.setup import VoiceSetup, VoiceUnavailable
 
-    listen, reply = config.get("listen", {}), config.get("reply", {})
-    keys = [
-        str(listen.get("model") or models.DEFAULT_STT),
-        models.DEFAULT_VAD,
-        str(reply.get("model") or models.DEFAULT_TTS),
-    ]
-    for info in models.missing(keys):
-        typer.echo(f"Downloading {info.name} ({models.format_size(info.size)})")
-        try:
-            models.ensure_model(info.key)
-        except (models.ModelError, OSError, httpx.HTTPError) as error:
-            typer.echo(f"Failed: {info.name}: {describe_error(error)}", err=True)
-            typer.echo(
-                "Fix: Check the connection and the free disk space, then try again.", err=True
-            )
-            raise typer.Exit(1) from None
+    shown: dict[str, int] = {}
+
+    def show(event: dict[str, Any]) -> None:
+        if event["phase"] != "download":
+            return
+        name, total = event["model"], event.get("total")
+        if name not in shown:
+            size = f" ({format_size(total)})" if total else ""
+            typer.echo(f"Downloading {name}{size}")
+            shown[name] = 0
+        quarter = 4 * event["done"] // total if total else 0
+        if quarter > shown[name]:
+            shown[name] = quarter
+            typer.echo(f"  {25 * quarter} %")
+
+    try:
+        VoiceSetup(config).download(on_model=show)
+    except VoiceUnavailable as error:
+        typer.echo(f"Failed: {describe_error(error)}", err=True)
+        raise typer.Exit(1) from None
     typer.echo("The speech models are installed.")
 
 

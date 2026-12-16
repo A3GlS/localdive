@@ -14,6 +14,7 @@ from platformdirs import user_data_dir
 
 from localdive import __version__
 from localdive.events import EventBus
+from localdive.linux_session import NO_DESKTOP
 
 _KINDS = (
     "step",
@@ -55,8 +56,14 @@ def describe_error(error: BaseException) -> str:
     return " ".join(str(error).split()) or type(error).__name__
 
 
+_NO_DISPLAY = re.compile(r"cannot connect to display|bad display name|display is unset", re.I)
+
+
 def fix_for(result: dict[str, Any]) -> str:
-    return str(result.get("fix") or _FIXES.get(str(result.get("code")), "")).strip()
+    fix = str(result.get("fix") or _FIXES.get(str(result.get("code")), "")).strip()
+    if not fix and _NO_DISPLAY.search(str(result.get("error") or "")):
+        return NO_DESKTOP
+    return fix
 
 
 def failure(result: dict[str, Any]) -> list[str]:
