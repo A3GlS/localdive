@@ -248,6 +248,10 @@ class AgentLoop:
                     if failures >= 3:
                         return self._finish(False, "Stopped after three failures", step, str(exc))
 
+                # Reobserve after typing, even if input failed after changing the field.
+                if call.name == "type_text":
+                    break
+
         return self._finish(False, f"Reached the {max_steps}-step limit", max_steps)
 
     def _validate_call(self, call: ToolCall, mode: str, allowed: set[str]) -> None:

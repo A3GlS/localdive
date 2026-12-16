@@ -92,6 +92,11 @@ The default is `--planner decision`. The older loop remains available for existi
 localdive do "Click the Save button" --planner llm
 ```
 
+In the LLM planner, each typing attempt ends the current action batch. localdive
+captures a fresh screenshot and replans the remaining actions before continuing.
+This also applies after a typing error, since some text may already have reached
+the field.
+
 Examples:
 
 ```sh
