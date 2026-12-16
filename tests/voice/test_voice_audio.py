@@ -220,7 +220,8 @@ def test_microphone_that_does_not_open_says_why_and_can_be_tried_again(pa: FakeP
 
 
 def test_player_plays_chunks_without_gaps_and_returns_at_the_end(pa: FakePortAudio) -> None:
-    player = AudioPlayer(device=1)
+    played: list[tuple[np.ndarray, int]] = []
+    player = AudioPlayer(device=1, on_play=lambda block, rate: played.append((block, rate)))
     player.begin()
     player.enqueue(np.full(300, 0.5, dtype=np.float32), 24_000)
     player.enqueue(np.full(300, 0.25, dtype=np.float32), 24_000)
@@ -232,7 +233,8 @@ def test_player_plays_chunks_without_gaps_and_returns_at_the_end(pa: FakePortAud
     heard = stream.play(512)
     assert heard[:300].tolist() == [0.5] * 300
     assert heard[300:].tolist() == [0.25] * 212
-    assert player.level == pytest.approx(0.415, abs=0.01)
+    assert played[0][0].tolist() == heard.tolist()
+    assert played[0][1] == 24_000
 
     done = threading.Thread(target=player.drain)
     done.start()
@@ -243,7 +245,6 @@ def test_player_plays_chunks_without_gaps_and_returns_at_the_end(pa: FakePortAud
     assert last[88:].tolist() == [0.0] * 424
     done.join(1)
     assert not done.is_alive()
-    assert player.level == 0.0
 
 
 def test_player_is_silent_one_block_after_stop(pa: FakePortAudio) -> None:
@@ -271,7 +272,10 @@ def test_player_closes_the_device_when_nothing_is_said(pa: FakePortAudio) -> Non
     player.begin()
     player.enqueue(np.ones(100, dtype=np.float32), 8_000)
     player.end()
-    for _ in range(20):
+    for _ in range(40):
+        pa.outputs[0].play(512)
+    assert pa.outputs[0].active is True  # the echo filter needs the same stream for the next reply
+    for _ in range(600):
         pa.outputs[0].play(512)
     assert pa.outputs[0].active is False
 
@@ -306,9 +310,12 @@ def test_new_devices_are_found_unless_a_reply_plays(pa: FakePortAudio) -> None:
     player = AudioPlayer()
     player.begin()
     player.enqueue(np.ones(100, dtype=np.float32), 24_000)
+    pa.outputs[0].play(50)
     audio.refresh_devices()
     assert pa.restarts == 0
 
-    player.close()
+    pa.outputs[0].play(512)
+    pa.outputs[0].play(512)  # only silence follows
     audio.refresh_devices()
     assert pa.restarts == 1
+    assert pa.outputs[0].closed

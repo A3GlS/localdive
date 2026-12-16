@@ -18,7 +18,9 @@ import numpy as np
 
 SAMPLE_RATE = 16_000
 BLOCK = 512
-_IDLE_SECONDS = 1.0
+_IDLE_SECONDS = 30.0
+"""The output stays open for the next reply, because the echo filter learns its delay. An output
+that never closes would keep laptops awake and headsets busy."""
 _DEAD_SECONDS = 3.0
 _POLL = 0.2
 
@@ -61,7 +63,7 @@ def refresh_devices() -> None:
     Nothing happens while a reply plays, because this would cut it off.
     """
     with _devices:
-        if any(player._stream.active for player in _outputs):
+        if any(player._stream.active and not player._idle for player in _outputs):
             return
         for player in list(_outputs):
             player._close_stream()
@@ -145,13 +147,17 @@ class Microphone:
 class AudioPlayer:
     """Plays chunks in order and without gaps on an output device.
 
-    ``stop()`` is heard within one audio block. ``level`` is the loudness of the block that
-    plays now, the session compares it with what the microphone hears.
+    ``stop()`` is heard within one audio block. ``on_play`` gets every block that the device
+    takes and its sample rate, also the silent ones. It runs on the audio thread.
     """
 
-    def __init__(self, device: int | str | None = None) -> None:
+    def __init__(
+        self,
+        device: int | str | None = None,
+        on_play: Callable[[np.ndarray, int], None] = lambda block, rate: None,
+    ) -> None:
         self.device = device
-        self.level = 0.0
+        self._on_play = on_play
         self._chunks: deque[np.ndarray] = deque()
         self._lock = threading.Lock()
         self._ended = False
@@ -199,7 +205,6 @@ class AudioPlayer:
                 raise AudioError("the speaker does not take any sound")
         # The device still holds what was handed over last.
         self._stopped.wait(getattr(self._stream, "latency", 0.0))
-        self.level = 0.0
 
     def close(self) -> None:
         self.stop()
@@ -248,8 +253,7 @@ class AudioPlayer:
                     self._chunks[0] = chunk[part.size :]
             if self._ended and not self._chunks:
                 self._played.set()
-        self.level = float(np.sqrt(np.mean(np.square(outdata)))) if filled else 0.0
+        self._on_play(outdata[:, 0].copy(), self._rate)
         self._idle = 0 if filled else self._idle + frames
         if self._idle > _IDLE_SECONDS * self._rate:
-            # An open output keeps laptops awake and headsets busy.
             raise _portaudio().CallbackStop

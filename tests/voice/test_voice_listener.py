@@ -9,6 +9,7 @@ import pytest
 
 from localdive.voice import listener as listener_module
 from localdive.voice.audio import AudioError
+from localdive.voice.echo import EchoFilter
 from localdive.voice.listener import Listener, Sentences
 
 BLOCK = 512
@@ -180,12 +181,31 @@ def microphone(monkeypatch: pytest.MonkeyPatch) -> type[FakeMicrophone]:
     return FakeMicrophone
 
 
-def make_listener(events: queue.SimpleQueue) -> Listener:
+def make_listener(events: queue.SimpleQueue, echo: EchoFilter | None = None) -> Listener:
     def on_event(kind: str, value: object) -> None:
         if kind != "level":
             events.put((kind, value))
 
-    return Listener(Sentences(FakeRecognizer(), FakeDetector(), on_event), on_event, device=2)
+    sentences = Sentences(FakeRecognizer(), FakeDetector(), on_event)
+    return Listener(sentences, on_event, echo or EchoFilter(), device=2)
+
+
+def test_listener_does_not_hear_what_the_speaker_plays(microphone: type[FakeMicrophone]) -> None:
+    class FakeEcho(EchoFilter):
+        def reference(self, count: int) -> np.ndarray:
+            return np.full(count, 0.4, dtype=np.float32)
+
+        def clean(self, heard: np.ndarray, reference: np.ndarray) -> np.ndarray:
+            return heard - reference
+
+    events: queue.SimpleQueue = queue.SimpleQueue()
+    listener = make_listener(events, FakeEcho())
+    for value in [0.4] * 6 + [0.5] * 6 + [0.4] * 30:
+        microphone.made[0].on_block(np.full(BLOCK, value, dtype=np.float32))
+    assert events.get(timeout=1)[0] == "start"
+    assert events.get(timeout=1) == ("partial", "open")
+    assert events.get(timeout=1) == ("final", "open")
+    listener.close()
 
 
 def test_listener_hears_mutes_and_closes(microphone: type[FakeMicrophone]) -> None:

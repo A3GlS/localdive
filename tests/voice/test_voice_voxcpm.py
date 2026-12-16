@@ -21,8 +21,6 @@ class FakeModel:
 
 
 class FakePlayer:
-    level = 0.25
-
     def __init__(self) -> None:
         self.items: list[tuple[np.ndarray, int]] = []
         self.begins = 0
@@ -189,4 +187,3 @@ def test_stop_interrupts_playback(
 
     assert player.drains == 1
     assert player.stops == 1
-    assert speaker.level == 0.25

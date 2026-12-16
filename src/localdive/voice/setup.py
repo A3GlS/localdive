@@ -17,6 +17,7 @@ from typing import Any, Literal, TypeVar
 from localdive.report import INSTALL, describe_error
 from localdive.voice import models
 from localdive.voice.commands import fixed_request
+from localdive.voice.echo import EchoFilter
 
 Part = Literal["listen", "reply"]
 OnModel = Callable[[dict[str, Any]], None]
@@ -50,6 +51,7 @@ class VoiceSetup:
         self._listen: dict[str, Any] = config.get("listen", {})
         self._reply: dict[str, Any] = config.get("reply", {})
         self._engine: dict[str, Any] = config.get("tts", {})
+        self._echo = EchoFilter()
         self._parts: dict[str, Any] = {}
         self._lock = threading.Lock()
 
@@ -118,12 +120,14 @@ class VoiceSetup:
             complete=lambda text: fixed_request(text) is not None,
         )
         try:
-            return Listener(sentences, on_event, device=self._listen.get("input_device"))
+            return Listener(
+                sentences, on_event, self._echo, device=self._listen.get("input_device")
+            )
         except AudioError as error:
             raise microphone_unavailable(describe_error(error)) from error
 
     def speaker(self, on_model: OnModel = _ignore):
-        """The voice of localdive, with speak(text), stop() and level."""
+        """The voice of localdive, with speak(text) and stop()."""
         self.require(["reply"])
         return self._part("reply", self._load_speaker, on_model)
 
@@ -214,7 +218,7 @@ class VoiceSetup:
             self._engine,
             key=str(self._reply.get("model") or models.DEFAULT_TTS),
             voice=self._reply.get("voice_name") or None,
-            player=AudioPlayer(self._reply.get("output_device")),
+            player=AudioPlayer(self._reply.get("output_device"), self._echo.played),
         )
 
 
