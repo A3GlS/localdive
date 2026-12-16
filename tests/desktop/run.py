@@ -621,6 +621,7 @@ def main() -> int:
     parser.add_argument("--budget", type=float, default=0, help="stop after SECONDS, exit code 3")
     parser.add_argument("--out", type=Path, default=Path("desktop-results"))
     parser.add_argument("--no-warm-up", action="store_true")
+    parser.add_argument("--no-model", action="store_true", help="run without a model server")
     parser.add_argument("--server", default="http://127.0.0.1:11434")
     parser.add_argument("--list", action="store_true", help="print the tasks and stop")
     parser.add_argument("--report", nargs="+", type=Path, metavar="FOLDER")
@@ -658,8 +659,11 @@ def main() -> int:
     if options.source:
         env["PYTHONPATH"] = str(Path(options.source).resolve())
     served = server_answers(options.server)
+    if not served and not options.no_model:
+        print("no model server answers, nothing was run; --no-model runs the tasks without one")
+        return 4
     mouse = Mouse()
-    print(f"model server: {'on' if served else 'OFF, only tasks without a model can pass'}")
+    print(f"model server: {'on' if served else 'off'}")
     print(f"mouse watch: {'on' if mouse.works else 'OFF, lost clicks are not counted'}")
 
     for preset in options.preset:
