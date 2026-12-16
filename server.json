@@ -2,19 +2,19 @@
   "$schema": "https://static.modelcontextprotocol.io/schemas/2025-12-11/server.schema.json",
   "name": "io.github.EschatiaLabs/localdive",
   "title": "localdive",
-  "description": "Fully local, free and open source alternative to OpenAI Skydive: audio computer use on Mac, Windows and Linux.",
+  "description": "Local audio computer use for macOS, Windows and Linux. Open source alternative to OpenAI Skydive.",
   "websiteUrl": "https://localdive.mertkayacs.com",
   "repository": {
     "url": "https://github.com/EschatiaLabs/localdive",
     "source": "github"
   },
-  "version": "0.1.0",
+  "version": "0.1.1",
   "packages": [
     {
-      "registryType": "pypi",
+      "registryType": "npm",
       "identifier": "localdive",
-      "version": "0.1.0",
-      "runtimeHint": "uvx",
+      "version": "0.1.1",
+      "runtimeHint": "npx",
       "transport": {
         "type": "stdio"
       },

@@ -17,26 +17,21 @@ jobs:
       MCP_PUBLISHER_VERSION: v1.8.28
     steps:
       - uses: actions/checkout@v7
-      - name: Check for server.json
-        id: check
+      - name: Set registry version from npm package
+        id: version
         run: |
-          if [ -f integrations/mcp-registry/server.json ]; then
-            echo "present=true" >> "$GITHUB_OUTPUT"
-          else
-            echo "present=false" >> "$GITHUB_OUTPUT"
-            echo "::notice::integrations/mcp-registry/server.json is missing. Skipping."
+          set -euo pipefail
+          version="$(jq -er '.version | strings | select(length > 0)' npm/package.json)"
+          if [ "$GITHUB_EVENT_NAME" = "push" ] && [ "${GITHUB_REF_NAME#v}" != "$version" ]; then
+            echo "Tag ${GITHUB_REF_NAME} does not match npm package version ${version}." >&2
+            exit 1
           fi
-      - name: Set version from the version tag
-        if: steps.check.outputs.present == 'true' && github.event_name == 'push'
-        working-directory: integrations/mcp-registry
-        run: |
-          version="${GITHUB_REF_NAME#v}"
-          jq --arg v "$version" '.version = $v' server.json > server.tmp
+
+          jq --arg v "$version" '.version = $v | .packages[0].version = $v' server.json > server.tmp
           mv server.tmp server.json
+          echo "version=$version" >> "$GITHUB_OUTPUT"
       - uses: sigstore/cosign-installer@v4.1.4
-        if: steps.check.outputs.present == 'true'
       - name: Install mcp-publisher
-        if: steps.check.outputs.present == 'true'
         run: |
           set -euo pipefail
           os="$(uname -s | tr '[:upper:]' '[:lower:]')"
@@ -52,25 +47,23 @@ jobs:
             "$archive"
           tar xzf "$archive" mcp-publisher
           rm -f "$archive" "$archive.sigstore.json"
-      - name: Wait for the PyPI release
-        if: steps.check.outputs.present == 'true' && github.event_name == 'push'
+      - name: Validate server.json
+        run: ./mcp-publisher validate server.json
+      - name: Wait for the npm release
         timeout-minutes: 10
         run: |
-          version="${GITHUB_REF_NAME#v}"
+          version="${{ steps.version.outputs.version }}"
           i=0
           while [ "$i" -lt 40 ]; do
-            if curl --fail --silent --show-error "https://pypi.org/pypi/localdive/${version}/json" > /dev/null; then
+            if curl --fail --silent --show-error "https://registry.npmjs.org/localdive/${version}" > /dev/null; then
               exit 0
             fi
             i=$((i + 1))
             sleep 15
           done
-          echo "PyPI did not serve localdive ${version}." >&2
+          echo "npm did not serve localdive ${version}." >&2
           exit 1
       - name: Log in with GitHub OIDC
-        if: steps.check.outputs.present == 'true'
         run: ./mcp-publisher login github-oidc
       - name: Publish to the registry
-        if: steps.check.outputs.present == 'true'
-        working-directory: integrations/mcp-registry
-        run: ../../mcp-publisher publish
+        run: ./mcp-publisher publish server.json
