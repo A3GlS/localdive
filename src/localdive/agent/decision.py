@@ -21,6 +21,7 @@ from localdive.decide.types import UNKNOWN, Decider, Decision, FieldResult, Ques
 from localdive.events import EventBus
 from localdive.interfaces import TTS, Actuator, Brain, Grounder, Overlay, Point, Screen, Shot
 from localdive.perception.screen import downscale
+from localdive.perception.windows import WindowSource, make_windows
 from localdive.providers.openai_compat import vision_message
 from localdive.safety.killswitch import KillSwitch, PausedError, StoppedError
 from localdive.safety.policy import SafetyPolicy
@@ -196,7 +197,9 @@ class DecisionLoop:
         sleep: Callable[[float], None] = time.sleep,
         log_path: Path | None = None,
         instructions: str = "",
+        windows: WindowSource | None = None,
     ) -> None:
+        self.windows = windows or make_windows()
         self.decider = decider
         self.elements = elements
         self.screen = screen
@@ -479,7 +482,7 @@ class DecisionLoop:
             return self._execute_show(option, goal, shot)
         dry_run = self.policy.dry_run
         if option.kind == "eyes":
-            point = self.grounder.locate(shot, goal)
+            point = self.grounder.locate(shot, goal, self.windows.target())
             if not point.found:
                 self._eyes_available = False
                 return "vision target not found"
@@ -508,7 +511,7 @@ class DecisionLoop:
 
     def _execute_show(self, option: ActionOption, goal: str, shot: Shot) -> str:
         if option.kind == "eyes":
-            point = self.grounder.locate(shot, goal)
+            point = self.grounder.locate(shot, goal, self.windows.target())
             if not point.found:
                 self._eyes_available = False
                 return "vision target not found"

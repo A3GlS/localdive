@@ -3,7 +3,7 @@ from contextlib import contextmanager
 from contextvars import ContextVar
 from dataclasses import asdict
 from pathlib import Path
-from typing import Any
+from typing import TYPE_CHECKING, Any
 
 import numpy as np
 from platformdirs import user_data_dir
@@ -19,25 +19,19 @@ from localdive.decide.types import Decider
 from localdive.events import EventBus
 from localdive.grounding.grounder import VLMLocator, adapter_for
 from localdive.interfaces import STT, TTS, Actuator, Brain, Grounder, Overlay, Point, Screen, Shot
-from localdive.perception.screen import (
-    MSSScreen,
-    active_window,
-    downscale,
-    png_base64,
-)
+from localdive.perception.screen import MSSScreen, downscale, png_base64
+from localdive.perception.windows import Window, WindowSource, make_windows
 from localdive.providers import make_brain
 from localdive.report import logged_run
 from localdive.safety.killswitch import KillSwitch
 from localdive.safety.policy import SafetyPolicy
 
-_VOICE_INSTALL = (
-    "Voice support is missing. Install localdive[voice] from source: "
-    "https://github.com/EschatiaLabs/localdive#install"
-)
+if TYPE_CHECKING:
+    from localdive.voice.setup import VoiceSetup
 
 
 class _UnavailableGrounder:
-    def locate(self, shot: Shot, target: str) -> Point:
+    def locate(self, shot: Shot, target: str, window: Window | None = None) -> Point:
         return Point(0, 0, found=False, note="No vision model is configured")
 
 
@@ -58,8 +52,10 @@ class Runtime:
         stop: KillSwitch | None = None,
         decider: Decider | None = None,
         elements: ElementSource | None = None,
+        windows: WindowSource | None = None,
     ) -> None:
         self.config = config
+        self.windows = windows or make_windows()
         self.bus = bus or EventBus()
         self.stop = stop or KillSwitch()
         self.screen = screen or MSSScreen()
@@ -72,6 +68,7 @@ class Runtime:
         self._grounder = grounder
         self._decider = decider
         self._elements = elements
+        self._voice: VoiceSetup | None = None
 
     def get_actuator(self) -> Actuator:
         if self._actuator is None:
@@ -103,7 +100,7 @@ class Runtime:
                     return self._grounder
                 brain = optional_brain
                 adapter = adapter_for("generic-json")
-            self._grounder = VLMLocator(brain, adapter, int(self.config.get("max_side", 1280)))
+            self._grounder = VLMLocator(brain, adapter)
         return self._grounder
 
     def get_decider(self) -> Decider:
@@ -119,6 +116,22 @@ class Runtime:
 
             self._elements = make_source()
         return self._elements
+
+    def get_voice(self) -> "VoiceSetup":
+        """The microphone and the voice. Each part loads when it is used for the first time."""
+        if self._voice is None:
+            from localdive.voice.setup import VoiceSetup
+
+            self._voice = VoiceSetup(self.config)
+        return self._voice
+
+    def has_voice(self) -> bool:
+        from localdive.voice.setup import VoiceUnavailable
+
+        try:
+            return self.tts is not None or not self.get_voice().missing()
+        except VoiceUnavailable:
+            return False
 
     def _model_event(self, event: dict[str, Any]) -> None:
         self.bus.emit("model", **event)
@@ -182,7 +195,8 @@ def _authorize(action: str, arguments: dict[str, Any]) -> dict[str, Any] | None:
     policy = _policy(runtime)
     if policy.dry_run:
         return None
-    decision = policy.evaluate(action, arguments, active_window().title)
+    window = runtime.windows.target()
+    decision = policy.evaluate(action, arguments, window.title if window else "")
     if not decision.confirmation_required:
         return None
     prompt = f"Allow {action}? {decision.reason}"
@@ -252,7 +266,8 @@ def _resolve(
 ) -> Point:
     runtime = _get_runtime()
     if target:
-        point = runtime.get_grounder().locate(runtime.screen.capture(), target)
+        shot = runtime.screen.capture()
+        point = runtime.get_grounder().locate(shot, target, runtime.windows.target())
         runtime.bus.emit("point", point=point, target=target, note=point.note)
         if not point.found:
             raise RuntimeError(f"Cannot find {target}")
@@ -409,23 +424,26 @@ def point(target: str, note: str = "") -> dict[str, Any]:
 def say(text: str) -> dict[str, Any]:
     try:
         runtime = _get_runtime()
-        if runtime.tts is None and runtime.overlay is None:
-            raise RuntimeError(_VOICE_INSTALL)
+        # The overlay shows the text, also where nothing can speak it.
+        silent = runtime.overlay is not None and not runtime.has_voice()
+        speaker = None if silent else runtime.tts or runtime.get_voice().speaker()
         runtime.bus.emit("say", text=text)
-        if runtime.tts is not None:
-            runtime.tts.speak(text)
-        return {"ok": True, "text": text}
+        if speaker is not None:
+            speaker.speak(text)
+        return {"ok": True, "text": text, "spoken": speaker is not None}
     except Exception as exc:
         return _failed(exc)
 
 
 def listen(seconds: float = 8.0) -> dict[str, Any]:
+    """Return what the user says, as soon as the sentence is over. Waits seconds for the start."""
     try:
         runtime = _get_runtime()
         if runtime.stt is None or runtime.listener is None:
-            raise RuntimeError(_VOICE_INSTALL)
-        audio, sample_rate = runtime.listener(seconds)
-        transcript = runtime.stt.transcribe(audio, sample_rate)
+            transcript = runtime.get_voice().hear(seconds)
+        else:
+            audio, sample_rate = runtime.listener(seconds)
+            transcript = runtime.stt.transcribe(audio, sample_rate)
         runtime.bus.emit("transcript", text=transcript)
         return {"ok": True, "text": transcript, "seconds": seconds}
     except Exception as exc:
@@ -491,6 +509,7 @@ def _loop(runtime: Runtime, mode: str) -> AgentLoop | DecisionLoop:
         "max_side": int(runtime.config.get("max_side", 1280)),
         "log_path": Path(str(runtime.config.get("action_log") or default_log)),
         "instructions": str(runtime.config.get("instructions", "")),
+        "windows": runtime.windows,
     }
     hands = (runtime.screen, runtime.get_grounder(), runtime.get_actuator())
     if planner == "llm" and mode != "auto":
@@ -514,7 +533,7 @@ def status() -> dict[str, Any]:
             "profile": runtime.config.get("profile"),
             "stopped": runtime.stop.stopped,
             "overlay": runtime.overlay is not None,
-            "voice": runtime.tts is not None,
+            "voice": runtime.has_voice(),
         }
     except Exception as exc:
         return _failed(exc)

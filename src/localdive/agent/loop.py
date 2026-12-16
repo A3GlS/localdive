@@ -23,7 +23,8 @@ from localdive.interfaces import (
     Screen,
     Shot,
 )
-from localdive.perception.screen import WindowInfo, active_window, downscale
+from localdive.perception.screen import downscale
+from localdive.perception.windows import Window, WindowSource, make_windows
 from localdive.providers.openai_compat import vision_message
 from localdive.safety.killswitch import KillSwitch, PausedError, StoppedError
 from localdive.safety.policy import SafetyPolicy
@@ -120,7 +121,7 @@ class AgentLoop:
         max_side: int = 1280,
         vision: bool | None = None,
         sleep: Callable[[float], None] = time.sleep,
-        window_info: Callable[[], WindowInfo] = active_window,
+        windows: WindowSource | None = None,
         log_path: Path | None = None,
         instructions: str = "",
     ) -> None:
@@ -138,7 +139,8 @@ class AgentLoop:
         self.max_side = max_side
         self.vision = vision
         self._sleep = sleep
-        self._window_info = window_info
+        self.windows = windows or make_windows()
+        self._window: Window | None = None
         self._log_path = log_path
         self.instructions = instructions
         self._history: list[str] = []
@@ -170,8 +172,8 @@ class AgentLoop:
                 shot = self.screen.capture()
                 self._shot = shot
                 model_image, _ = downscale(shot.image, self.max_side)
-                window = self._window_info()
-                active = " ".join(part for part in (window.app, window.title) if part)
+                window = self._window = self.windows.target()
+                active = f"{window.app} {window.title}".strip() if window else ""
                 recent = "\n".join(self._history[-6:]) or "No actions yet."
                 grounding = "\n".join(self._grounding_notes[-6:]) or "No grounding yet."
                 prompt = (
@@ -294,7 +296,7 @@ class AgentLoop:
     def _locate(self, target: str) -> Point:
         if self._shot is None:
             raise RuntimeError("No screenshot is available")
-        point = self.grounder.locate(self._shot, target)
+        point = self.grounder.locate(self._shot, target, self._window)
         self.bus.emit("point", point=point, target=target, note=point.note)
         note = point.note or ("Located" if point.found else "Target not found")
         location = f" at ({point.x}, {point.y})" if point.found else ""

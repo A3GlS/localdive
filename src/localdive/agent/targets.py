@@ -7,6 +7,7 @@ from dataclasses import dataclass
 from functools import cache
 
 from localdive.a11y.types import Element
+from localdive.grounding import clean_target
 
 # What people call a control, in text without accents, and the roles that fit first.
 KINDS = {
@@ -208,14 +209,6 @@ _LOOKS = re.compile(
     r"|dark|light|round|highlighted|kirmizi|yesil|mavi|sari|buyuk|kucuk|rote|grune|blaue|grosse"
     r"|kleine)[nrs]? )+(?=\S)"
 )
-_COORDINATES = re.compile(
-    r"\s*,?\s*(?:(?:located |placed |positioned )?(?:at|near|around)\s+)?"
-    r"(?:(?:the )?(?:coordinates?|position|point|pixels?|location)\s*:?\s*)?"
-    r"(?:[(\[]\s*(?:x\s*[=:]\s*)?-?\d+(?:\.\d+)?\s*[,;x]\s*(?:y\s*[=:]\s*)?-?\d+(?:\.\d+)?"
-    r"(?:\s*,\s*-?\d+(?:\.\d+)?){0,2}\s*[)\]]"
-    r"|(?<=\s)x\s*[=:]\s*-?\d+\s*,?\s*y\s*[=:]\s*-?\d+)",
-    re.IGNORECASE,
-)
 _PLACE = re.compile(
     r" (?:(?:that is |which is |located |found |shown )?(?:in|on|at|from|inside|within|under"
     r"|underneath|below|above|beside|near|by|next to|close to|of|for"
@@ -253,8 +246,7 @@ class Reading:
 
 def clean(description: str) -> str:
     """Drop the coordinates that language models like to add: the eyes look for what is there."""
-    text = _COORDINATES.sub("", unicodedata.normalize("NFC", description))
-    return re.sub(r"\s+", " ", text).strip(" ,.;:") or description.strip()
+    return clean_target(unicodedata.normalize("NFC", description)).strip(" ,.;:") or description
 
 
 @cache

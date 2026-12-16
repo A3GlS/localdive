@@ -12,8 +12,11 @@ from localdive import api
 from localdive.a11y.types import Snapshot
 from localdive.agent.decision import ConfirmationUnavailable
 from localdive.decide.types import Decision, FieldResult
+from localdive.grounding.grounder import MAX_SIDE
 from localdive.interfaces import BrainReply, ModelError, Point, Shot
+from localdive.perception.windows import Window
 from localdive.providers import OllamaBrain
+from localdive.voice.setup import VoiceUnavailable
 
 
 class FakeScreen:
@@ -22,7 +25,7 @@ class FakeScreen:
 
 
 class FakeGrounder:
-    def locate(self, shot: Shot, target: str) -> Point:
+    def locate(self, shot: Shot, target: str, window: Window | None = None) -> Point:
         return Point(25, 50, note=target)
 
 
@@ -128,20 +131,87 @@ def test_screenshot_and_direct_actions(tmp_path: Path) -> None:
     ]
 
 
-def test_missing_voice_names_the_source_extra(tmp_path: Path) -> None:
-    install_runtime(tmp_path)
-    runtime = api._get_runtime()
-    runtime.overlay = None
-    runtime.tts = None
-    runtime.stt = None
-    runtime.listener = None
+class FakeVoice:
+    """Stands in for VoiceSetup. reason makes every part unavailable."""
+
+    made = 0
+    reason = ""
+
+    def __init__(self, config: dict[str, Any]) -> None:
+        type(self).made += 1
+        self.voice = FakeTTS()
+
+    def _require(self) -> None:
+        if self.reason:
+            raise VoiceUnavailable("voice_models", self.reason)
+
+    def missing(self) -> list[str]:
+        self._require()
+        return []
+
+    def speaker(self) -> FakeTTS:
+        self._require()
+        return self.voice
+
+    def hear(self, seconds: float) -> str:
+        self._require()
+        return f"heard within {seconds:g} seconds"
+
+
+def voice_runtime(monkeypatch: pytest.MonkeyPatch, reason: str = "") -> api.Runtime:
+    monkeypatch.setattr("localdive.voice.setup.VoiceSetup", FakeVoice)
+    monkeypatch.setattr(FakeVoice, "made", 0)
+    monkeypatch.setattr(FakeVoice, "reason", reason)
+    runtime = api.Runtime({}, screen=FakeScreen())
+    api.use_runtime(runtime)
+    return runtime
+
+
+def test_the_voice_is_loaded_when_it_is_needed(monkeypatch: pytest.MonkeyPatch) -> None:
+    runtime = voice_runtime(monkeypatch)
+    assert FakeVoice.made == 0
+
+    assert api.say("Done") == {"ok": True, "text": "Done", "spoken": True}
+    assert api.listen(3)["text"] == "heard within 3 seconds"
+
+    assert runtime.get_voice().voice.spoken == ["Done"]
+    assert api.status()["voice"] is True
+    assert FakeVoice.made == 1
+
+
+def test_a_missing_voice_says_what_to_do(monkeypatch: pytest.MonkeyPatch) -> None:
+    reason = "The speech models are missing: Piper. Run 'localdive models pull voice' to get them."
+    runtime = voice_runtime(monkeypatch, reason)
 
     for result in (api.say("Done"), api.listen()):
-        assert (result["ok"], result["code"]) == (False, "error")
-        assert result["error"] == (
-            "Voice support is missing. Install localdive[voice] from source: "
-            "https://github.com/EschatiaLabs/localdive#install"
-        )
+        assert (result["ok"], result["code"], result["error"]) == (False, "error", reason)
+    assert api.status()["voice"] is False
+
+    # With the overlay the text is still shown.
+    runtime.overlay = object()
+    assert api.say("Done") == {"ok": True, "text": "Done", "spoken": False}
+
+
+def test_the_eyes_get_the_window_in_use_and_the_picture_in_full(tmp_path: Path) -> None:
+    class Eyes(FakeGrounder):
+        def locate(self, shot: Shot, target: str, window: Window | None = None) -> Point:
+            seen.append((shot.image.size, target, window))
+            return Point(25, 50)
+
+    class Windows:
+        def target(self) -> Window | None:
+            return Window(7, title="Letter", box=(0, 0, 400, 300))
+
+    seen: list[tuple[Any, ...]] = []
+    runtime = api.Runtime({}, screen=FakeScreen(), grounder=Eyes(), windows=Windows())
+    api.use_runtime(runtime)
+
+    assert api.locate("the Save button")["ok"]
+    assert seen == [((2000, 1000), "the Save button", Windows().target())]
+
+    configured = {"eyes": {"model": "eyes", "adapter": "deixis"}, "max_side": 640}
+    locator = api.Runtime(configured, screen=FakeScreen()).get_grounder()
+    assert locator.max_side == MAX_SIDE
 
 
 def test_risky_action_is_refused_without_confirmation(tmp_path: Path) -> None:
@@ -305,7 +375,7 @@ def test_a_direct_action_reports_code_and_fix(tmp_path: Path) -> None:
         def __init__(self, error: Exception) -> None:
             self.error = error
 
-        def locate(self, shot: Shot, target: str) -> Point:
+        def locate(self, shot: Shot, target: str, window: Window | None = None) -> Point:
             raise self.error
 
     runtime = api._get_runtime()
@@ -470,7 +540,7 @@ def test_the_conversation_reaches_the_models_and_never_the_eyes(
         def __init__(self) -> None:
             self.targets: list[str] = []
 
-        def locate(self, shot: Shot, target: str) -> Point:
+        def locate(self, shot: Shot, target: str, window: Window | None = None) -> Point:
             self.targets.append(target)
             return Point(25, 50)
 

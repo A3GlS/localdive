@@ -11,6 +11,7 @@ from localdive.agent.decision import DecisionLoop
 from localdive.decide.types import Decision, FieldResult
 from localdive.events import EventBus
 from localdive.interfaces import BrainReply, Point, Shot
+from localdive.perception.windows import Window
 from localdive.safety.policy import SafetyPolicy
 
 
@@ -54,10 +55,17 @@ class FakeGrounder:
     def __init__(self, point: Point | None = None) -> None:
         self.point = point or Point(40, 50)
         self.targets: list[str] = []
+        self.windows: list[Window | None] = []
 
-    def locate(self, shot: Shot, target: str) -> Point:
+    def locate(self, shot: Shot, target: str, window: Window | None = None) -> Point:
         self.targets.append(target)
+        self.windows.append(window)
         return self.point
+
+
+class FakeWindows:
+    def target(self) -> Window | None:
+        return Window(7, title="Editor", app="TestApp", box=(0, 0, 400, 300))
 
 
 class RecordingActuator:
@@ -158,6 +166,7 @@ def make_loop(
         policy=policy,
         sleep=lambda seconds: None,
         log_path=log_path,
+        windows=FakeWindows(),
     )
     return loop, actuator, decider
 
@@ -274,6 +283,7 @@ def test_empty_snapshot_uses_deixis_eyes() -> None:
 
     assert result.ok
     assert grounder.targets == ["Click the blue circle"]
+    assert [window.id for window in grounder.windows if window] == [7]
     assert actuator.events == [("click", 40, 50, "left", False)]
 
 
