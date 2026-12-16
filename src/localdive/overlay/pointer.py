@@ -2,7 +2,6 @@
 
 from __future__ import annotations
 
-import sys
 from collections.abc import Sequence
 
 from PySide6.QtCore import (
@@ -352,9 +351,12 @@ def exclude_from_capture(widget: QWidget) -> bool:
     Windows: SetWindowDisplayAffinity. macOS: NSWindow sharingType through pyobjc. Linux has
     no such API; the overlay hides for the capture frame instead.
     """
-    if sys.platform == "win32":
+    # winId() is a real window only here. The offscreen platform of the tests counts 1, 2, 3, and
+    # macOS ends the process when such a number is used as an address.
+    native = QGuiApplication.platformName()
+    if native == "windows":
         return _exclude_windows(widget)
-    if sys.platform == "darwin":
+    if native == "cocoa":
         return _exclude_macos(widget)
     return False
 

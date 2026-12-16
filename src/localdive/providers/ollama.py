@@ -7,12 +7,20 @@ from typing import Any
 import httpx
 
 from localdive.interfaces import BrainReply
-from localdive.providers.openai_compat import ProviderError, parse_tool_call, strip_reasoning
+from localdive.providers.openai_compat import (
+    CONNECT_TIMEOUT,
+    ModelEvent,
+    ProviderError,
+    error_text,
+    model_error,
+    parse_tool_call,
+    request_errors,
+    strip_reasoning,
+    token_table,
+)
 
 ProgressCallback = Callable[[dict[str, Any]], None]
-ModelEvent = Callable[[dict[str, Any]], None]
 
-CONNECT_TIMEOUT = 5.0
 KEEP_ALIVE = "30m"
 
 
@@ -26,9 +34,7 @@ def _native_messages(messages: list[dict]) -> list[dict[str, Any]]:
         if isinstance(content, list):
             item["content"] = "\n".join(p["text"] for p in content if p["type"] == "text")
             item["images"] = [
-                p["image_url"]["url"].partition(",")[2]
-                for p in content
-                if p["type"] == "image_url"
+                p["image_url"]["url"].partition(",")[2] for p in content if p["type"] == "image_url"
             ]
         for call in message.get("tool_calls") or []:
             name, arguments = parse_tool_call(call)
@@ -120,6 +126,25 @@ class OllamaBrain:
             content=content or None, tool_calls=message.get("tool_calls") or [], raw=data
         )
 
+    def first_token(self, prompt: list[dict] | str) -> dict[str, float]:
+        """Log probabilities of the 20 likeliest first tokens. A string is sent as it is."""
+        self.load()
+        payload = self._payload([], 1)
+        if isinstance(prompt, str):
+            del payload["messages"]
+            payload.update(prompt=prompt, raw=True)
+        else:
+            payload["messages"] = _native_messages(prompt)
+        path = "generate" if isinstance(prompt, str) else "chat"
+        payload.update(logprobs=True, top_logprobs=20)
+        started = time.monotonic()
+        with self._errors(f"waiting for {self.model} to answer", self.timeout):
+            response = self._client.post(f"{self.base_url}/api/{path}", json=payload)
+            response.raise_for_status()
+            table = token_table(response.json().get("logprobs"))
+        self._emit("call", time.monotonic() - started)
+        return table
+
     def stream(self, messages: list[dict], tools: list[dict]) -> Iterator[str]:
         """Yield the text of the answer while it is written."""
         self.load()
@@ -165,43 +190,15 @@ class OllamaBrain:
 
     @contextmanager
     def _errors(self, doing: str, limit: float) -> Iterator[None]:
-        try:
-            yield
-        except (httpx.ConnectError, httpx.ConnectTimeout) as exc:
-            raise ProviderError(
-                f"Cannot connect to Ollama at {self.base_url}.",
-                "unreachable",
-                "Start Ollama, or set base_url if it runs on another address.",
-            ) from exc
-        except httpx.TimeoutException as exc:
-            raise ProviderError(
-                f"Ollama took longer than {limit:g} seconds while {doing}.",
-                "timeout",
-                "Close other programs that use a lot of memory, or choose a smaller profile with "
-                "'localdive setup'.",
-            ) from exc
-        except httpx.HTTPStatusError as exc:
-            raise self._status_error(exc.response) from exc
-        except httpx.RequestError as exc:
-            raise ProviderError(
-                f"The connection to Ollama broke while {doing}: {exc}",
-                "unreachable",
-                "Check that Ollama is still running and try again.",
-            ) from exc
-        except (ValueError, KeyError, TypeError, AttributeError) as exc:
-            raise ProviderError(
-                f"The server at {self.base_url} sent an unusable answer while {doing}: {exc}",
-                "invalid",
-                "Try again. If it repeats, check that base_url points to Ollama and update it.",
-            ) from exc
+        with request_errors(f"Ollama at {self.base_url}", doing, limit):
+            try:
+                yield
+            except httpx.HTTPStatusError as exc:
+                raise self._status_error(exc.response) from exc
 
     def _status_error(self, response: httpx.Response) -> ProviderError:
-        try:
-            detail = str(response.json()["error"])
-        except (ValueError, KeyError, TypeError):
-            detail = response.text[:300].strip()
-        lowered = detail.lower()
-        if response.status_code == 404 and "model" in lowered:
+        detail = error_text(response)
+        if response.status_code == 404 and "model" in detail.lower():
             return ProviderError(
                 f"The model {self.model} is not installed in Ollama.",
                 "missing",
@@ -213,29 +210,7 @@ class OllamaBrain:
                 "unreachable",
                 "Set base_url to the Ollama address, or set runtime to the server you use.",
             )
-        if "memory" in lowered:
-            return ProviderError(
-                f"{self.model} does not fit in memory: {detail}",
-                "error",
-                "Close other programs, or choose a smaller profile with 'localdive setup'.",
-            )
-        if "context size" in lowered or "context length" in lowered:
-            return ProviderError(
-                f"The request is too long for {self.model}: {detail}",
-                "unsupported",
-                f"Set a larger context for the {self.role} in the configuration.",
-            )
-        if "not support" in lowered:
-            return ProviderError(
-                f"{self.model} cannot do this: {detail}",
-                "unsupported",
-                f"Choose another model for the {self.role}.",
-            )
-        return ProviderError(
-            f"Ollama returned HTTP {response.status_code}: {detail}",
-            "error",
-            "Update Ollama and try again. Its log has the details.",
-        )
+        return model_error(detail, self.model, self.role, f"HTTP {response.status_code}")
 
     def close(self) -> None:
         self._client.close()

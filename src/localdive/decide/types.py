@@ -41,6 +41,10 @@ class Decision:
 
 
 class Decider(Protocol):
+    def load(self) -> float:
+        """Load the model ahead of the first decision. Returns the seconds it took."""
+        ...
+
     def decide(
         self,
         state: dict[str, object],

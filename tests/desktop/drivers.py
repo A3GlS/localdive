@@ -8,6 +8,7 @@ import asyncio
 import json
 import sys
 import threading
+import time
 from pathlib import Path
 from typing import Any
 
@@ -22,7 +23,7 @@ def write_config(wish: dict[str, Any]) -> None:
             config[key].update(value)
         else:
             config[key] = value
-    print(json.dumps({"path": str(save_config(config))}))
+    print(json.dumps({"path": str(save_config(config)), "config": config}, default=str))
 
 
 def through_api(wish: dict[str, Any]) -> None:
@@ -92,10 +93,12 @@ def through_bar(wish: dict[str, Any]) -> None:
 
     log = Path(wish["events"])
     lock = threading.Lock()
+    started = time.monotonic()
 
     def note(kind: str, **data: Any) -> None:
         with lock, log.open("a", encoding="utf-8") as stream:
-            stream.write(json.dumps({"type": kind, "data": data}, default=str) + "\n")
+            row = {"at": round(time.monotonic() - started, 2), "type": kind, "data": data}
+            stream.write(json.dumps(row, default=str) + "\n")
 
     create = duplex.create_local_session
 
