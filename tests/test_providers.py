@@ -139,3 +139,23 @@ def test_ollama_pull_error() -> None:
     client = OllamaClient(transport=httpx.MockTransport(handler))
     with pytest.raises(ProviderError, match="model unavailable"):
         client.pull("missing")
+
+
+def test_detect_shared_port_once_and_continue_to_vllm() -> None:
+    ports: list[int | None] = []
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        ports.append(request.url.port)
+        if request.url.port == 8080:
+            return httpx.Response(200, json={"data": [{"id": "local"}]})
+        if request.url.port == 8000:
+            return httpx.Response(200, json={"data": [{"id": "first"}, {"id": "second"}]})
+        raise httpx.ConnectError("offline", request=request)
+
+    found = detect_runtimes(transport=httpx.MockTransport(handler))
+
+    assert ports.count(8080) == 1
+    assert [(item.runtime, item.base_url, item.models) for item in found] == [
+        ("llama.cpp", "http://127.0.0.1:8080/v1", ["local"]),
+        ("vllm", "http://127.0.0.1:8000/v1", ["first", "second"]),
+    ]
