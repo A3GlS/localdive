@@ -66,17 +66,29 @@ class VoiceSetup:
                 )
         return models.missing(self._models(parts))
 
+    def require(self, parts: Sequence[Part]) -> None:
+        """Raise when something is missing, with the names and the command that gets it."""
+        missing = self.missing(parts)
+        if missing:
+            names = ", ".join(info.name for info in missing)
+            raise VoiceUnavailable(
+                "voice_models", f"The speech models are missing: {names}. {PULL}", models=names
+            )
+
     def download(
         self, parts: Sequence[Part] = ("listen", "reply"), on_model: OnModel = _ignore
     ) -> None:
         """Get the missing models. on_model reports the bytes of each one."""
         for info in self.missing(parts):
-            event = {"role": "reply" if info.kind == "tts" else "listen", "model": info.name}
+            role = "listen" if info.kind in {"stt", "vad"} else "reply"
+            event = {"role": role, "model": info.name}
 
             def progress(
                 key: str, done: int, total: int | None, event: dict[str, Any] = event
             ) -> None:
                 on_model({**event, "phase": "download", "done": done, "total": total})
+                if done == total:
+                    on_model({**event, "phase": "unpacking"})
 
             try:
                 models.ensure_model(info.key, progress=progress)
@@ -92,7 +104,7 @@ class VoiceSetup:
 
     def listener(self, on_event: OnEvent, on_model: OnModel = _ignore, hands_free: bool = True):
         """Open the microphone. See voice/listener.py for the events."""
-        self._require("listen")
+        self.require(["listen"])
         from localdive.voice.audio import AudioError
         from localdive.voice.listener import Listener, Sentences
 
@@ -112,7 +124,7 @@ class VoiceSetup:
 
     def speaker(self, on_model: OnModel = _ignore):
         """The voice of localdive, with speak(text), stop() and level."""
-        self._require("reply")
+        self.require(["reply"])
         return self._part("reply", self._load_speaker, on_model)
 
     def hear(self, seconds: float) -> str:
@@ -159,14 +171,6 @@ class VoiceSetup:
             keys.append(str(self._reply.get("model") or models.DEFAULT_TTS))
         return keys
 
-    def _require(self, part: Part) -> None:
-        missing = self.missing([part])
-        if missing:
-            names = ", ".join(info.name for info in missing)
-            raise VoiceUnavailable(
-                "voice_models", f"The speech models are missing: {names}. {PULL}", models=names
-            )
-
     def _part(self, part: Part, load: Callable[[], Loaded], on_model: OnModel) -> Loaded:
         with self._lock:
             if part not in self._parts:
@@ -195,7 +199,10 @@ class VoiceSetup:
         from localdive.voice.vad import SpeechDetector
 
         return (
-            load_stt(self._models(["listen"])[0]),
+            load_stt(
+                self._models(["listen"])[0],
+                partial_interval=float(self._listen.get("partial_interval", 0.6)),
+            ),
             SpeechDetector(models.ensure_model(models.DEFAULT_VAD)),
         )
 

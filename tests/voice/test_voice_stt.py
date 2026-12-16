@@ -216,3 +216,51 @@ def test_decode_errors_become_stt_errors() -> None:
     recognizer.decode_stream = broken  # type: ignore[method-assign]
     with pytest.raises(STTError, match="boom"):
         SherpaSTT(recognizer).transcribe(np.zeros(16_000, dtype=np.float32), 16_000)
+
+
+class CountingRecognizer(FakeRecognizer):
+    """The text is the number of samples it was given. Each decoding takes ``cost`` seconds."""
+
+    cost = 0.0
+
+    def decode_stream(self, stream: FakeStream) -> None:
+        assert stream.accepted is not None
+        stream.result.text = str(stream.accepted[1].size)
+        clock.now += self.cost
+
+
+class Clock:
+    now = 0.0
+
+    def monotonic(self) -> float:
+        return self.now
+
+
+clock = Clock()
+
+
+def feed(sentence: stt.Utterance, blocks: int) -> list[str]:
+    texts = []
+    for _ in range(blocks):
+        text = sentence.feed(np.zeros(1_600, dtype=np.float32))  # 0.1 s
+        if text and (not texts or texts[-1] != text):
+            texts.append(text)
+    return texts
+
+
+def test_an_unfinished_sentence_gets_a_new_text_at_every_interval(monkeypatch) -> None:
+    monkeypatch.setattr(stt, "time", clock)
+    recognizer = CountingRecognizer()
+    sentence = SherpaSTT(recognizer, partial_interval=0.5).begin()
+    assert feed(sentence, 12) == ["8000", "16000"]
+    assert sentence.text() == "19200"
+    assert sentence.text() == "19200"
+    assert len(recognizer.streams) == 3  # nothing is decoded twice
+
+
+def test_a_slow_computer_shows_fewer_texts(monkeypatch) -> None:
+    monkeypatch.setattr(stt, "time", clock)
+    recognizer = CountingRecognizer()
+    recognizer.cost = 0.5
+    sentence = SherpaSTT(recognizer, partial_interval=0.5).begin()
+    assert feed(sentence, 30) == ["8000", "24000", "40000"]

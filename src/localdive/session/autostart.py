@@ -1,7 +1,7 @@
 from __future__ import annotations
 
+import os
 import plistlib
-import shutil
 import subprocess
 import sys
 from pathlib import Path
@@ -25,7 +25,7 @@ class AutostartManager:
     ) -> None:
         self.platform = platform or sys.platform
         self.home = home or Path.home()
-        self.command = command or _default_command()
+        self.command = command or [_python(self.platform), "-m", "localdive", "up"]
         self._registry_override = registry
 
     def enable(self) -> Path | None:
@@ -37,6 +37,7 @@ class AutostartManager:
                 "ProgramArguments": self.command,
                 "RunAtLoad": True,
                 "KeepAlive": False,
+                "ProcessType": "Interactive",
             }
             with path.open("wb") as handle:
                 plistlib.dump(payload, handle)
@@ -101,6 +102,11 @@ class AutostartManager:
             return
         raise RuntimeError(f"unsupported platform: {self.platform}")
 
+    def refresh(self) -> None:
+        """Point an enabled start to this installation. An update can move it."""
+        if self.status():
+            self.enable()
+
     def status(self) -> bool:
         if self.platform == "darwin":
             return self._macos_path().is_file()
@@ -118,14 +124,19 @@ class AutostartManager:
                 return False
             return bool(value)
         if self.platform.startswith("linux"):
-            return self._linux_path().is_file()
+            try:
+                lines = self._linux_path().read_text(encoding="utf-8").splitlines()
+            except OSError:
+                return False
+            return not {"Hidden=true", "X-GNOME-Autostart-enabled=false"} & set(lines)
         raise RuntimeError(f"unsupported platform: {self.platform}")
 
     def _macos_path(self) -> Path:
         return self.home / "Library" / "LaunchAgents" / f"{_APP_ID}.plist"
 
     def _linux_path(self) -> Path:
-        return self.home / ".config" / "autostart" / "localdive.desktop"
+        folder = os.environ.get("XDG_CONFIG_HOME") or self.home / ".config"
+        return Path(folder) / "autostart" / "localdive.desktop"
 
     def _registry(self) -> object:
         if self._registry_override is not None:
@@ -135,11 +146,16 @@ class AutostartManager:
         return winreg
 
 
-def _default_command() -> list[str]:
-    executable = shutil.which("localdive")
-    if executable is not None:
-        return [str(Path(executable).resolve()), "up"]
-    return [sys.executable, "-m", "localdive", "up"]
+def _python(platform: str) -> str:
+    """The Python that runs localdive now.
+
+    The localdive command can be a launcher that needs node or uv, which a login start does not
+    find, and on Windows it would open a console window.
+    """
+    windowless = Path(sys.executable).with_name("pythonw.exe")
+    if platform == "win32" and windowless.is_file():
+        return str(windowless)
+    return sys.executable
 
 
 def _desktop_argument(value: str) -> str:
