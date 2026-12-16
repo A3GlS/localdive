@@ -45,6 +45,7 @@ _COMMAND_SCHEMA = {
                 "toggle",
                 "set",
                 "type",
+                "search",
                 "press",
                 "scroll",
                 "drag",
@@ -346,10 +347,10 @@ class DecisionLoop:
                         if not approved:
                             return self._end(declined(step))
 
-                if option.kind == "done":
+                if proposed is None and option.kind == "done":
                     self._emit_action("done", option, step)
                     return self._finish(True, "Goal complete", step)
-                if option.kind == "ask":
+                if proposed is None and option.kind == "ask":
                     if not self._has_confirmer():
                         return self._finish(
                             False, "User input is required", step, code="needs_user"
@@ -434,7 +435,7 @@ class DecisionLoop:
         try:
             raw = json.loads(reply.content or "{}")
             action = str(raw.pop("action"))
-            if action not in ACTIONS or action in {"answer", "ask", "search"}:
+            if action not in ACTIONS or action in {"answer", "ask"}:
                 return None
             fields = Command.__dataclass_fields__
             values = {name: value for name, value in raw.items() if name in fields}

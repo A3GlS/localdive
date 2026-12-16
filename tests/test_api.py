@@ -426,7 +426,7 @@ def test_an_unsure_decider_uses_one_language_model_command(
             if field == "goal_complete":
                 return super().decide(state, questions, **options)
             self.states.append(state)
-            result = FieldResult("unknown", {"unknown": 0.7}, 0.3)
+            result = FieldResult("ask", {"ask": 0.3, "unknown": 0.7}, 0.3)
             return Decision({field: result}, "fake", 0.0, False)
 
     class Proposer:
