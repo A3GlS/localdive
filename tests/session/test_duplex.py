@@ -697,7 +697,8 @@ def test_a_yes_from_before_the_question_does_not_confirm_anything() -> None:
         assert wait_for(lambda: bool(log.of("confirm.request")))
         voice.listener_made.on_event("final", "yes")
         assert wait_for(lambda: log.statuses()[:1] == ["cancelled"])
-        assert backend.choices[0] == ""
+        # The task learns it up to 0.2 s later, when its question has looked again.
+        assert wait_for(lambda: backend.choices[:1] == [""])
 
 
 def test_nobody_is_asked_when_nobody_can_answer() -> None:
