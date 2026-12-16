@@ -1,9 +1,17 @@
 import pytest
+import shiboken6
 from PySide6.QtCore import Qt
 from PySide6.QtTest import QTest
+from PySide6.QtWidgets import QLabel
 
-from localdive.overlay import theme
-from localdive.overlay.pill import ActionState, Pill
+from localdive.overlay import strings, theme
+from localdive.overlay.pill import (
+    MIC_BARS_GAP,
+    MIC_BARS_WIDTH,
+    PILL_MAX_WIDTH,
+    ActionState,
+    Pill,
+)
 
 
 @pytest.fixture
@@ -176,3 +184,61 @@ def test_idle_orb_collapses_and_expands_without_hiding_the_window(pill: Pill) ->
     assert pill.is_collapsed is False
     assert pill._bar.isVisible()
     assert pill.width() == original_width
+
+
+def test_mic_chip_shows_the_label_of_the_selected_locale(qapp) -> None:
+    widget = Pill(window=False)
+    assert widget._mic.label == "Mic"
+
+    widget.set_locale("tr")
+    assert widget._mic.label == "Mikrofon"
+    widget.set_locale("ar")
+    assert widget._mic.label == "الميكروفون"
+    widget.set_locale("nl")
+    assert widget._mic.label == "Mic"
+    widget.deleteLater()
+
+
+@pytest.mark.parametrize("width", [PILL_MAX_WIDTH, 366])
+@pytest.mark.parametrize("locale", sorted(strings.MIC_LABELS))
+def test_mic_chip_keeps_its_whole_label_and_the_bar_lays_out(qapp, locale: str, width: int) -> None:
+    widget = Pill(window=False)
+    widget.set_locale(locale)
+    widget.resize(width, widget.height())
+    widget.show()
+    QTest.qWait(20)
+    chip = widget._mic
+
+    assert chip.label == strings.MIC_LABELS[locale]
+    label_box = chip.label_rect()
+    assert chip.fontMetrics().boundingRect(chip.label).width() <= label_box.width()
+    assert chip.rect().contains(label_box)
+    assert label_box.right() + 1 + MIC_BARS_GAP + MIC_BARS_WIDTH < chip.width()
+
+    assert widget.width() == width
+    assert widget._status_label.text() == "Ready"
+    assert widget._status_label.isVisible() == (width >= 620)
+    assert widget._field.width() >= 72
+    assert widget._transcript.width() >= widget._transcript.minimumWidth()
+    assert widget._close.geometry().right() <= widget.width()
+
+    widget.set_transcript(
+        "open the calculator and work out seventeen times twenty three", final=True
+    )
+    # A very narrow bar with a wide font can leave the transcript no room at all.
+    shown = QLabel.text(widget._transcript)
+    assert shown == "" or shown.endswith("\u2026")
+    widget.hide()
+    widget.deleteLater()
+
+
+def test_the_focus_callback_of_the_expanding_bar_ends_with_the_bar(qapp, capfd) -> None:
+    widget = Pill(window=False)
+    widget.show()
+    widget.collapse_to_orb()
+    QTest.mouseClick(widget._orb, Qt.MouseButton.LeftButton)
+
+    shiboken6.delete(widget)
+    QTest.qWait(20)
+
+    assert "already deleted" not in capfd.readouterr().err

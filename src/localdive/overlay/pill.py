@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import math
 from collections import deque
 from dataclasses import dataclass
 from enum import Enum
@@ -29,7 +30,7 @@ from PySide6.QtWidgets import (
     QWidget,
 )
 
-from localdive.overlay import theme
+from localdive.overlay import strings, theme
 from localdive.overlay.confirm import InlineConfirm
 from localdive.overlay.theme import Palette, Status, font, rgba
 
@@ -38,6 +39,17 @@ PILL_MIN_WIDTH = 350
 ANSWER_RETENTION_MS = 12_000
 DEFAULT_RETENTION_MS = 6_000
 ORB_SIZE = 64
+TRANSCRIPT_MIN_WIDTH = 55
+MIC_CHIP_HEIGHT = 38
+MIC_LABEL_MIN_WIDTH = 28
+# The painter's hinted text width can differ from the font metrics by a fraction of a pixel.
+MIC_LABEL_SLACK = 2
+MIC_LABEL_X = 10
+MIC_BARS_GAP = 6
+MIC_BARS_WIDTH = 16
+MIC_TRAILING_PAD = 12
+# Leading pad, gap, level bars and trailing pad around the label.
+MIC_CHIP_FRAME_WIDTH = MIC_LABEL_X + MIC_BARS_GAP + MIC_BARS_WIDTH + MIC_TRAILING_PAD
 
 
 def css(color: QColor) -> str:
@@ -233,12 +245,34 @@ class MicWaveButton(QAbstractButton):
         super().__init__(parent)
         self._p = palette
         self._level = 0.0
+        self._label = strings.mic_label(strings.DEFAULT_LOCALE)
+        self.setFont(font(theme.FONT_SMALL_PX, theme.FONT_WEIGHT))
         self.setCheckable(True)
-        self.setFixedSize(72, 38)
+        self.setFixedSize(self.width_for(self._label), MIC_CHIP_HEIGHT)
         self.setCursor(Qt.CursorShape.PointingHandCursor)
         self.setAccessibleName("Mute microphone")
         self.setToolTip("Mute microphone")
         self.setFocusPolicy(Qt.FocusPolicy.StrongFocus)
+
+    @property
+    def label(self) -> str:
+        return self._label
+
+    def set_label(self, label: str) -> None:
+        """Show another word for the microphone. The chip widens to keep the whole label."""
+        self._label = label
+        self.setFixedSize(self.width_for(label), MIC_CHIP_HEIGHT)
+        self.update()
+
+    def width_for(self, label: str) -> int:
+        """The chip width that fits a label beside the level bars."""
+        metrics = self.fontMetrics()
+        text = max(metrics.horizontalAdvance(label), metrics.boundingRect(label).width())
+        return max(MIC_LABEL_MIN_WIDTH, math.ceil(text) + MIC_LABEL_SLACK) + MIC_CHIP_FRAME_WIDTH
+
+    def label_rect(self) -> QRect:
+        """The box the label is painted in, left of the level bars."""
+        return QRect(MIC_LABEL_X, 0, self.width() - MIC_CHIP_FRAME_WIDTH, self.height())
 
     @property
     def level(self) -> float:
@@ -255,9 +289,10 @@ class MicWaveButton(QAbstractButton):
         painter.setBrush(background)
         painter.setPen(QPen(self._p.border_strong, 1.0))
         painter.drawRoundedRect(self.rect().adjusted(0, 0, -1, -1), 18, 18)
-        painter.setFont(font(theme.FONT_SMALL_PX, theme.FONT_WEIGHT))
+        label_rect = self.label_rect()
+        painter.setFont(self.font())
         painter.setPen(self._p.control_text if self.isChecked() else self._p.text)
-        painter.drawText(QRect(10, 0, 28, self.height()), Qt.AlignmentFlag.AlignCenter, "Mic")
+        painter.drawText(label_rect, Qt.AlignmentFlag.AlignCenter, self._label)
 
         active = self._p.control_text if self.isChecked() else self._p.listening
         painter.setPen(QPen(active, 2.2, Qt.PenStyle.SolidLine, Qt.PenCapStyle.RoundCap))
@@ -266,7 +301,7 @@ class MicWaveButton(QAbstractButton):
         visible_level = 0.08 if self.isChecked() else max(0.12, self._level)
         for index, multiplier in enumerate(pattern):
             height = 3.0 + 11.0 * visible_level * multiplier
-            x = 44.0 + index * 4.0
+            x = label_rect.right() + 1 + MIC_BARS_GAP + index * 4.0
             painter.drawLine(int(x), int(baseline - height / 2), int(x), int(baseline + height / 2))
 
 
@@ -663,7 +698,7 @@ class Pill(QWidget):
         self._transcript = ElidedLabel("", self._bar)
         self._transcript.setObjectName("transcript")
         self._transcript.setAccessibleName("Live transcript")
-        self._transcript.setMinimumWidth(55)
+        self._transcript.setMinimumWidth(TRANSCRIPT_MIN_WIDTH)
         self._transcript.setMaximumWidth(170)
         self._transcript.setSizePolicy(QSizePolicy.Policy.Expanding, QSizePolicy.Policy.Preferred)
 
@@ -739,6 +774,16 @@ class Pill(QWidget):
             self.set_state("listening")
         else:
             self.set_state("idle")
+
+    def set_locale(self, locale: str) -> None:
+        """Show the localized strings of a locale such as "tr" or "pt-BR".
+
+        The mic chip label is the only string the overlay ships in more than one language.
+        """
+        self._mic.set_label(strings.mic_label(locale))
+        # The transcript elides, so it is the control that gives up width for a longer label.
+        longer = self._mic.width() - self._mic.width_for(strings.mic_label(strings.DEFAULT_LOCALE))
+        self._transcript.setMinimumWidth(max(0, TRANSCRIPT_MIN_WIDTH - longer))
 
     def set_state(self, state: str) -> None:
         if state not in {status.value for status in Status}:
@@ -889,7 +934,7 @@ class Pill(QWidget):
         )
         self._set_geometry(target)
         if focus:
-            QTimer.singleShot(0, self._focus_field)
+            QTimer.singleShot(0, self, self._focus_field)
 
     def _focus_field(self) -> None:
         self.show()
