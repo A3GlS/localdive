@@ -4,6 +4,11 @@ All notable changes to localdive are recorded here. The format follows [Keep a C
 
 ## [Unreleased]
 
+### Fixed
+
+- A `click` with an empty or missing target now returns a tool error before grounding or input (#51, thanks @Pybsama).
+- The language-model planner takes a fresh screenshot after each typing attempt, so a repeated `type_text` no longer enters the text twice (#40, thanks @Erfouni).
+
 ## [0.1.0] - 2026-12-15
 
 ### Added
