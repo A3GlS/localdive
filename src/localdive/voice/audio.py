@@ -53,6 +53,8 @@ class Device:
     inputs: int
     outputs: int
     sample_rate: float
+    host_api: str = "unknown"
+    default_input: bool = False
 
 
 def refresh_devices() -> None:
@@ -75,6 +77,8 @@ def list_devices() -> list[Device]:
     pa = _portaudio()
     try:
         devices = pa.query_devices()
+        host_apis = pa.query_hostapis()
+        default_input = pa.default.device[0]
     except Exception as exc:
         raise AudioError(f"audio is unavailable: {exc}") from exc
     return [
@@ -84,6 +88,8 @@ def list_devices() -> list[Device]:
             inputs=int(info["max_input_channels"]),
             outputs=int(info["max_output_channels"]),
             sample_rate=float(info["default_samplerate"]),
+            host_api=str(host_apis[info["hostapi"]]["name"]),
+            default_input=index == default_input,
         )
         for index, info in enumerate(devices)
     ]

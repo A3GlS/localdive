@@ -74,6 +74,24 @@ def test_click_double_right_and_scroll() -> None:
     ]
 
 
+@pytest.mark.parametrize(
+    ("direction", "expected"),
+    [("up", (0, 3)), ("down", (0, -3)), ("left", (-3, 0)), ("right", (3, 0))],
+)
+def test_scroll_direction_deltas(direction: str, expected: tuple[int, int]) -> None:
+    backend = RecordingBackend()
+    unit = (expected[0] // 3, expected[1] // 3)
+    PynputActuator(backend).scroll(direction, amount=3)
+    assert backend.events == [("scroll", *unit)] * 3
+
+
+def test_scroll_rejects_unknown_direction_without_scrolling() -> None:
+    backend = RecordingBackend()
+    with pytest.raises(ValueError, match="up, down, left or right"):
+        PynputActuator(backend).scroll("diagonal")
+    assert backend.events == []
+
+
 def test_typing_sends_every_character_and_real_keys_for_line_breaks() -> None:
     backend = RecordingBackend()
     text = "Merhaba 🌍 ğ\u3000字\u200d"
