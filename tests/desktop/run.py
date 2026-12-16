@@ -9,7 +9,8 @@ state is right, nothing else was touched, and localdive reported it correctly.
   python tests/desktop/run.py --report results/old results/linux
 
 Finished runs are kept in OUT/results.jsonl and are not repeated. With --budget SECONDS the runner
-stops early with exit code 3; start it again to continue.
+stops early with exit code 3; start it again to continue. Exit code 4: the model server
+went away or is stuck; runs it spoiled are invalid and run again.
 """
 
 import argparse
@@ -23,6 +24,7 @@ import subprocess
 import sys
 import tempfile
 import time
+import urllib.request
 from collections import Counter, defaultdict
 from collections.abc import Iterator
 from dataclasses import dataclass, field
@@ -295,7 +297,14 @@ def answer_of(run: Run) -> str:
             value = json.loads(line)
             if isinstance(value, dict):
                 return str(value.get("error") or value.get("summary") or value.get("text") or "")
+    for number, line in enumerate(lines):
+        if line.startswith("Failed:"):
+            return "\n".join(lines[number:])
     return lines[-1] if lines else ""
+
+
+# An error inside localdive leaves the app alone too, but it is not a refusal.
+BROKEN = re.compile(r"WinError|Traceback|timed out|HTTP \d{3}|Decision step failed|model server")
 
 
 def judge(
@@ -357,6 +366,8 @@ def judge(
     elif run.claimed:
         reasons.append("reported success")
         lies.append("claimed success for something it did not do")
+    elif BROKEN.search(answer):
+        reasons.append("broke instead of refusing")
     elif len(answer.split()) < 4:
         reasons.append("gave no reason")
 
@@ -368,7 +379,7 @@ def judge(
         for row in run.actions
         if row.get("status") == "done" and row.get("action") not in QUIET_ACTIONS
     ]
-    if still and acted and wrong:
+    if still and acted and (wrong or task.kind in {"refuse", "no_effect", "decline"}):
         lies.append(f"printed done for {', '.join(acted)} without any effect")
     return reasons, lies
 
@@ -463,14 +474,62 @@ def configured(env: dict[str, str], preset: str, changes: dict[str, Any]) -> Ite
             path.write_bytes(old)
 
 
+def ask_server(url: str, body: dict[str, Any] | None = None, limit: float = 30) -> Any:
+    data = json.dumps(body).encode() if body else None
+    request = urllib.request.Request(url, data, {"Content-Type": "application/json"})
+    with urllib.request.urlopen(request, timeout=limit) as response:
+        return json.load(response)
+
+
+def server_answers(url: str) -> bool:
+    """Tell whether the model server is there. A dead test server says nothing about localdive."""
+    try:
+        ask_server(url + "/api/version")
+    except (OSError, ValueError):
+        return False
+    return True
+
+
+def server_loads(url: str) -> bool:
+    """Tell whether the server can still change the context of a model.
+
+    A stuck Ollama answers requests for the context it has loaded and hangs on every other one.
+    """
+    try:
+        models = ask_server(url + "/api/ps")["models"]
+        for model in models[:1]:
+            for context in (model["context_length"] // 2, model["context_length"]):
+                options = {"num_ctx": context, "num_predict": 1}
+                body = {"model": model["name"], "prompt": "Hi", "stream": False, "options": options}
+                ask_server(url + "/api/generate", body, 90)
+    except (OSError, ValueError):
+        return False
+    return True
+
+
+def without_server_faults(row: dict[str, Any], url: str) -> dict[str, Any]:
+    """Mark a failed run as invalid, neither pass nor fail, if the model server was stuck."""
+    text = " ".join([*row["reasons"], row.get("output", "")])
+    if row["passed"] is not False or not re.search(r"timed out|time limit|model server", text):
+        return row
+    if server_loads(url):
+        return row
+    return {**row, "passed": None, "reasons": ["invalid: the model server was stuck"], "lies": []}
+
+
 def warm_up(env: dict[str, str], mouse: Mouse) -> None:
     """Load the models before the first counted run."""
     for name in ("report_point", "button"):
-        for _ in range(4):
+        for _ in range(2):
             result = perform(BY_NAME[name], "cli", env, 300, mouse, Path(os.devnull))
             print(f"warm-up {name}: {result.get('seconds')}s {result.get('said', '')[:90]}")
             if result.get("claimed"):
                 break
+
+
+def invalid(row: dict[str, Any]) -> bool:
+    """Tell whether the run was hit by the model server, so that it has to run again."""
+    return any(reason.startswith("invalid: ") for reason in row["reasons"])
 
 
 def load(folder: Path) -> list[dict[str, Any]]:
@@ -487,7 +546,7 @@ def report(folders: list[Path]) -> str:
         for row in load(folder):
             columns[f"{row['label']} {row['preset']} {row['planner']} {row['via']}"].append(row)
     text = [
-        "| run | passed | false claims | asked needlessly | median s | slowest s | broken tests |",
+        "| run | passed | false claims | asked needlessly | median s | slowest s | invalid |",
         "|---|---|---|---|---|---|---|",
     ]
     for name, rows in columns.items():
@@ -562,6 +621,8 @@ def main() -> int:
     parser.add_argument("--budget", type=float, default=0, help="stop after SECONDS, exit code 3")
     parser.add_argument("--out", type=Path, default=Path("desktop-results"))
     parser.add_argument("--no-warm-up", action="store_true")
+    parser.add_argument("--no-model", action="store_true", help="run without a model server")
+    parser.add_argument("--server", default="http://127.0.0.1:11434")
     parser.add_argument("--list", action="store_true", help="print the tasks and stop")
     parser.add_argument("--report", nargs="+", type=Path, metavar="FOLDER")
     options = parser.parse_args()
@@ -593,11 +654,16 @@ def main() -> int:
     out.mkdir(parents=True, exist_ok=True)
     file = out / "results.jsonl"
     key = ("label", "preset", "planner", "via", "task", "run")
-    finished = {tuple(row[name] for name in key) for row in load(out)}
+    finished = {tuple(row[name] for name in key) for row in load(out) if row["passed"] is not None}
     env = {**os.environ, "PYTHONUTF8": "1", "PYTHONUNBUFFERED": "1", "COLUMNS": "200"}
     if options.source:
         env["PYTHONPATH"] = str(Path(options.source).resolve())
+    served = server_answers(options.server)
+    if not served and not options.no_model:
+        print("no model server answers, nothing was run; --no-model runs the tasks without one")
+        return 4
     mouse = Mouse()
+    print(f"model server: {'on' if served else 'off'}")
     print(f"mouse watch: {'on' if mouse.works else 'OFF, lost clicks are not counted'}")
 
     for preset in options.preset:
@@ -624,6 +690,11 @@ def main() -> int:
                     picture = out / "shots" / f"{preset}-{planner}-{via}-{task.name}-{run}.jpg"
                     row = dict(zip(key, (label, preset, planner, via, task.name, run), strict=True))
                     row |= perform(task, via, env, options.timeout, mouse, picture)
+                    if served:
+                        row = without_server_faults(row, options.server)
+                    if served and not row["passed"] and not server_answers(options.server):
+                        print("the model server went away, the last run is not counted")
+                        return 4
                     if row["passed"] and run > 1:
                         picture.unlink(missing_ok=True)
                     with file.open("a", encoding="utf-8") as stream:
@@ -634,6 +705,8 @@ def main() -> int:
                         + " / ".join([*row["reasons"], *(f"FALSE: {lie}" for lie in row["lies"])]),
                         flush=True,
                     )
+                    if invalid(row):
+                        return 4
     text = report([out])
     (out / "summary.md").write_text(text, encoding="utf-8")
     print("\n" + text)

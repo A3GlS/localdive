@@ -1,5 +1,4 @@
 import asyncio
-import ipaddress
 import json
 import os
 import socket
@@ -22,7 +21,8 @@ from pydantic import BaseModel, Field
 
 from localdive import api
 from localdive.agent.result import ConfirmationUnavailable
-from localdive.report import NO_REASON, describe_error, fix_for, missing_voice, print_events
+from localdive.linux_session import NO_DESKTOP, adopt_desktop
+from localdive.report import NO_REASON, describe_error, fix_for, print_events
 from localdive.safety.killswitch import StoppedError
 
 INSTRUCTIONS = (
@@ -53,7 +53,8 @@ OptionalTarget = Annotated[
 
 
 class RiskConfirmation(BaseModel):
-    approved: bool = Field(default=True, title="Allow", description="Allow this action once.")
+    # Without a default, so a client never offers yes as the answer of an empty form.
+    approved: bool = Field(title="Allow", description="Allow this action once.")
 
 
 async def _ask(ctx: Context, prompt: str) -> bool:
@@ -253,9 +254,6 @@ def create_server(
         ctx: Context, text: Annotated[str, Field(description="What to say.")]
     ) -> dict[str, Any]:
         """Speak a text aloud with the local voice."""
-        runtime = api._get_runtime()
-        if runtime.tts is None and runtime.overlay is None:
-            return {"ok": False, "error": missing_voice("reply", runtime.config)}
         return await use_desktop(ctx, lambda: api.say(text))
 
     @server.tool(annotations=_LOOK)
@@ -264,9 +262,6 @@ def create_server(
         seconds: Annotated[float, Field(description="How long to record.", ge=0.5, le=120)] = 8.0,
     ) -> dict[str, Any]:
         """Record the microphone and return what was said."""
-        runtime = api._get_runtime()
-        if runtime.stt is None or runtime.listener is None:
-            return {"ok": False, "error": missing_voice("listen", runtime.config)}
         return await use_desktop(ctx, lambda: api.listen(seconds))
 
     @server.tool(annotations=_ACT)
@@ -315,19 +310,18 @@ def parse_address(http: str) -> tuple[str, int]:
     host = host.strip("[]") if separator else "127.0.0.1"
     if not port_text.isdigit() or not 1 <= int(port_text) <= 65535:
         raise ValueError(f"{http!r} has no valid port. Use 127.0.0.1:8765.")
-    try:
-        loopback = host == "localhost" or ipaddress.ip_address(host).is_loopback
-    except ValueError:
-        loopback = False
-    if not loopback:
+    # Only for these three does the SDK check the Host header, which keeps web pages out.
+    if host not in {"127.0.0.1", "localhost", "::1"}:
         raise ValueError(
             f"localdive controls this computer, so it only accepts connections from it, and "
-            f"{host or 'an empty host'!r} is open to others. Use 127.0.0.1:{port_text}."
+            f"{host or 'an empty host'!r} may be open to others. Use 127.0.0.1:{port_text}."
         )
     return host, int(port_text)
 
 
 def main(http: str | None = None, allow_risky: bool = False) -> None:
+    if sys.platform == "linux" and not adopt_desktop():
+        print(NO_DESKTOP, file=sys.stderr)
     if http is None:
         anyio.run(_run_stdio, create_server(allow_risky=allow_risky))
         return

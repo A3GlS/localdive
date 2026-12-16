@@ -35,9 +35,9 @@ def test_the_expected_files_exist():
     suffix_set = {".json", ".yaml", ".yml", ".toml"}
     relative = {path.relative_to(INTEGRATIONS).as_posix() for path in files(suffix_set)}
     assert {
-        "hermes/plugin.yaml",
+        "hermes/mcp.json",
         "hermes/plugin-catalog-localdive.yaml",
-        "hermes/pyproject.toml",
+        "hermes/plugin.json",
         "mcp-clients/claude-desktop.json",
         "mcp-clients/codex.toml",
         "mcp-clients/continue.yaml",
@@ -49,7 +49,6 @@ def test_the_expected_files_exist():
         "mcp-clients/vscode.json",
         "mcp-clients/windsurf.json",
         "mcp-clients/zed.json",
-        "mcp-registry/server.json",
         "mcp-registry/server.schema.json",
     } <= relative
 
@@ -72,10 +71,10 @@ def test_every_yaml_file_parses():
         assert isinstance(loaded, dict) and loaded, path
 
 
-def bad_characters(root: Path, skip_names: frozenset[str] = frozenset()) -> list[str]:
+def bad_characters(root: Path) -> list[str]:
     found = []
     for path in sorted(root.rglob("*")):
-        if not path.is_file() or path.name in skip_names or SKIP_DIRS & set(path.parts):
+        if not path.is_file() or SKIP_DIRS & set(path.parts):
             continue
         text = path.read_text(encoding="utf-8", errors="replace")
         relative = path.relative_to(root)
@@ -92,7 +91,7 @@ def test_no_invisible_characters_and_no_em_dashes():
 
 
 def test_docs_contain_no_invisible_characters_and_no_em_dashes():
-    assert bad_characters(DOCS, frozenset({"hermes-validate.txt"})) == []
+    assert bad_characters(DOCS) == []
 
 
 def test_the_preset_files_exist():

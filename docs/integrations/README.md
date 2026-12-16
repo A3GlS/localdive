@@ -1,10 +1,10 @@
 # Integrations
 
-localdive connects to agents in two ways: a native Hermes Agent plugin and an MCP server that any MCP
-client can start. Everything runs on the user's machine; there is no account and no hosted relay.
+localdive connects to agents through its MCP server, which any MCP client can start. Everything runs on the
+user's machine; there is no account and no hosted relay.
 
-- [Hermes Agent plugin](../../integrations/hermes/README.md): 12 tools, installed as a plugin folder
-  or from the catalog. The catalog draft is
+- [Hermes Agent plugin](../../integrations/hermes/README.md): starts the MCP server from a plugin
+  folder. The catalog draft is
   [plugin-catalog-localdive.yaml](../../integrations/hermes/plugin-catalog-localdive.yaml).
 - [MCP clients](mcp-clients.md): ready-to-paste configs for Claude Desktop, Claude Code, Cursor,
   VS Code, Windsurf, Zed, Codex, OpenCode, Goose, Continue, LM Studio and Hermes Agent.
@@ -18,5 +18,3 @@ client can start. Everything runs on the user's machine; there is no account and
   [LM Studio](../../integrations/presets/lm-studio.md),
   [llama.cpp](../../integrations/presets/llama-cpp.md) and
   [MLX](../../integrations/presets/mlx.md).
-- [Hermes validation output](hermes-validate.txt): the `hermes plugins validate` result and security
-  scan for the plugin.

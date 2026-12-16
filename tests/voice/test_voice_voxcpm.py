@@ -21,6 +21,8 @@ class FakeModel:
 
 
 class FakePlayer:
+    level = 0.25
+
     def __init__(self) -> None:
         self.items: list[tuple[np.ndarray, int]] = []
         self.begins = 0
@@ -28,7 +30,6 @@ class FakePlayer:
         self.drains = 0
         self.stops = 0
         self.on_drain: Callable[[], None] | None = None
-        self.stop_seen = False
 
     def begin(self) -> None:
         self.begins += 1
@@ -39,11 +40,10 @@ class FakePlayer:
     def end(self) -> None:
         self.ends += 1
 
-    def drain(self, should_stop: Callable[[], bool] | None = None) -> None:
+    def drain(self) -> None:
         self.drains += 1
         if self.on_drain is not None:
             self.on_drain()
-        self.stop_seen = should_stop() if should_stop is not None else False
 
     def stop(self) -> None:
         self.stops += 1
@@ -189,4 +189,4 @@ def test_stop_interrupts_playback(
 
     assert player.drains == 1
     assert player.stops == 1
-    assert player.stop_seen is True
+    assert speaker.level == 0.25

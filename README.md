@@ -308,7 +308,7 @@ mcp_servers:
     args: ["--from", "localdive @ git+https://github.com/EschatiaLabs/localdive", "localdive", "mcp"]
 ```
 
-The native plugin is available from a clone of this repository:
+Or use the plugin from a clone of this repository:
 
 ```sh
 cp -r integrations/hermes ~/.hermes/plugins/localdive

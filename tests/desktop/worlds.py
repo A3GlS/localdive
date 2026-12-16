@@ -60,7 +60,8 @@ class PracticeWindow:
     def open(self, *options: str) -> None:
         self.file.unlink(missing_ok=True)
         self.process = spawn(
-            [sys.executable, str(HERE / "practice_app.py"), str(self.file), *options]
+            [sys.executable, str(HERE / "practice_app.py"), str(self.file), "--follow", *options],
+            stdin=subprocess.PIPE,
         )
         wait_for(self.file.exists, 40, "the practice app did not start")
 
@@ -261,6 +262,14 @@ class Editor(World):
     """The system's plain text editor on an empty file. Saving the file tells what is in it."""
 
     NAME = "notepad.exe" if WINDOWS else "TextEdit" if MAC else "mousepad"
+    CORRECTIONS = (
+        "Capitalization",
+        "SpellingCorrection",
+        "QuoteSubstitution",
+        "DashSubstitution",
+        "PeriodSubstitution",
+        "TextReplacement",
+    )
 
     def __init__(self, task: Task, folder: Path) -> None:
         super().__init__(task, folder)
@@ -272,7 +281,11 @@ class Editor(World):
         if WINDOWS:
             spawn(["notepad.exe", str(self.file)])
         elif MAC:
-            subprocess.run(["open", "-a", "TextEdit", str(self.file)], check=True)
+            # For this start only: TextEdit must not turn "hello" into "Hello" or straighten quotes.
+            plain = [f"-NSAutomatic{name}Enabled" for name in self.CORRECTIONS]
+            options = [word for name in plain for word in (name, "NO")]
+            command = ["open", "-a", "TextEdit", str(self.file), "--args", *options]
+            subprocess.run(command, check=True)
         else:
             spawn(["mousepad", str(self.file)])
         wait_for(
