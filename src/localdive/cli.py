@@ -124,6 +124,8 @@ def up(
             config["listen"]["mode"] = listen
         if voice is not None:
             config["reply"]["voice"] = voice
+            if not voice and listen is None:
+                config["listen"]["mode"] = "off"
         api.configure(config)
 
         if headless:
@@ -152,6 +154,9 @@ def up(
         try:
             run_up(config)
         except Exception as error:
+            if isinstance(error, RuntimeError) and "voice models are missing:" in str(error):
+                typer.echo(str(error))
+                raise typer.Exit(1) from None
             _warn_qt(error)
             raise typer.Exit(1) from None
     except typer.Exit:

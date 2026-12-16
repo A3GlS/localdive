@@ -358,6 +358,44 @@ def test_up_headless_passes_listen_and_voice_flags(monkeypatch: pytest.MonkeyPat
     assert captured["session"] is session
 
 
+def test_up_no_voice_disables_default_voice_input(monkeypatch: pytest.MonkeyPatch) -> None:
+    captured: dict[str, Any] = {}
+    monkeypatch.setattr(api, "configure", lambda config: captured.update(config=config))
+    monkeypatch.setattr(
+        "localdive.session.duplex.create_local_session",
+        lambda config, **kwargs: captured.update(kwargs) or FakeDuplexSession(),
+    )
+    monkeypatch.setattr(cli, "run_headless", lambda session, **kwargs: None)
+
+    result = CliRunner().invoke(cli.app, ["up", "--headless", "--no-voice"])
+
+    assert result.exit_code == 0
+    assert captured["config"]["listen"]["mode"] == "off"
+    assert captured["config"]["reply"]["voice"] is False
+    assert captured["listen_mode"] == "off"
+
+
+def test_up_reports_missing_voice_models_without_blaming_qt(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    monkeypatch.setattr(cli, "_qt_application", lambda: object())
+    monkeypatch.setitem(
+        sys.modules,
+        "localdive.overlay.app",
+        SimpleNamespace(
+            run_up=lambda config: (_ for _ in ()).throw(
+                RuntimeError("voice models are missing: vad-silero")
+            )
+        ),
+    )
+
+    result = CliRunner().invoke(cli.app, ["up"])
+
+    assert result.exit_code == 1
+    assert "voice models are missing: vad-silero" in result.output
+    assert "Qt is unavailable" not in result.output
+
+
 class FakeInstanceControl:
     def __init__(self, owned: bool = True) -> None:
         self.owned = owned

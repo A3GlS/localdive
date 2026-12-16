@@ -17,7 +17,7 @@ localdive up
 | `--listen push_to_talk` | Transcribe only while the configured talk key is held |
 | `--listen off` | Disable microphone input |
 | `--voice` | Speak reply text when the voice runtime is available |
-| `--no-voice` | Keep reply text and disable speech output |
+| `--no-voice` | Keep reply text and disable speech output and microphone input (unless `--listen` is given) |
 
 `--listen` and the voice flags override the current configuration for that process. The default listen mode is `always`. Reply voice starts automatically only when the voice extra and cached TTS model are available.
 
