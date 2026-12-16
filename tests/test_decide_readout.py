@@ -3,23 +3,25 @@ from __future__ import annotations
 import json
 import math
 from pathlib import Path
+from typing import Any
 
 import pytest
 
 from localdive.decide.calibrate import load_calibration, rescale, temperature_for
 from localdive.decide.readout import answer_logits, softmax
+from localdive.providers.openai_compat import token_table
 
 FIXTURES = Path(__file__).parent / "fixtures" / "decide"
 
 
-def _fixture(name: str) -> dict[str, object]:
+def _fixture(name: str) -> Any:
     return json.loads((FIXTURES / name).read_text(encoding="utf-8"))
 
 
 def test_completions_shape_and_missing_symbols() -> None:
     response = _fixture("openai_completions.json")
 
-    row = answer_logits(["A", "B", "C", "D"], response)
+    row = answer_logits(["A", "B", "C", "D"], token_table(response["choices"][0]["logprobs"]))
 
     assert row == [-0.1, -1.5, -2.5, -3.5]
     weights = [math.exp(value - row[0]) for value in row]
@@ -28,39 +30,23 @@ def test_completions_shape_and_missing_symbols() -> None:
 
 
 def test_chat_shape() -> None:
-    response = {
-        "choices": [
-            {
-                "logprobs": {
-                    "content": [
-                        {
-                            "top_logprobs": [
-                                {"token": "A", "logprob": -0.25},
-                                {"token": "B", "logprob": -1.25},
-                            ]
-                        }
-                    ]
-                }
-            }
-        ]
-    }
+    top = [{"token": "A", "logprob": -0.25}, {"token": " B", "logprob": -1.25}]
 
-    assert answer_logits(["A", "B", "C"], response) == [-0.25, -1.25, -2.25]
+    table = token_table({"content": [{"token": "A", "top_logprobs": top}]})
+
+    assert answer_logits(["A", "B", "C"], table) == [-0.25, -1.25, -2.25]
 
 
 def test_ollama_shape() -> None:
-    response = _fixture("ollama_generate.json")
+    table = token_table(_fixture("ollama_generate.json")["logprobs"])
 
-    assert answer_logits(["A", "B", "C", "D"], response) == [-0.1, -1.5, -2.5, -3.5]
+    assert answer_logits(["A", "B", "C", "D"], table) == [-0.1, -1.5, -2.5, -3.5]
 
 
-def test_no_legal_answer_logits_is_an_error() -> None:
-    response = _fixture("openai_completions.json")
-
-    with pytest.raises(RuntimeError, match="no legal answer logits"):
-        answer_logits(["X", "Y"], response)
-    with pytest.raises(RuntimeError, match="no legal answer logits.*null"):
-        answer_logits(["A"], {"choices": [{"logprobs": None}]})
+def test_no_legal_answer_and_no_probabilities() -> None:
+    assert answer_logits(["X", "Y"], {"A": -0.1}) is None
+    for missing in (None, [], {"content": None}, {"content": [{"token": "A"}]}):
+        assert token_table(missing) == {}
 
 
 def test_builtin_calibration_group_fallbacks() -> None:
