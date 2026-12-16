@@ -451,11 +451,7 @@ def _run_task(
     temporary = None if had_overlay else _attach_temporary_overlay(runtime)
     finished = False
     try:
-        with (
-            _stop_on_interrupt(),
-            api._with_task_confirmer(_terminal_confirm),
-            logged_run(runtime.bus, request, config),
-        ):
+        with _stop_on_interrupt(), api._with_task_confirmer(_terminal_confirm):
             result = api.run_task(request, mode=mode, max_steps=int(config.get("max_steps", 25)))
         _exit_with_error(result)
         summary = str(result.get("summary") or "Done")
