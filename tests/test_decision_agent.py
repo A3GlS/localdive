@@ -9,6 +9,7 @@ from PIL import Image
 
 from localdive.a11y.types import Element, Snapshot
 from localdive.agent.decision import DecisionLoop
+from localdive.agent.executor import StepResult
 from localdive.decide.types import Decision, FieldResult
 from localdive.events import EventBus
 from localdive.interfaces import BrainReply, Point, Shot
@@ -436,3 +437,45 @@ def test_stop_discards_a_late_decision() -> None:
     assert (result.ok, result.code) == (False, "stopped")
     assert not returned.is_set()
     release.set()
+
+
+def test_pause_during_completion_never_repeats_the_action() -> None:
+    switch = KillSwitch()
+
+    class PausingDecider:
+        completion_calls = 0
+
+        def decide(
+            self, state: dict, questions: dict[str, Any], **options: Any
+        ) -> Decision:
+            field = next(iter(questions))
+            if field == "action":
+                result = FieldResult("e0", {"e0": 1.0}, 1.0)
+            else:
+                self.completion_calls += 1
+                if self.completion_calls == 1:
+                    switch.pause()
+                    threading.Timer(0.05, switch.resume).start()
+                result = FieldResult("yes", {"yes": 1.0}, 1.0)
+            return Decision({field: result}, "fake", 0.0, False)
+
+    class ProvenExecutor:
+        step = 0
+        calls = 0
+
+        def run(self, command: object) -> StepResult:
+            self.calls += 1
+            return StepResult(True, "Clicked Save.", changed=True)
+
+    source = FakeElements(snapshot_with(Element(0, "button", "Save", None, (0, 0, 10, 10))))
+    loop, _, _ = make_loop(source, ["e0"])
+    executor = ProvenExecutor()
+    loop.stop = switch
+    loop.decider = PausingDecider()
+    loop.executor = executor  # type: ignore[assignment]
+
+    result = loop.run("Save the document")
+
+    assert result.ok
+    assert executor.calls == 1
+    assert loop.decider.completion_calls == 2  # type: ignore[attr-defined]

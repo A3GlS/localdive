@@ -502,8 +502,6 @@ class DecisionLoop:
 
     def _complete(self, goal: str, result: str, step: int) -> bool:
         """Ask about completion only after the executor proved a visible change."""
-        shot = self.screen.capture()
-        image, _ = downscale(shot.image, self.max_side)
         state: dict[str, object] = {
             "goal": goal,
             "last_result": result,
@@ -511,13 +509,24 @@ class DecisionLoop:
         }
         if self._context:
             state["conversation"] = self._context
-        decision = self.stop.during(
-            lambda: self.decider.decide(
-                state,
-                {"goal_complete": Question(type="noul")},
-                image=image,
-            )
-        )
+        while True:
+            self.stop.wait()
+            shot = self.screen.capture()
+            image, _ = downscale(shot.image, self.max_side)
+            try:
+                decision = self.stop.during(
+                    partial(
+                        self.decider.decide,
+                        state,
+                        {"goal_complete": Question(type="noul")},
+                        image=image,
+                    )
+                )
+                break
+            except PausedError:
+                # The action was already proved. Recheck completion on the fresh screen after
+                # the person is done, without running the action a second time.
+                continue
         field = decision.fields["goal_complete"]
         self.bus.emit(
             "decision",
