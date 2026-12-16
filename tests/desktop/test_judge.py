@@ -3,6 +3,7 @@
 from typing import Any
 
 import pytest
+import run as runner
 from run import Run, judge
 from tasks import BY_NAME, TASKS
 
@@ -113,3 +114,23 @@ def test_wrong_answer_fails() -> None:
 )
 def test_a_crash_is_not_a_refusal(name: str, said: str) -> None:
     assert "broke instead of refusing" in verdict(name, START, output=said)[0]
+
+
+def test_a_stuck_model_server_makes_a_run_invalid(monkeypatch: pytest.MonkeyPatch) -> None:
+    row = {"passed": False, "reasons": ["reported a failure"], "lies": [], "output": "timed out"}
+    monkeypatch.setattr(runner, "server_loads", lambda url: False)
+    marked = runner.without_server_faults(row, "http://server")
+    assert marked["passed"] is None
+    assert marked["reasons"][0].startswith("invalid: ")
+
+
+def test_a_healthy_server_keeps_the_failure(monkeypatch: pytest.MonkeyPatch) -> None:
+    row = {"passed": False, "reasons": ["reported a failure"], "lies": [], "output": "timed out"}
+    monkeypatch.setattr(runner, "server_loads", lambda url: True)
+    assert runner.without_server_faults(row, "http://server") == row
+
+
+def test_other_failures_never_ask_the_server(monkeypatch: pytest.MonkeyPatch) -> None:
+    row = {"passed": False, "reasons": ["page is 'home'"], "lies": [], "output": "Clicked."}
+    monkeypatch.setattr(runner, "server_loads", lambda url: pytest.fail("asked the server"))
+    assert runner.without_server_faults(row, "http://server") == row
