@@ -63,6 +63,23 @@ def test_click_double_right_and_scroll() -> None:
     ]
 
 
+@pytest.mark.parametrize(
+    ("direction", "expected"),
+    [("up", (0, 3)), ("down", (0, -3)), ("left", (-3, 0)), ("right", (3, 0))],
+)
+def test_scroll_direction_deltas(direction: str, expected: tuple[int, int]) -> None:
+    backend = RecordingBackend()
+    PynputActuator(backend).scroll(direction, amount=3)
+    assert backend.events == [("scroll", *expected)]
+
+
+def test_scroll_rejects_unknown_direction_without_scrolling() -> None:
+    backend = RecordingBackend()
+    with pytest.raises(ValueError, match="up, down, left, or right"):
+        PynputActuator(backend).scroll("diagonal")
+    assert backend.events == []
+
+
 def test_unicode_typing_and_cross_platform_modifiers() -> None:
     backend = RecordingBackend()
     actuator = PynputActuator(backend, platform="linux")

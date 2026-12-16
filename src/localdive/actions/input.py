@@ -201,7 +201,9 @@ class PynputActuator:
         try:
             dx, dy = deltas[direction.lower()]
         except KeyError as exc:
-            raise ValueError(f"Unknown scroll direction: {direction}") from exc
+            raise ValueError(
+                f"Unknown scroll direction: {direction}. Use up, down, left, or right."
+            ) from exc
         self._check()
         self.backend.scroll_by(dx, dy)
 
