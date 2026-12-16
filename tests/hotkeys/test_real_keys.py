@@ -265,9 +265,7 @@ def test_the_session_tells_which_keys_work_once_the_defaults_are_taken(user: Use
         first.stop()
 
 
-def test_localdive_up_opens_its_bar_with_the_key_it_moved_to(
-    user: User, monkeypatch: pytest.MonkeyPatch
-) -> None:
+def test_localdive_up_opens_its_bar_with_the_key_it_moved_to(user: User) -> None:
     """The real bar of localdive up: another program has both default keys."""
     from localdive.actions.input import PynputActuator
     from localdive.config import load_config
@@ -279,28 +277,21 @@ def test_localdive_up_opens_its_bar_with_the_key_it_moved_to(
         load_config(), listen_mode="off", reply_voice=False, can_ask=False
     )
     seen = Events(session)
-    start = GlobalHotkeys.start
-
-    def start_and_tell(keys: GlobalHotkeys) -> list[Any]:
-        news = start(keys)
-        session.set_shortcuts(keys.active, news)  # the bar does this after start()
-        return news
-
-    monkeypatch.setattr(GlobalHotkeys, "start", start_and_tell)
     bar = overlay_app.OverlayApp(session, hotkey_settings={})
     try:
         bar.start()
         assert user.until(lambda: seen.of("shortcuts") == [MOVED])
+        replaced = [notice for notice in seen.of("notice") if notice["code"] == "hotkey_replaced"]
+        assert [(notice["values"]["key"], notice["values"]["new"]) for notice in replaced] == [
+            ("ctrl+alt+space", "ctrl+alt+shift+space"),
+            ("ctrl+alt+l", "ctrl+shift+space"),
+        ]
         assert user.until(lambda: bar.pill.is_collapsed)  # nobody used it yet
         # The key that another program has does not open this bar.
         assert user.press("ctrl+alt+l") == ["first", "released"]
         assert bar.pill.is_collapsed
-        presses = 0
-        while bar.pill.is_collapsed and presses < 2:  # today a folded bar is hidden first
-            presses += 1
-            assert user.press(MOVED["text_box"]) == ["released"]
-        print("presses on the key of the bar:", presses)
-        assert not bar.pill.is_collapsed
+        assert user.press(MOVED["text_box"]) == ["released"]
+        assert bar.pill.isVisible() and not bar.pill.is_collapsed
         keyboard = PynputActuator()
         keyboard.type_text("hello")
         keyboard.press_keys(["enter"])
