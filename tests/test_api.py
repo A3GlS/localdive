@@ -429,15 +429,19 @@ def test_every_role_uses_the_native_client_and_reports_on_the_bus() -> None:
 
     brain = runtime.get_brain()
     eyes = runtime.get_grounder().brain
+    decider = runtime.get_decider().client
     brain._emit("loading")
     eyes._emit("call", 0.5)
+    decider._emit("ready", 0.25)
 
-    assert isinstance(brain, OllamaBrain) and isinstance(eyes, OllamaBrain)
+    assert all(isinstance(client, OllamaBrain) for client in (brain, eyes, decider))
     assert (brain.role, brain.context) == ("brain", 8192)
-    assert (eyes.role, eyes.context) == ("eyes", 4096)
+    assert (eyes.role, eyes.context) == ("eyes", 8192)
+    assert (decider.role, decider.context) == ("decider", 8192)
     assert events == [
         {"role": "brain", "model": "some:4b", "phase": "loading", "seconds": 0.0},
         {"role": "eyes", "model": "some:4b", "phase": "call", "seconds": 0.5},
+        {"role": "decider", "model": "some:4b", "phase": "ready", "seconds": 0.25},
     ]
 
 

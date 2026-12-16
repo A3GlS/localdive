@@ -18,7 +18,7 @@ from localdive.agent.executor import Executor, StepResult
 from localdive.agent.instant import carry_out
 from localdive.agent.loop import AgentLoop
 from localdive.agent.result import AgentResult, ConfirmationUnavailable, failure
-from localdive.config import load_config, resolve_decider
+from localdive.config import load_config, resolve_model
 from localdive.decide.types import Decider
 from localdive.events import EventBus
 from localdive.grounding.grounder import VLMLocator, adapter_for
@@ -84,7 +84,8 @@ class Runtime:
 
     def get_brain(self) -> Brain:
         if self._brain is None:
-            self._brain = make_brain(self.config.get("brain", {}), on_event=self._model_event)
+            settings = resolve_model(self.config, "brain")
+            self._brain = make_brain(settings, role="brain", on_event=self._model_event)
         return self._brain
 
     def get_optional_brain(self) -> Brain | None:
@@ -94,8 +95,8 @@ class Runtime:
 
     def get_grounder(self) -> Grounder:
         if self._grounder is None:
-            eyes = self.config.get("eyes", {})
-            if eyes:
+            if self.config.get("eyes") or self.config.get("brain"):
+                eyes = resolve_model(self.config, "eyes")
                 brain = make_brain(eyes, role="eyes", on_event=self._model_event)
                 adapter = adapter_for(
                     str(eyes.get("adapter", "generic-json")), str(eyes.get("model", ""))
@@ -114,7 +115,8 @@ class Runtime:
         if self._decider is None:
             from localdive.decide import make_decider
 
-            self._decider = make_decider(resolve_decider(self.config))
+            settings = resolve_model(self.config, "decider")
+            self._decider = make_decider(settings, on_event=self._model_event)
         return self._decider
 
     def get_elements(self) -> ElementSource:
