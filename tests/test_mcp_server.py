@@ -203,7 +203,7 @@ def test_mcp_low_confidence_without_elicitation_lists_options(tmp_path: Path) ->
             assert not payload["ok"]
             assert 'click button "Save" (48%)' in payload["error"]
             assert "press enter (30%)" in payload["error"]
-            assert "the goal is complete (12%)" in payload["error"]
+            assert "the goal is complete" not in payload["error"]
 
     asyncio.run(scenario())
     assert actuator.clicks == []
