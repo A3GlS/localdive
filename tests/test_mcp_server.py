@@ -24,6 +24,7 @@ from localdive.a11y.types import Element, Snapshot
 from localdive.decide.types import Decision, FieldResult
 from localdive.interfaces import Point, Shot
 from localdive.mcp_server import create_server, parse_address
+from localdive.perception.windows import Window
 
 
 class FakeScreen:
@@ -32,7 +33,7 @@ class FakeScreen:
 
 
 class FakeGrounder:
-    def locate(self, shot: Shot, target: str) -> Point:
+    def locate(self, shot: Shot, target: str, window: Window | None = None) -> Point:
         return Point(25, 50)
 
 
@@ -314,7 +315,8 @@ def test_http_address_is_loopback_only() -> None:
     assert parse_address("8765") == ("127.0.0.1", 8765)
     assert parse_address("[::1]:8765") == ("::1", 8765)
     assert parse_address("localhost:8765") == ("localhost", 8765)
-    for address in ("0.0.0.0:8765", "192.168.1.5:8765", "example.com:8765", ":8765"):
+    refused = ("0.0.0.0:8765", "192.168.1.5:8765", "example.com:8765", ":8765", "127.0.0.2:8765")
+    for address in refused:
         with pytest.raises(ValueError, match="only accepts connections from it"):
             parse_address(address)
     for address in ("127.0.0.1", "127.0.0.1:0", "127.0.0.1:99999"):

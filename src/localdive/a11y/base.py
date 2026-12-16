@@ -7,6 +7,7 @@ from collections.abc import Callable
 from typing import Any
 
 from localdive.a11y.types import Snapshot
+from localdive.perception.windows import Window
 
 ATSPI_ROLES: dict[Any, str] = {
     "button": "button",
@@ -198,5 +199,10 @@ class NullSource:
     def __init__(self, note: str) -> None:
         self.note = note
 
-    def snapshot(self, max_elements: int = 200, timeout_s: float = 1.5) -> Snapshot:
+    def snapshot(
+        self,
+        max_elements: int = 200,
+        timeout_s: float = 1.5,
+        window: Window | None = None,
+    ) -> Snapshot:
         return Snapshot(app="", window="", elements=(), source="none", note=self.note)

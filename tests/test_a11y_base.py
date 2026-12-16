@@ -150,3 +150,20 @@ def test_make_source_handles_unknown_platform(monkeypatch: pytest.MonkeyPatch) -
     snapshot = a11y.make_source().snapshot()
     assert snapshot.source == "none"
     assert "plan9" in snapshot.note
+
+
+@pytest.mark.parametrize("platform", ["linux", "win32", "darwin"])
+def test_make_source_never_raises(monkeypatch: pytest.MonkeyPatch, platform: str) -> None:
+    """Windows answers with OSError when a COM class is missing."""
+
+    def fail() -> None:
+        raise OSError("[WinError -2147221005] Invalid class string")
+
+    monkeypatch.setattr(a11y.sys, "platform", platform)
+    for module, name in ((atspi, "_load_atspi"), (uia, "_load_uia"), (ax, "_load_ax")):
+        monkeypatch.setattr(module, name, fail)
+
+    snapshot = a11y.make_source().snapshot()
+
+    assert snapshot.elements == ()
+    assert "Invalid class string" in snapshot.note

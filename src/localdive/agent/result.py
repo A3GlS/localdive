@@ -25,6 +25,11 @@ class AgentResult:
     fix: str = ""
 
 
+def declined(steps: int, reason: str = "") -> AgentResult:
+    summary = "You said no, so nothing more was done."
+    return AgentResult(False, summary, steps, reason, "declined")
+
+
 def failure(error: Exception, steps: int = 0) -> AgentResult:
     text = str(error) or type(error).__name__
     if isinstance(error, StoppedError):

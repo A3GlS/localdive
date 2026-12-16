@@ -9,11 +9,13 @@ from pathlib import Path
 from types import SimpleNamespace
 from typing import Any
 
+import anyio
 import pytest
 from click import unstyle
 from typer.testing import CliRunner
 
 from localdive import api, cli, report
+from localdive.agent.result import AgentResult
 from localdive.config import (
     available_deciders,
     available_profiles,
@@ -818,7 +820,12 @@ def fake_task(
     monkeypatch.setattr(api, "configure", lambda config: None)
     monkeypatch.setattr(api, "_get_runtime", lambda: runtime)
     monkeypatch.setattr(cli, "_attach_temporary_overlay", lambda current: None)
-    monkeypatch.setattr(api, "run_task", lambda goal, mode, max_steps: work(runtime.bus))
+
+    def run_task(goal: str, mode: str, max_steps: int) -> dict[str, Any]:
+        with report.logged_run(runtime.bus, goal, profile_config("tiny")):
+            return work(runtime.bus)
+
+    monkeypatch.setattr(api, "run_task", run_task)
     return runtime
 
 
@@ -967,6 +974,45 @@ def test_logs_prints_the_last_run_without_typed_text(
     assert "Decision action: click Save (80%)" in result.output
 
 
+def test_every_way_to_run_a_request_is_logged_once(
+    monkeypatch: pytest.MonkeyPatch, run_log: Path
+) -> None:
+    from mcp.shared.memory import create_connected_server_and_client_session
+
+    from localdive.mcp_server import create_server
+
+    class Loop:
+        def __init__(self, bus: EventBus) -> None:
+            self.bus = bus
+
+        def run(self, goal: str, *_: Any) -> AgentResult:
+            self.bus.emit("plan", commands=["click Save"])
+            return AgentResult(True, "Finished", 1, code="done")
+
+    runtime = api.Runtime(profile_config("tiny"))
+    monkeypatch.setattr(api, "configure", lambda config: None)
+    monkeypatch.setattr(api, "_get_runtime", lambda: runtime)
+    monkeypatch.setattr(api, "_loop", lambda runtime, mode: Loop(runtime.bus))
+    monkeypatch.setattr(cli, "_attach_temporary_overlay", lambda runtime: None)
+
+    async def over_mcp() -> None:
+        async with create_connected_server_and_client_session(create_server()) as session:
+            await session.call_tool("run_task", {"goal": "Click Save"})
+
+    ways = {
+        "do": lambda: CliRunner().invoke(cli.app, ["do", "Click Save"]),
+        "run": lambda: CliRunner().invoke(cli.app, ["run", "Click Save"]),
+        "up and Python": lambda: api.run_task("Click Save"),
+        "MCP and Hermes": lambda: anyio.run(over_mcp),
+    }
+    for way, start in ways.items():
+        run_log.unlink(missing_ok=True)
+        start()
+        log = run_log.read_text(encoding="utf-8")
+        assert log.count("Request: Click Save") == 1, way
+        assert log.count("click Save") == 1, way
+
+
 def test_an_answer_is_printed_once(monkeypatch: pytest.MonkeyPatch) -> None:
     def answer(bus: EventBus) -> dict[str, Any]:
         bus.emit("say", text="Mousepad is open.")
@@ -979,18 +1025,42 @@ def test_an_answer_is_printed_once(monkeypatch: pytest.MonkeyPatch) -> None:
 
 def test_models_pull_voice_installs_only_what_is_missing(monkeypatch: pytest.MonkeyPatch) -> None:
     from localdive.voice import models
+    from localdive.voice.setup import VoiceSetup
 
     pulled: list[str] = []
+
+    def ensure(key: str, progress: Any) -> None:
+        pulled.append(key)
+        for done in (0, 1_000_000, 2_000_000):
+            progress(key, done, 2_000_000)
+
     missing = [models.get(models.DEFAULT_VAD)]
-    monkeypatch.setattr(models, "missing", lambda keys: missing)
-    monkeypatch.setattr(models, "ensure_model", pulled.append)
+    monkeypatch.setattr(VoiceSetup, "missing", lambda self, parts: missing)
+    monkeypatch.setattr(models, "ensure_model", ensure)
     monkeypatch.setattr(cli, "save_config", lambda config: pytest.fail("the profile stays"))
 
     result = CliRunner().invoke(cli.app, ["models", "pull", "voice"])
 
     assert result.exit_code == 0
     assert pulled == [models.DEFAULT_VAD]
-    assert "Downloading" in result.output
+    assert result.output.count("Downloading") == 1
+    assert "50 %" in result.output and "100 %" in result.output
+
+
+def test_models_pull_voice_says_why_a_download_failed(monkeypatch: pytest.MonkeyPatch) -> None:
+    from localdive.voice import models
+    from localdive.voice.setup import VoiceSetup
+
+    def ensure(key: str, progress: Any) -> None:
+        raise OSError("No space left on device")
+
+    monkeypatch.setattr(VoiceSetup, "missing", lambda self, parts: [models.get(models.DEFAULT_VAD)])
+    monkeypatch.setattr(models, "ensure_model", ensure)
+
+    result = CliRunner().invoke(cli.app, ["models", "pull", "voice"])
+
+    assert result.exit_code == 1
+    assert "No space left on device" in result.output and "free disk space" in result.output
 
 
 def test_missing_voice_says_what_is_missing(monkeypatch: pytest.MonkeyPatch) -> None:

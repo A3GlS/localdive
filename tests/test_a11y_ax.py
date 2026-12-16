@@ -6,6 +6,7 @@ from typing import Any
 import pytest
 
 from localdive.a11y import ax
+from localdive.perception.windows import Window
 
 
 class FakeValueRef:
@@ -27,6 +28,14 @@ class FakeElement:
         self.attributes.update(attributes)
 
 
+WINDOW = Window(9, " Main\n Window ", "Editor", 123, (0, 0, 800, 600), focused=True)
+
+
+class FakeWindows:
+    def target(self) -> Window | None:
+        return WINDOW
+
+
 def make_source(
     monkeypatch: pytest.MonkeyPatch,
     window: FakeElement,
@@ -34,14 +43,9 @@ def make_source(
     trusted: bool = True,
     clock: Any = None,
 ) -> ax.AxSource:
-    ax_application = FakeElement(AXFocusedWindow=window)
-    application = SimpleNamespace(
-        localizedName=lambda: "  Editor\n",
-        processIdentifier=lambda: 123,
-    )
-    workspace = SimpleNamespace(
-        sharedWorkspace=lambda: SimpleNamespace(frontmostApplication=lambda: application)
-    )
+    other = FakeElement(AXWindowNumber=8, AXChildren=[FakeElement(AXRole="AXButton")])
+    window.attributes["AXWindowNumber"] = 9
+    ax_application = FakeElement(AXWindows=[other, window], AXFocusedWindow=other)
 
     def copy_attribute(element: FakeElement, name: str, output: None) -> tuple[int, Any]:
         assert output is None
@@ -58,19 +62,17 @@ def make_source(
         assert output is None
         return True, value.value
 
-    services = {
-        "AXIsProcessTrusted": lambda: trusted,
-        "AXUIElementCopyAttributeValue": copy_attribute,
-        "AXUIElementCreateApplication": create_application,
-        "AXValueGetValue": get_value,
-        "kAXValueTypeCGPoint": "point",
-        "kAXValueTypeCGSize": "size",
-    }
-    monkeypatch.setattr(ax, "_load_ax", lambda: (workspace, services))
-    kwargs: dict[str, Any] = {"origin": (1000, -200), "scale": 2.0}
-    if clock is not None:
-        kwargs["clock"] = clock
-    return ax.AxSource(**kwargs)
+    services = SimpleNamespace(
+        AXIsProcessTrusted=lambda: trusted,
+        AXUIElementCopyAttributeValue=copy_attribute,
+        AXUIElementCreateApplication=create_application,
+        AXValueGetValue=get_value,
+        kAXValueTypeCGPoint="point",
+        kAXValueTypeCGSize="size",
+    )
+    monkeypatch.setattr(ax, "_load_ax", lambda: services)
+    monkeypatch.setattr(ax, "_window_id", lambda element: element.attributes["AXWindowNumber"])
+    return ax.AxSource(FakeWindows(), clock=clock)
 
 
 def test_ax_snapshot_maps_filters_and_reads_values(monkeypatch: pytest.MonkeyPatch) -> None:
@@ -113,7 +115,7 @@ def test_ax_snapshot_maps_filters_and_reads_values(monkeypatch: pytest.MonkeyPat
         "other",
     ]
     assert snapshot.elements[0].name == "Run now"
-    assert snapshot.elements[0].box == (510, -80, 40, 15)
+    assert snapshot.elements[0].box == (20, 40, 80, 30)
     assert snapshot.elements[1].value == "hello"
     assert snapshot.elements[2].checked is True
     assert snapshot.elements[3].checked is False

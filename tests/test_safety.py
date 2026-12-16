@@ -1,7 +1,10 @@
+import threading
+import time
+
 import pytest
 
 from localdive.events import EventBus
-from localdive.safety.killswitch import KillSwitch, StoppedError
+from localdive.safety.killswitch import KillSwitch, PausedError, StoppedError
 from localdive.safety.policy import SafetyPolicy
 
 
@@ -98,3 +101,38 @@ def test_stop_event_and_double_escape() -> None:
     assert switch.escape()
     bus.emit("stop", source="test")
     assert switch.stopped
+
+
+def test_a_pause_interrupts_the_command_and_waits_for_the_user() -> None:
+    switch = KillSwitch()
+    switch.wait()
+
+    switch.pause()
+    started = time.perf_counter()
+    assert switch.paused
+    with pytest.raises(PausedError):
+        switch.check()
+    assert time.perf_counter() - started < 0.05, "a check never waits, a mouse button may be down"
+
+    threading.Timer(0.1, switch.resume).start()
+    switch.wait()
+    assert not switch.paused
+    assert time.perf_counter() - started >= 0.1
+    switch.check()
+
+
+@pytest.mark.parametrize("end", ["stop", "reset"])
+def test_stop_and_a_new_task_end_a_pause(end: str) -> None:
+    switch = KillSwitch()
+    switch.pause()
+
+    threading.Timer(0.05, getattr(switch, end)).start()
+    if end == "stop":
+        with pytest.raises(StoppedError):
+            switch.wait()
+        with pytest.raises(StoppedError):
+            switch.check()
+    else:
+        switch.wait()
+        switch.check()
+    assert not switch.paused
