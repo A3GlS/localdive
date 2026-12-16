@@ -103,7 +103,7 @@ The default action log is `actions.jsonl` below the `localdive` directory in the
 | `reply.voice_name` | String, model default | Optional TTS speaker name |
 | `reply.output_device` | Integer, system default | Optional PortAudio output device index |
 
-The CLI flags `localdive up --listen`, `--voice` and `--no-voice` override these values for one process. Text replies remain enabled when reply voice is off. See [duplex sessions](duplex.md) for interruption, echo handling and the event contract.
+The CLI flags `localdive up --listen`, `--voice` and `--no-voice` override these values for one process. `--no-voice` disables both speech output and microphone input unless `--listen` is given; text replies remain enabled. See [duplex sessions](duplex.md) for interruption, echo handling and the event contract.
 
 ## Decider keys
 
