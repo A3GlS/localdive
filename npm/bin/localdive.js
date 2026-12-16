@@ -4,6 +4,22 @@ const { spawn } = require("node:child_process");
 const os = require("node:os");
 const { localdiveVersion } = require("../package.json");
 
+// localdive needs Python 3.11. uv uses an installed one or downloads it, whatever the system has.
+const PYTHON = ["--python", ">=3.11"];
+
+function installHelp(platform) {
+  const command =
+    platform === "win32"
+      ? 'powershell -ExecutionPolicy ByPass -c "irm https://astral.sh/uv/install.ps1 | iex"'
+      : "curl -LsSf https://astral.sh/uv/install.sh | sh";
+  return (
+    "localdive needs uv, which installs Python and everything else it uses.\n" +
+    `Install uv: ${command}\n` +
+    "Then open a new terminal and run the same command again. " +
+    "Other ways: https://docs.astral.sh/uv/getting-started/installation/\n"
+  );
+}
+
 function buildCommand(tool, version, args) {
   const wheelUrl = `https://github.com/EschatiaLabs/localdive/releases/download/v${version}/localdive-${version}-py3-none-any.whl`;
   const requirement = `localdive[all] @ ${wheelUrl}`;
@@ -12,12 +28,12 @@ function buildCommand(tool, version, args) {
     case "uvx":
       return {
         command: "uvx",
-        args: ["--from", requirement, "localdive", ...args],
+        args: [...PYTHON, "--from", requirement, "localdive", ...args],
       };
     case "uv":
       return {
         command: "uv",
-        args: ["tool", "run", "--from", requirement, "localdive", ...args],
+        args: ["tool", "run", ...PYTHON, "--from", requirement, "localdive", ...args],
       };
     case "pipx":
       return {
@@ -35,10 +51,7 @@ function main() {
 
   function launch(index) {
     if (index === tools.length) {
-      process.stderr.write(
-        "localdive needs uv to run.\n" +
-          "Install uv: https://docs.astral.sh/uv/getting-started/installation/\n",
-      );
+      process.stderr.write(installHelp(process.platform));
       process.exitCode = 1;
       return;
     }
@@ -51,7 +64,10 @@ function main() {
     const child = spawn(command, commandArgs, { stdio: "inherit", shell: false });
     let finished = false;
 
-    const onSigint = () => child.kill("SIGINT");
+    // Ctrl+C in a terminal already reaches the child. A second signal would interrupt its clean-up.
+    const onSigint = () => {
+      if (!process.stdin.isTTY) child.kill("SIGINT");
+    };
     const onSigterm = () => child.kill("SIGTERM");
     process.on("SIGINT", onSigint);
     process.on("SIGTERM", onSigterm);
@@ -91,7 +107,7 @@ function main() {
   launch(0);
 }
 
-module.exports = { buildCommand };
+module.exports = { buildCommand, installHelp };
 
 if (require.main === module) {
   main();

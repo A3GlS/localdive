@@ -1,17 +1,29 @@
 import asyncio
 import json
+import sys
+import threading
 from pathlib import Path
 from typing import Any
 
+import pytest
+from mcp import ClientSession, StdioServerParameters
+from mcp.client.stdio import stdio_client
 from mcp.shared.memory import create_connected_server_and_client_session
-from mcp.types import ElicitResult, ImageContent, TextContent
+from mcp.types import (
+    CancelledNotification,
+    CancelledNotificationParams,
+    ClientNotification,
+    ElicitResult,
+    ImageContent,
+    TextContent,
+)
 from PIL import Image
 
 from localdive import api
 from localdive.a11y.types import Element, Snapshot
 from localdive.decide.types import Decision, FieldResult
 from localdive.interfaces import Point, Shot
-from localdive.mcp_server import create_server
+from localdive.mcp_server import create_server, parse_address
 
 
 class FakeScreen:
@@ -182,3 +194,129 @@ def test_mcp_low_confidence_without_elicitation_lists_options(tmp_path: Path) ->
 
     asyncio.run(scenario())
     assert actuator.clicks == []
+
+
+def test_every_tool_and_argument_is_described() -> None:
+    for tool in asyncio.run(create_server().list_tools()):
+        assert tool.description, tool.name
+        for name, schema in tool.inputSchema["properties"].items():
+            assert schema.get("description"), f"{tool.name}.{name}"
+
+
+def waiting_runtime(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> tuple[api.Runtime, Any]:
+    """A run_task that reports one step and then works until it is stopped."""
+    runtime = api.Runtime({"action_log": str(tmp_path / "actions.jsonl")}, screen=FakeScreen())
+    api.use_runtime(runtime)
+    started = threading.Event()
+
+    def run_task(goal: str, mode: str, max_steps: int) -> dict[str, Any]:
+        runtime.bus.emit("step", step=1, max_steps=max_steps)
+        started.set()
+        while goal == "wait" and not runtime.stop.stopped:
+            threading.Event().wait(0.01)
+        return {"ok": not runtime.stop.stopped, "error": "", "code": "not_found"}
+
+    monkeypatch.setattr(api, "run_task", run_task)
+    return runtime, started
+
+
+def test_a_running_task_reports_progress_and_can_be_cancelled(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    runtime, started = waiting_runtime(monkeypatch, tmp_path)
+    progress: list[str | None] = []
+
+    async def on_progress(value: float, total: float | None, message: str | None) -> None:
+        progress.append(message)
+
+    async def scenario() -> None:
+        async with create_connected_server_and_client_session(create_server()) as session:
+            request_id = session._request_id
+            call = asyncio.create_task(
+                session.call_tool("run_task", {"goal": "wait"}, progress_callback=on_progress)
+            )
+            assert await asyncio.to_thread(started.wait, 5)
+            # The server answers while the task is running.
+            assert structured(await session.call_tool("status", {}))["ok"]
+            params = CancelledNotificationParams(requestId=request_id)
+            notification = CancelledNotification(method="notifications/cancelled", params=params)
+            await session.send_notification(ClientNotification(notification))
+            with pytest.raises(Exception, match="cancelled"):
+                await call
+            # The stop belongs to the cancelled call only.
+            assert structured(await session.call_tool("run_task", {"goal": "short"}))["ok"]
+            assert runtime.stop.stopped is False
+
+    asyncio.run(scenario())
+    assert progress == ["Step 1/25"]
+
+
+def test_a_failure_always_has_a_reason_and_a_fix(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    api.use_runtime(api.Runtime({}, screen=FakeScreen()))
+    failed = {"ok": False, "error": "", "code": "not_found"}
+    monkeypatch.setattr(api, "run_task", lambda goal, mode, max_steps: dict(failed))
+
+    async def scenario() -> None:
+        async with create_connected_server_and_client_session(create_server()) as session:
+            payload = structured(await session.call_tool("run_task", {"goal": "Click Save"}))
+            assert "gave no reason" in payload["error"]
+            assert "Bring the window" in payload["fix"]
+
+    asyncio.run(scenario())
+
+
+def test_a_client_that_cannot_ask_gets_the_option(tmp_path: Path) -> None:
+    actuator = FakeActuator()
+    config = {"action_log": str(tmp_path / "actions.jsonl")}
+    api.use_runtime(
+        api.Runtime(config, screen=FakeScreen(), actuator=actuator, grounder=FakeGrounder())
+    )
+
+    async def scenario(allow_risky: bool) -> dict[str, Any]:
+        server = create_server(allow_risky=allow_risky)
+        async with create_connected_server_and_client_session(server) as session:
+            return structured(await session.call_tool("click", {"target": "Send"}))
+
+    refused = asyncio.run(scenario(False))
+    assert refused["code"] == "needs_user"
+    assert "cannot ask questions" in refused["reason"]
+    assert "--allow-risky" in refused["fix"]
+    assert actuator.clicks == []
+    assert asyncio.run(scenario(True))["ok"]
+    assert actuator.clicks == [(25, 50)]
+
+
+def test_stdout_carries_only_the_protocol() -> None:
+    noisy = """
+import os
+from localdive import api, mcp_server
+def status():
+    print("noise from a library")
+    os.write(1, b"noise from a child process\\n")
+    return {"ok": True, "version": "test"}
+api.status = status
+mcp_server.main()
+"""
+
+    async def scenario() -> None:
+        server = StdioServerParameters(command=sys.executable, args=["-c", noisy])
+        async with stdio_client(server) as streams, ClientSession(*streams) as session:
+            await session.initialize()
+            assert structured(await session.call_tool("status", {}))["version"] == "test"
+
+    asyncio.run(asyncio.wait_for(scenario(), 60))
+
+
+def test_http_address_is_loopback_only() -> None:
+    assert parse_address("127.0.0.1:8765") == ("127.0.0.1", 8765)
+    assert parse_address("8765") == ("127.0.0.1", 8765)
+    assert parse_address("[::1]:8765") == ("::1", 8765)
+    assert parse_address("localhost:8765") == ("localhost", 8765)
+    for address in ("0.0.0.0:8765", "192.168.1.5:8765", "example.com:8765", ":8765"):
+        with pytest.raises(ValueError, match="only accepts connections from it"):
+            parse_address(address)
+    for address in ("127.0.0.1", "127.0.0.1:0", "127.0.0.1:99999"):
+        with pytest.raises(ValueError, match="no valid port"):
+            parse_address(address)
