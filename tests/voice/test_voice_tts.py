@@ -1,4 +1,6 @@
+import queue
 import threading
+import time
 from types import SimpleNamespace
 
 import numpy as np
@@ -194,7 +196,41 @@ def test_empty_text_does_nothing() -> None:
     SherpaTTS(synth, player=player).speak("   ")
 
     assert synth.calls == []
-    assert player.begins == 0
+    assert player.items == []
+
+
+def test_a_reply_is_spoken_while_it_is_still_being_written() -> None:
+    written: queue.SimpleQueue[str | None] = queue.SimpleQueue()
+    synth = FakeSynth(Config())
+    player = FakePlayer()
+    wrapper = SherpaTTS(synth, player=player)
+    speaking = threading.Thread(target=wrapper.speak, args=(iter(written.get, None),))
+    speaking.start()
+    written.put("The first sentence.")
+    deadline = time.monotonic() + 2
+    while not synth.calls and time.monotonic() < deadline:
+        time.sleep(0.005)
+    assert [text for text, _, _ in synth.calls] == ["The first sentence."]
+    assert speaking.is_alive()
+
+    written.put("The second one.")
+    written.put(None)
+    speaking.join(2)
+    assert not speaking.is_alive()
+    assert [text for text, _, _ in synth.calls] == ["The first sentence.", "The second one."]
+    assert player.begins == 1  # one sound without a gap
+
+
+def test_stop_ends_a_reply_that_waits_for_its_next_sentence() -> None:
+    written: queue.SimpleQueue[str | None] = queue.SimpleQueue()
+    wrapper = SherpaTTS(FakeSynth(Config()), player=FakePlayer())
+    speaking = threading.Thread(target=wrapper.speak, args=(iter(written.get, None),))
+    speaking.start()
+    time.sleep(0.02)
+    wrapper.stop()
+    speaking.join(1)
+    assert not speaking.is_alive()
+    written.put(None)
 
 
 def test_synthesis_errors_reach_the_caller() -> None:
