@@ -21,7 +21,7 @@ screen and input tools of this machine.
 3. Restart Claude Desktop. The tools appear under the MCP server named `localdive`.
 
 4. In a chat, ask Claude to take a screenshot or to click something. Claude calls
-   `localdive_screenshot`, `localdive_click` and the other localdive tools.
+   `screenshot`, `click` and the other localdive tools.
 
 On macOS, approve Screen Recording, Accessibility and Microphone for the app that runs localdive when
 asked; `localdive doctor` reports which permissions are missing.

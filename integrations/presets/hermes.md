@@ -19,17 +19,14 @@ There are two independent connections. Use the plugin to give Hermes localdive t
    hermes plugins enable localdive
    ```
 
-   Once the catalog entry `integrations/hermes/plugin-catalog-localdive.yaml` is published,
-   `hermes plugins install localdive` does the same.
-
-3. Check that Hermes lists the plugin and its 12 tools:
+3. Check that Hermes lists the plugin as enabled:
 
    ```sh
    hermes plugins list
    ```
 
-4. Ask Hermes to take a screenshot or click something. It calls `localdive_screenshot`,
-   `localdive_click` and the other tools directly.
+4. Ask Hermes to take a screenshot or click something. It calls
+   `mcp__localdive__screenshot`, `mcp__localdive__click` and the other tools.
 
 ## Give Hermes the localdive tools (MCP)
 

@@ -133,7 +133,7 @@ src = ["src", "tests"]
 select = ["E", "F", "I", "UP", "B", "SIM"]
 
 [tool.pytest.ini_options]
-testpaths = ["tests"]
+testpaths = ["tests", "integrations/tests"]
 addopts = "--strict-markers -p no:pytest-qt"
 markers = ["integration: tests that use a real desktop"]
 

@@ -9,23 +9,11 @@ maintainer: Mert Kaya
 tier: community
 category: desktop
 docs_url: https://localdive.mertkayacs.com
-requires_hermes: ">=0.23.0"
+requires_hermes: ">=1.0.0"
 readme: true
 platforms: [linux, macos, windows]
 capabilities:
-  provides_tools:
-    - localdive_screenshot
-    - localdive_locate
-    - localdive_click
-    - localdive_type
-    - localdive_keys
-    - localdive_scroll
-    - localdive_open
-    - localdive_point
-    - localdive_say
-    - localdive_listen
-    - localdive_run_task
-    - localdive_status
+  provides_tools: []
   provides_hooks: []
   provides_middleware: []
   requires_env: []
