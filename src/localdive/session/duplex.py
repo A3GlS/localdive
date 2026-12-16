@@ -14,7 +14,7 @@ import re
 import threading
 import time
 from collections import deque
-from collections.abc import Callable, Iterable, Iterator, Sequence
+from collections.abc import Callable, Iterable, Iterator, Mapping, Sequence
 from dataclasses import dataclass, field
 from typing import Any, Protocol
 
@@ -237,6 +237,12 @@ class DuplexSession:
     def release(self) -> None:
         self._post(self._talk_key, False)
 
+    def set_shortcuts(
+        self, shortcuts: Mapping[str, str], problems: Sequence[Exception] = ()
+    ) -> None:
+        """The shortcuts that work now, and what is wrong with one that was not free."""
+        self._post(self._shortcuts, dict(shortcuts), tuple(problems))
+
     # The session thread.
 
     def _post(self, callback: Callable[..., None], *args: Any) -> None:
@@ -290,6 +296,11 @@ class DuplexSession:
             message=_explain(error),
             values=values,
         )
+
+    def _shortcuts(self, shortcuts: dict[str, str], problems: Sequence[Exception]) -> None:
+        self._publish("shortcuts", **shortcuts)
+        for problem in problems:
+            self._notice(problem, "hotkey")
 
     def _on_model(self, event: dict[str, Any]) -> None:
         self._post(lambda: self._publish("model", **event))

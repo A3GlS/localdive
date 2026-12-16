@@ -9,6 +9,7 @@ from typing import Any
 
 import pytest
 
+from localdive.hotkeys import HotkeyError
 from localdive.interfaces import ModelError
 from localdive.session.duplex import HISTORY_TURNS, DuplexSession
 from localdive.session.events import Event
@@ -361,6 +362,30 @@ def test_model_events_of_the_agent_reach_the_session() -> None:
                 log.of("model") == [{"role": "brain", "model": "qwen3.5:4b", "phase": "loading"}]
             )
         )
+
+
+def test_the_shortcuts_that_work_are_published_with_what_was_replaced() -> None:
+    replaced = HotkeyError("hotkey_replaced", key="ctrl+alt+space", new="ctrl+alt+shift+space")
+    with live() as (session, log, _):
+        session.set_shortcuts(
+            {"push_to_talk": "ctrl+alt+shift+space", "text_box": "ctrl+alt+l", "stop": "escape"},
+            [replaced],
+        )
+        assert wait_for(lambda: bool(log.of("notice")))
+        assert log.of("shortcuts") == [
+            {
+                "push_to_talk": "ctrl+alt+shift+space",
+                "text_box": "ctrl+alt+l",
+                "stop": "escape",
+            }
+        ]
+        assert log.of("notice") == [
+            {
+                "code": "hotkey_replaced",
+                "message": str(replaced),
+                "values": {"key": "ctrl+alt+space", "new": "ctrl+alt+shift+space"},
+            }
+        ]
 
 
 # Requests and their context
