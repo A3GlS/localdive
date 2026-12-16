@@ -1,8 +1,12 @@
+import sys
+from types import SimpleNamespace
+
 import pytest
 from PySide6.QtCore import QPoint, QRect, Qt
+from PySide6.QtGui import QGuiApplication
 
 from localdive.overlay import theme
-from localdive.overlay.pointer import PointerLayer, PointerOverlay
+from localdive.overlay.pointer import PointerLayer, PointerOverlay, exclude_from_capture
 
 
 class FakeScreen:
@@ -94,3 +98,15 @@ def test_hide_for_capture_restores_only_visible_layers(overlay: PointerOverlay) 
 
     assert visible is not None and visible.isVisible()
     assert not overlay.layers[0].isVisible()
+
+
+def test_without_native_windows_no_number_is_used_as_an_address(qapp, monkeypatch) -> None:
+    used = []
+    monkeypatch.setattr(sys, "platform", "darwin")
+    fake = SimpleNamespace(objc_object=lambda c_void_p: used.append(c_void_p))
+    monkeypatch.setitem(sys.modules, "objc", fake)
+    monkeypatch.setitem(sys.modules, "AppKit", SimpleNamespace(NSWindowSharingNone=0))
+    monkeypatch.setattr(QGuiApplication, "platformName", lambda: "offscreen")
+
+    assert exclude_from_capture(SimpleNamespace(winId=lambda: 7)) is False
+    assert used == []
