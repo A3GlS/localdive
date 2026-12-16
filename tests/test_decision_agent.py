@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import threading
 from collections.abc import Callable
 from pathlib import Path
 from typing import Any
@@ -12,6 +13,7 @@ from localdive.decide.types import Decision, FieldResult
 from localdive.events import EventBus
 from localdive.interfaces import BrainReply, Point, Shot
 from localdive.perception.windows import Window
+from localdive.safety.killswitch import KillSwitch
 from localdive.safety.policy import SafetyPolicy
 
 
@@ -24,13 +26,21 @@ class FakeDecider:
         self.choices = choices
         self.confidence = confidence
         self.calls: list[tuple[dict[str, object], dict[str, str]]] = []
+        self.images: list[Image.Image | None] = []
         self.probs: dict[str, float] | None = None
 
-    def decide(self, state: dict[str, object], questions: dict[str, Any]) -> Decision:
+    def decide(
+        self,
+        state: dict[str, object],
+        questions: dict[str, Any],
+        *,
+        image: Image.Image | None = None,
+    ) -> Decision:
         field = next(iter(questions))
         criteria = questions[field].criteria
         assert isinstance(criteria, dict)
         self.calls.append((state, dict(criteria)))
+        self.images.append(image)
         chosen = self.choices(state, criteria) if callable(self.choices) else self.choices.pop(0)
         probs = {value: 0.0 for value in criteria}
         probs.update(self.probs or {chosen: self.confidence, "unknown": 1 - self.confidence})
@@ -189,6 +199,7 @@ def test_dark_mode_switch_uses_accessibility_element() -> None:
     assert decider.calls[0][1]["e0"] == 'turn on switch "Dark mode"'
     assert decider.calls[1][1]["e0"] == 'turn off switch "Dark mode"'
     assert decider.calls[0][0]["step"] == "1 of 25"
+    assert decider.images[0] is not None
 
 
 def test_accessibility_click_publishes_point_before_input() -> None:
@@ -257,7 +268,7 @@ def test_low_confidence_asks_and_no_stops() -> None:
 
     assert not result.ok
     assert actuator.events == []
-    assert prompts == ['Click button "Save"? I am 48% sure.']
+    assert prompts == ['Should I click button "Save"?']
 
 
 def test_low_confidence_without_confirmer_lists_top_three_options() -> None:
@@ -400,3 +411,28 @@ def test_three_unchanged_steps_stop_the_run() -> None:
     assert not result.ok
     assert result.steps == 3
     assert "without change" in result.summary
+
+
+def test_stop_discards_a_late_decision() -> None:
+    returned = threading.Event()
+    release = threading.Event()
+
+    class BlockingDecider:
+        def decide(self, state: dict, questions: dict[str, Any], **options: Any) -> Decision:
+            release.wait(1)
+            returned.set()
+            result = FieldResult("done", {"done": 1.0}, 1.0)
+            return Decision({next(iter(questions)): result}, "fake", 0.0, False)
+
+    source = FakeElements(snapshot_with(Element(0, "button", "Save", None, (0, 0, 10, 10))))
+    loop, _, _ = make_loop(source, ["done"])
+    switch = KillSwitch()
+    loop.stop = switch
+    loop.decider = BlockingDecider()
+    threading.Timer(0.05, switch.stop).start()
+
+    result = loop.run("Get the document ready")
+
+    assert (result.ok, result.code) == (False, "stopped")
+    assert not returned.is_set()
+    release.set()

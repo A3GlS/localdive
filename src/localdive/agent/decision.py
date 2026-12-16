@@ -8,6 +8,7 @@ import time
 from collections.abc import Callable
 from dataclasses import asdict, dataclass
 from datetime import datetime, timezone
+from functools import partial
 from pathlib import Path
 from typing import Any
 
@@ -203,6 +204,7 @@ def _screen_signature(shot: Shot) -> bytes:
 def _brain_step(
     brain: Brain,
     messages: list[dict],
+    stop: KillSwitch,
     **kwargs: object,
 ) -> Any:
     parameters = inspect.signature(brain.step).parameters
@@ -212,7 +214,7 @@ def _brain_step(
     supported = {
         name: value for name, value in kwargs.items() if accepts_kwargs or name in parameters
     }
-    return brain.step(messages, [], **supported)
+    return stop.during(lambda: brain.step(messages, [], **supported))
 
 
 class DecisionLoop:
@@ -322,7 +324,15 @@ class DecisionLoop:
                     criteria={option.value: option.text for option in options},
                     abstain=True,
                 )
-                decision = self.decider.decide(state, {"action": question})
+                model_image, _ = downscale(shot.image, self.max_side)
+                decision = self.stop.during(
+                    partial(
+                        self.decider.decide,
+                        state,
+                        {"action": question},
+                        image=model_image,
+                    )
+                )
                 field = decision.fields["action"]
                 self._emit_decision("action", options, field, decision)
                 option = self._selected_option(options, field)
@@ -339,7 +349,7 @@ class DecisionLoop:
                     if proposed is None:
                         if not self._has_confirmer():
                             return self._finish(False, unsure, step, code="needs_user")
-                        prompt = self._confidence_prompt(option, field.confidence)
+                        prompt = self._confidence_prompt(option)
                         try:
                             approved = self._ask(prompt, option.value)
                         except ConfirmationUnavailable as exc:
@@ -429,6 +439,7 @@ class DecisionLoop:
         reply = _brain_step(
             self.brain,
             [{"role": "system", "content": system}, {"role": "user", "content": prompt}],
+            self.stop,
             schema=_COMMAND_SCHEMA,
             max_tokens=120,
         )
@@ -500,10 +511,12 @@ class DecisionLoop:
         }
         if self._context:
             state["conversation"] = self._context
-        decision = self.decider.decide(
-            state,
-            {"goal_complete": Question(type="noul")},
-            image=image,
+        decision = self.stop.during(
+            lambda: self.decider.decide(
+                state,
+                {"goal_complete": Question(type="noul")},
+                image=image,
+            )
         )
         field = decision.fields["goal_complete"]
         self.bus.emit(
@@ -530,8 +543,14 @@ class DecisionLoop:
 
     def _route(self, request: str, max_steps: int) -> AgentResult:
         try:
-            intent = route(
-                request, self._context, self.decider, self.bus, can_answer=self.brain is not None
+            intent = self.stop.during(
+                lambda: route(
+                    request,
+                    self._context,
+                    self.decider,
+                    self.bus,
+                    can_answer=self.brain is not None,
+                )
             )
             if intent in ("act", "show"):
                 return self._run_actions(request, "do" if intent == "act" else "show", max_steps)
@@ -563,6 +582,7 @@ class DecisionLoop:
                 {"role": "system", "content": with_wishes(ANSWER_PROMPT, self.instructions)},
                 message,
             ],
+            self.stop,
         )
         answer = (reply.content or "").strip()
         if not answer:
@@ -589,6 +609,7 @@ class DecisionLoop:
                 },
                 {"role": "user", "content": with_context(goal, self._context)},
             ],
+            self.stop,
             temperature=0,
             max_tokens=40,
         )
@@ -616,9 +637,8 @@ class DecisionLoop:
         return f"Confidence too low to act: {choices}"
 
     @staticmethod
-    def _confidence_prompt(option: ActionOption, confidence: float) -> str:
-        text = option.text[:1].upper() + option.text[1:]
-        return f"{text}? I am {confidence:.0%} sure."
+    def _confidence_prompt(option: ActionOption) -> str:
+        return f"Should I {option.text}?"
 
     def _has_confirmer(self) -> bool:
         return self.confirm is not None or (

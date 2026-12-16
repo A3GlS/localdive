@@ -168,7 +168,9 @@ def test_mcp_run_task_accepts_auto(monkeypatch: Any) -> None:
 
 
 class LowConfidenceDecider:
-    def decide(self, state: dict[str, object], questions: dict[str, Any]) -> Decision:
+    def decide(
+        self, state: dict[str, object], questions: dict[str, Any], **options: Any
+    ) -> Decision:
         result = FieldResult("e0", {"e0": 0.48, "enter": 0.3, "done": 0.12}, 0.48)
         return Decision({"action": result}, "fake", 0.0, False)
 

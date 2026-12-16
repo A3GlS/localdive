@@ -408,7 +408,15 @@ def route(request: str, context: str = "") -> str:
     """
     runtime = _get_runtime()
     can_answer = runtime.get_optional_brain() is not None
-    return router.route(request, context, runtime.get_decider(), runtime.bus, can_answer=can_answer)
+    return runtime.stop.during(
+        lambda: router.route(
+            request,
+            context,
+            runtime.get_decider(),
+            runtime.bus,
+            can_answer=can_answer,
+        )
+    )
 
 
 def run_task(goal: str, mode: str = "do", max_steps: int = 25, context: str = "") -> dict[str, Any]:

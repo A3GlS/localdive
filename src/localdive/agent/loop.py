@@ -212,15 +212,17 @@ class AgentLoop:
                     "role": "user",
                     "content": prompt,
                 }
-                reply = self.brain.step(
-                    [
-                        {
-                            "role": "system",
-                            "content": system_prompt(normalized, self.instructions),
-                        },
-                        message,
-                    ],
-                    schemas,
+                reply = self.stop.during(
+                    lambda message=message: self.brain.step(
+                        [
+                            {
+                                "role": "system",
+                                "content": system_prompt(normalized, self.instructions),
+                            },
+                            message,
+                        ],
+                        schemas,
+                    )
                 )
                 calls = reply_calls(reply)
             except PausedError:
