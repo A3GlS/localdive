@@ -206,7 +206,7 @@ def test_text_brain_receives_action_results_and_grounder_notes() -> None:
     assert "Grounder notes:\nOK: OK at (10, 20)" in second
 
 
-def test_risky_action_denial_reaches_done_without_clicking() -> None:
+def test_a_no_ends_the_task_without_clicking() -> None:
     brain = FakeBrain(
         [
             native("click", {"target": "Send"}),
@@ -221,7 +221,8 @@ def test_risky_action_denial_reaches_done_without_clicking() -> None:
 
     result = loop.run("Reply to the message")
 
-    assert result.ok
+    assert (result.ok, result.code) == (False, "declined")
+    assert len(brain.calls) == 1
     assert actuator.events == []
     assert replies == [False]
     assert "Allow click?" in overlay.prompts[0]

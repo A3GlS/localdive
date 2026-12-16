@@ -373,7 +373,8 @@ def test_no_brain_router_omits_answer_and_text_stays_empty() -> None:
     routed = loop.run("What is open?", mode="auto")
     decided = loop.run("Type hello")
 
-    assert routed.ok
+    assert (routed.ok, routed.code) == (False, "needs_user")
+    assert "other words" in routed.summary
     assert decided.ok
     assert set(decider.calls[0][1]) == {"act", "show", "ask"}
     assert decider.calls[1][0]["text_to_type"] == ""

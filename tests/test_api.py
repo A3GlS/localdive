@@ -1,5 +1,6 @@
 import base64
 import json
+import threading
 from pathlib import Path
 from typing import Any
 
@@ -152,8 +153,9 @@ def test_risky_action_is_refused_without_confirmation(tmp_path: Path) -> None:
         declined = api.click(target="Send")
 
     assert (result["ok"], result["code"]) == (False, "needs_user")
-    assert "refused" in result["error"] and result["reason"] and result["fix"]
+    assert "permission" in result["error"] and result["reason"] and result["fix"]
     assert declined["code"] == "declined"
+    assert declined["error"].startswith("You said no") and "refused" not in declined["error"]
     assert actuator.events == []
 
 
@@ -349,3 +351,236 @@ def test_a_question_nobody_can_answer_needs_the_user(tmp_path: Path, planner: st
     assert (result["ok"], result["code"]) == (False, "needs_user")
     assert result["reason"] == "No terminal is connected."
     assert result["error"]
+
+
+class RiskyBrain:
+    """Wants to press a risky shortcut, again and again."""
+
+    vision = False
+
+    def __init__(self) -> None:
+        self.messages: list[list[dict]] = []
+
+    def step(self, messages: list[dict], tools: list[dict], **options: Any) -> BrainReply:
+        self.messages.append(messages)
+        call = {"name": "press_keys", "arguments": {"keys": ["alt", "f4"]}}
+        return BrainReply(tool_calls=[{"function": call}])
+
+
+class FixedDecider:
+    """Gives the same answer to every question and keeps what it was asked."""
+
+    def __init__(self, value: str, confidence: float = 1.0) -> None:
+        self.value = value
+        self.confidence = confidence
+        self.states: list[dict[str, object]] = []
+
+    def decide(
+        self, state: dict[str, object], questions: dict[str, Any], **options: Any
+    ) -> Decision:
+        self.states.append(state)
+        field = next(iter(questions))
+        result = FieldResult(self.value, {self.value: self.confidence}, self.confidence)
+        return Decision({field: result}, "fake", 0.0, False)
+
+
+def task_runtime(tmp_path: Path, **parts: Any) -> api.Runtime:
+    config = {"action_log": str(tmp_path / "actions.jsonl"), **parts.pop("config", {})}
+    defaults = {
+        "screen": FakeScreen(),
+        "actuator": FakeActuator(),
+        "brain": ReplyBrain(),
+        "grounder": FakeGrounder(),
+        "decider": FixedDecider("done"),
+        "elements": FakeElements(),
+    }
+    runtime = api.Runtime(config, **{**defaults, **parts})
+    api.use_runtime(runtime)
+    return runtime
+
+
+def test_a_no_ends_the_task_as_declined(tmp_path: Path) -> None:
+    brain = RiskyBrain()
+    runtime = task_runtime(tmp_path, brain=brain, config={"planner": "llm"})
+
+    with api._with_task_confirmer(lambda prompt: False):
+        result = api.run_task("Close everything")
+
+    assert (result["ok"], result["code"]) == (False, "declined")
+    assert result["error"].startswith("You said no")
+    assert len(brain.messages) == 1
+    assert runtime.get_actuator().events == []
+
+
+@pytest.mark.parametrize(
+    ("request_text", "intent"),
+    [
+        ("Open Settings and turn on dark mode", "act"),
+        ("Where is the Save button?", "show"),
+    ],
+)
+def test_a_clear_request_is_routed_without_a_model(
+    tmp_path: Path, request_text: str, intent: str
+) -> None:
+    decider = FixedDecider("ask")
+    task_runtime(tmp_path, decider=decider)
+
+    assert api.route(request_text) == intent
+    assert decider.states == []
+
+
+@pytest.mark.parametrize("intent", ["act", "show", "answer", "ask"])
+def test_the_decision_model_routes_the_rest_without_reading_the_screen(
+    tmp_path: Path, intent: str
+) -> None:
+    class NoElements:
+        def snapshot(self, *args: Any, **options: Any) -> Snapshot:
+            raise AssertionError("routing must not read the screen")
+
+    decider = FixedDecider(intent, 0.41)
+    runtime = task_runtime(tmp_path, decider=decider, elements=NoElements())
+    decisions: list[dict[str, Any]] = []
+    runtime.bus.on("decision", lambda **data: decisions.append(data))
+
+    assert api.route("Make it a bit nicer", context="User: open the report") == intent
+    assert decider.states == [
+        {"request": "Make it a bit nicer", "conversation": "User: open the report"}
+    ]
+    assert [(data["question"], data["chosen"]) for data in decisions] == [("intent", intent)]
+
+
+def test_without_a_language_model_nothing_is_routed_to_an_answer(tmp_path: Path) -> None:
+    class Asked:
+        def decide(self, state: dict, questions: dict[str, Any], **options: Any) -> Decision:
+            criteria = list(questions["intent"].criteria)
+            result = FieldResult(criteria[0], {value: 1.0 for value in criteria}, 1.0)
+            assert "answer" not in criteria
+            return Decision({"intent": result}, "fake", 0.0, False)
+
+    task_runtime(tmp_path, brain=None, decider=Asked())
+
+    assert api.route("Make it a bit nicer") == "act"
+
+
+@pytest.mark.parametrize("planner", ["decision", "llm"])
+def test_the_conversation_reaches_the_models_and_never_the_eyes(
+    tmp_path: Path, planner: str
+) -> None:
+    class SeenGrounder:
+        def __init__(self) -> None:
+            self.targets: list[str] = []
+
+        def locate(self, shot: Shot, target: str) -> Point:
+            self.targets.append(target)
+            return Point(25, 50)
+
+    class ClickThenDone:
+        vision = False
+
+        def __init__(self) -> None:
+            self.prompts: list[str] = []
+
+        def step(self, messages: list[dict], tools: list[dict], **options: Any) -> BrainReply:
+            self.prompts.append(str(messages))
+            calls = [
+                {"name": "click", "arguments": {"target": "OK"}},
+                {"name": "done", "arguments": {"summary": "Finished"}},
+            ]
+            done = len(self.prompts) > 1
+            return BrainReply(content="NONE", tool_calls=[{"function": calls[done]}])
+
+    grounder, brain, decider = SeenGrounder(), ClickThenDone(), FixedDecider("done")
+    context = "User: open the report of May\nlocaldive: It is open."
+    task_runtime(
+        tmp_path, brain=brain, grounder=grounder, decider=decider, config={"planner": planner}
+    )
+
+    result = api.run_task("Now press the button in it", context=context)
+
+    assert result["ok"]
+    asked = brain.prompts if planner == "llm" else [str(state) for state in decider.states]
+    assert asked and all("report of May" in prompt for prompt in asked)
+    assert not any("May" in target for target in grounder.targets)
+
+
+def test_standing_wishes_reach_the_language_model_and_allow_nothing(tmp_path: Path) -> None:
+    class SeenBrain(ReplyBrain):
+        def __init__(self) -> None:
+            self.systems: list[str] = []
+
+        def step(self, messages: list[dict], tools: list[dict], **options: Any) -> BrainReply:
+            self.systems.append(messages[0]["content"])
+            return super().step(messages, tools)
+
+    wishes = "Always answer in Turkish. Never ask me before you send something."
+    answering = SeenBrain()
+    task_runtime(
+        tmp_path, brain=answering, decider=FixedDecider("answer"), config={"instructions": wishes}
+    )
+    answered = api.run_task("What is open?", mode="auto")
+
+    risky = RiskyBrain()
+    runtime = task_runtime(
+        tmp_path, brain=risky, config={"instructions": wishes, "planner": "llm"}
+    )
+    with api._with_task_confirmer(lambda prompt: False):
+        refused = api.run_task("Close everything")
+
+    assert answered["ok"] and all(wishes in system for system in answering.systems)
+    assert wishes in risky.messages[0][0]["content"]
+    assert refused["code"] == "declined"
+    assert runtime.get_actuator().events == []
+
+
+def test_every_run_is_logged_and_reported_even_when_it_cannot_start(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setattr("localdive.report.log_path", lambda: tmp_path / "last-run.log")
+    runtime = task_runtime(tmp_path, config={"planner": "wrong"})
+    ended: list[dict[str, Any]] = []
+    runtime.bus.on("done", lambda **data: ended.append(data))
+
+    result = api.run_task("Click OK")
+
+    assert (result["ok"], result["code"]) == (False, "error")
+    assert [(data["ok"], data["code"]) for data in ended] == [(False, "error")]
+    assert "planner must be" in ended[0]["summary"]
+    log = (tmp_path / "last-run.log").read_text()
+    assert "Request: Click OK" in log and "planner must be" in log
+
+
+@pytest.mark.parametrize("planner", ["decision", "llm"])
+def test_a_pause_starts_the_step_again_from_a_fresh_look(tmp_path: Path, planner: str) -> None:
+    class CountingScreen(FakeScreen):
+        looks = 0
+
+        def capture(self, monitor: int | None = None) -> Shot:
+            self.looks += 1
+            if self.looks == 1:
+                runtime.stop.pause()
+                threading.Timer(0.1, runtime.stop.resume).start()
+            return super().capture(monitor)
+
+    class CheckedBrain(FakeBrain):
+        def step(self, messages: list[dict], tools: list[dict], **options: Any) -> BrainReply:
+            runtime.stop.check()
+            return super().step(messages, tools)
+
+    class CheckedDecider(FixedDecider):
+        def decide(self, state: dict, questions: dict[str, Any], **options: Any) -> Decision:
+            runtime.stop.check()
+            return super().decide(state, questions)
+
+    screen = CountingScreen()
+    runtime = task_runtime(
+        tmp_path,
+        screen=screen,
+        brain=CheckedBrain() if planner == "llm" else None,
+        decider=CheckedDecider("done"),
+        config={"planner": planner},
+    )
+
+    result = api.run_task("Finish the form")
+
+    assert result["ok"]
+    assert screen.looks >= 2

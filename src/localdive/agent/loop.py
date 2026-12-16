@@ -7,8 +7,8 @@ from pathlib import Path
 from typing import Any
 
 from localdive.actions.apps import open_target
-from localdive.agent.prompts import system_prompt
-from localdive.agent.result import AgentResult, ConfirmationUnavailable, failure
+from localdive.agent.prompts import system_prompt, with_context
+from localdive.agent.result import AgentResult, ConfirmationUnavailable, declined, failure
 from localdive.agent.tools import normalize_mode, tool_names, tool_schemas
 from localdive.events import EventBus
 from localdive.interfaces import (
@@ -25,7 +25,7 @@ from localdive.interfaces import (
 )
 from localdive.perception.screen import WindowInfo, active_window, downscale
 from localdive.providers.openai_compat import vision_message
-from localdive.safety.killswitch import KillSwitch, StoppedError
+from localdive.safety.killswitch import KillSwitch, PausedError, StoppedError
 from localdive.safety.policy import SafetyPolicy
 
 
@@ -122,6 +122,7 @@ class AgentLoop:
         sleep: Callable[[float], None] = time.sleep,
         window_info: Callable[[], WindowInfo] = active_window,
         log_path: Path | None = None,
+        instructions: str = "",
     ) -> None:
         self.brain = brain
         self.screen = screen
@@ -139,11 +140,14 @@ class AgentLoop:
         self._sleep = sleep
         self._window_info = window_info
         self._log_path = log_path
+        self.instructions = instructions
         self._history: list[str] = []
         self._grounding_notes: list[str] = []
         self._shot: Shot | None = None
 
-    def run(self, goal: str, mode: str = "do", max_steps: int = 25) -> AgentResult:
+    def run(
+        self, goal: str, mode: str = "do", max_steps: int = 25, context: str = ""
+    ) -> AgentResult:
         normalized = normalize_mode(mode)
         if not goal.strip():
             raise ValueError("A goal is required")
@@ -158,7 +162,7 @@ class AgentLoop:
 
         for step in range(1, max_steps + 1):
             try:
-                self.stop.check()
+                self.stop.wait()
                 self.bus.emit("status", status="Thinking")
                 self.bus.emit("step", step=step, max_steps=max_steps)
                 if self.overlay is not None:
@@ -171,7 +175,8 @@ class AgentLoop:
                 recent = "\n".join(self._history[-6:]) or "No actions yet."
                 grounding = "\n".join(self._grounding_notes[-6:]) or "No grounding yet."
                 prompt = (
-                    f"Goal: {goal}\nActive window: {active or 'Unavailable'}\n"
+                    f"Goal: {with_context(goal, context)}\n"
+                    f"Active window: {active or 'Unavailable'}\n"
                     f"Recent actions:\n{recent}\nGrounder notes:\n{grounding}"
                 )
                 use_vision = (
@@ -182,10 +187,18 @@ class AgentLoop:
                     "content": prompt,
                 }
                 reply = self.brain.step(
-                    [{"role": "system", "content": system_prompt(normalized)}, message],
+                    [
+                        {
+                            "role": "system",
+                            "content": system_prompt(normalized, self.instructions),
+                        },
+                        message,
+                    ],
                     schemas,
                 )
                 calls = reply_calls(reply)
+            except PausedError:
+                continue
             except StoppedError as exc:
                 return self._end(failure(exc, step - 1))
             except Exception as exc:
@@ -228,14 +241,15 @@ class AgentLoop:
                         self.bus.emit("confirm_reply", approved=approved, action=call.name)
                         if not approved:
                             self._emit_action("denied", call.name, call.arguments, step)
-                            self._history.append(f"{call.name}: denied by user")
-                            continue
+                            return self._end(declined(step, decision.reason))
 
                     self._emit_action("planned", call.name, call.arguments, step)
                     summary = self._execute(call)
                     self._emit_action("done", call.name, call.arguments, step)
                     self._history.append(summary)
                     failures = 0
+                except PausedError:
+                    break
                 except (StoppedError, ModelError, ConfirmationUnavailable) as exc:
                     return self._end(failure(exc, step))
                 except Exception as exc:

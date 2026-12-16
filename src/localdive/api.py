@@ -1,6 +1,7 @@
 from collections.abc import Callable, Iterator
 from contextlib import contextmanager
 from contextvars import ContextVar
+from dataclasses import asdict
 from pathlib import Path
 from typing import Any
 
@@ -9,9 +10,10 @@ from platformdirs import user_data_dir
 
 from localdive import __version__
 from localdive.a11y.types import ElementSource
+from localdive.agent import route as router
 from localdive.agent.decision import DecisionLoop
 from localdive.agent.loop import AgentLoop
-from localdive.agent.result import failure
+from localdive.agent.result import AgentResult, failure
 from localdive.config import load_config, resolve_decider
 from localdive.decide.types import Decider
 from localdive.events import EventBus
@@ -24,6 +26,7 @@ from localdive.perception.screen import (
     png_base64,
 )
 from localdive.providers import make_brain
+from localdive.report import logged_run
 from localdive.safety.killswitch import KillSwitch
 from localdive.safety.policy import SafetyPolicy
 
@@ -195,13 +198,20 @@ def _authorize(action: str, arguments: dict[str, Any]) -> dict[str, Any] | None:
     runtime.bus.emit("confirm_reply", approved=approved, action=action)
     if approved:
         return None
-    asked = confirmer is not None or runtime.overlay is not None
+    if confirmer is not None or runtime.overlay is not None:
+        return {
+            "ok": False,
+            "error": "You said no, so nothing was done.",
+            "reason": decision.reason,
+            "code": "declined",
+            "fix": "Run it again and answer yes if you want it after all.",
+        }
     return {
         "ok": False,
-        "error": "Risky action refused, and nothing was done.",
+        "error": "This needs your permission and nobody could be asked, so nothing was done.",
         "reason": decision.reason,
-        "code": "declined" if asked else "needs_user",
-        "fix": "Confirm it in the overlay or the MCP client, or allow risky actions explicitly.",
+        "code": "needs_user",
+        "fix": "Run it where you can answer a question, or allow risky actions explicitly.",
     }
 
 
@@ -422,60 +432,77 @@ def listen(seconds: float = 8.0) -> dict[str, Any]:
         return _failed(exc)
 
 
-def run_task(goal: str, mode: str = "do", max_steps: int = 25) -> dict[str, Any]:
+def route(request: str, context: str = "") -> str:
+    """Tell what a request wants: act, show, answer or ask. context is the conversation so far.
+
+    It needs no look at the screen, and no model when the request is a plain command. Raises when
+    the decision model cannot answer.
+    """
+    runtime = _get_runtime()
+    can_answer = runtime.get_optional_brain() is not None
+    return router.route(
+        request, context, runtime.get_decider(), runtime.bus, can_answer=can_answer
+    )
+
+
+def run_task(
+    goal: str, mode: str = "do", max_steps: int = 25, context: str = ""
+) -> dict[str, Any]:
+    """Finish a whole request. context is the conversation so far, kept apart from the request."""
     try:
         runtime = _get_runtime()
-        default_log = Path(user_data_dir("localdive")) / "actions.jsonl"
-        log_path = Path(str(runtime.config.get("action_log") or default_log))
-        planner = str(runtime.config.get("planner", "decision"))
-        if planner not in {"decision", "llm"}:
-            raise ValueError("planner must be 'decision' or 'llm'")
-        if planner == "llm" and mode != "auto":
-            loop: AgentLoop | DecisionLoop = AgentLoop(
-                runtime.get_brain(),
-                runtime.screen,
-                runtime.get_grounder(),
-                runtime.get_actuator(),
-                overlay=runtime.overlay,
-                confirm=_task_confirmer.get(),
-                tts=runtime.tts,
-                bus=runtime.bus,
-                policy=_policy(runtime),
-                stop=runtime.stop,
-                max_side=int(runtime.config.get("max_side", 1280)),
-                log_path=log_path,
-            )
-        else:
-            loop = DecisionLoop(
-                runtime.get_decider(),
-                runtime.get_elements(),
-                runtime.screen,
-                runtime.get_grounder(),
-                runtime.get_actuator(),
-                brain=runtime.get_optional_brain(),
-                overlay=runtime.overlay,
-                confirm=_task_confirmer.get(),
-                tts=runtime.tts,
-                bus=runtime.bus,
-                policy=_policy(runtime),
-                stop=runtime.stop,
-                act_min_confidence=float(runtime.config.get("act_min_confidence", 0.6)),
-                max_side=int(runtime.config.get("max_side", 1280)),
-                log_path=log_path,
-            )
-        result = loop.run(goal, mode, max_steps)
-        response: dict[str, Any] = {
-            "ok": result.ok,
-            "summary": result.summary,
-            "steps": result.steps,
-            "reason": result.reason,
-            "code": result.code,
-        }
-        if not result.ok:
-            response.update(error=result.summary, fix=result.fix)
-        return response
     except Exception as exc:
         return _failed(exc)
+    with logged_run(runtime.bus, goal, runtime.config):
+        try:
+            result = _loop(runtime, mode).run(goal, mode, max_steps, context)
+        except Exception as exc:
+            # The loops report how they end. This one could not start.
+            result = failure(exc)
+            runtime.bus.emit("done", **asdict(result))
+    return _answer(result)
+
+
+def _answer(result: AgentResult) -> dict[str, Any]:
+    response: dict[str, Any] = {
+        "ok": result.ok,
+        "summary": result.summary,
+        "steps": result.steps,
+        "reason": result.reason,
+        "code": result.code,
+    }
+    if not result.ok:
+        response.update(error=result.summary, fix=result.fix)
+    return response
+
+
+def _loop(runtime: Runtime, mode: str) -> AgentLoop | DecisionLoop:
+    planner = str(runtime.config.get("planner", "decision"))
+    if planner not in {"decision", "llm"}:
+        raise ValueError("planner must be 'decision' or 'llm'")
+    default_log = Path(user_data_dir("localdive")) / "actions.jsonl"
+    common: dict[str, Any] = {
+        "overlay": runtime.overlay,
+        "confirm": _task_confirmer.get(),
+        "tts": runtime.tts,
+        "bus": runtime.bus,
+        "policy": _policy(runtime),
+        "stop": runtime.stop,
+        "max_side": int(runtime.config.get("max_side", 1280)),
+        "log_path": Path(str(runtime.config.get("action_log") or default_log)),
+        "instructions": str(runtime.config.get("instructions", "")),
+    }
+    hands = (runtime.screen, runtime.get_grounder(), runtime.get_actuator())
+    if planner == "llm" and mode != "auto":
+        return AgentLoop(runtime.get_brain(), *hands, **common)
+    return DecisionLoop(
+        runtime.get_decider(),
+        runtime.get_elements(),
+        *hands,
+        brain=runtime.get_optional_brain(),
+        act_min_confidence=float(runtime.config.get("act_min_confidence", 0.6)),
+        **common,
+    )
 
 
 def status() -> dict[str, Any]:
