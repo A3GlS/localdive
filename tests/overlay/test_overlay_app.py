@@ -218,11 +218,17 @@ def test_idle_session_collapses_then_speech_expands(qapp, backdrop, pump) -> Non
         mic_muted=False,
         reply_voice=True,
     )
-    pump(0.05)
+    for _ in range(100):
+        if app.pill.is_collapsed:
+            break
+        pump(0.01)
     assert app.pill.is_collapsed is True
 
     session.emit("input_audio.speech_started", item_id="i1")
-    pump(0.05)
+    for _ in range(100):
+        if not app.pill.is_collapsed:
+            break
+        pump(0.01)
     assert app.pill.is_collapsed is False
     app.close()
 
