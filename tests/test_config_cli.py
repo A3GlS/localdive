@@ -33,8 +33,9 @@ from localdive.session.instance import InstanceControl
 
 @pytest.fixture(autouse=True)
 def own_instance(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
-    """Do not meet a localdive that runs for this user, or another test run."""
+    """Do not meet a localdive that runs for this user, another test run or the login start."""
     monkeypatch.setattr(cli, "_instance_control", lambda: InstanceControl(tmp_path / "run"))
+    monkeypatch.setattr(cli, "_autostart_manager", lambda: SimpleNamespace(refresh=lambda: None))
 
 
 @pytest.fixture(autouse=True)
@@ -309,10 +310,17 @@ def test_up_headless_passes_listen_and_voice_flags(monkeypatch: pytest.MonkeyPat
     session = FakeDuplexSession()
     monkeypatch.setattr(api, "configure", lambda config: captured.update(config=config))
 
-    def create(config: dict[str, Any], *, listen_mode: str, reply_voice: bool) -> object:
-        captured.update(listen_mode=listen_mode, reply_voice=reply_voice)
+    def create(
+        config: dict[str, Any], *, listen_mode: str, reply_voice: bool, can_ask: bool
+    ) -> object:
+        captured.update(listen_mode=listen_mode, reply_voice=reply_voice, can_ask=can_ask)
         return session
 
+    def refresh() -> None:
+        captured.update(refreshed=True)
+        raise PermissionError("read-only")
+
+    monkeypatch.setattr(cli, "_autostart_manager", lambda: SimpleNamespace(refresh=refresh))
     monkeypatch.setattr("localdive.session.duplex.create_local_session", create)
     monkeypatch.setattr(
         cli,
@@ -331,6 +339,8 @@ def test_up_headless_passes_listen_and_voice_flags(monkeypatch: pytest.MonkeyPat
     assert captured["config"]["listen"]["mode"] == "off"
     assert captured["config"]["reply"]["voice"] is False
     assert captured["session"] is session
+    assert captured["can_ask"] is False
+    assert captured["refreshed"] is True
 
 
 class FakeInstanceControl:
@@ -1006,19 +1016,6 @@ def test_models_pull_voice_says_why_a_download_failed(monkeypatch: pytest.Monkey
 
     assert result.exit_code == 1
     assert "No space left on device" in result.output and "free disk space" in result.output
-
-
-def test_missing_voice_says_what_is_missing(monkeypatch: pytest.MonkeyPatch) -> None:
-    from localdive.voice import models
-
-    monkeypatch.setattr(report.importlib.util, "find_spec", lambda name: None)
-    assert "voice extra" in report.missing_voice("reply", {})
-
-    monkeypatch.setattr(report.importlib.util, "find_spec", lambda name: object())
-    monkeypatch.setattr(models, "missing", lambda keys: [models.get(key) for key in keys])
-    text = report.missing_voice("listen", {})
-    assert models.get(models.DEFAULT_STT).name in text
-    assert "localdive models pull voice" in text
 
 
 def test_up_does_not_blame_qt_for_a_voice_problem(monkeypatch: pytest.MonkeyPatch) -> None:

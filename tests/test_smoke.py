@@ -60,7 +60,7 @@ def test_dependency_markers_and_extras() -> None:
     for dependency in dependencies:
         if dependency.startswith("pyobjc-"):
             assert "sys_platform == 'darwin'" in dependency
-        if dependency.startswith("uiautomation"):
+        if dependency.startswith("comtypes"):
             assert "sys_platform == 'win32'" in dependency
     # Newer releases have no wheel for Intel Macs, and compiling them fails without OpenSSL.
     intel = "sys_platform == 'darwin' and platform_machine == 'x86_64'"

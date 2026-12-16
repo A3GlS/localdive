@@ -10,7 +10,7 @@ import sys
 import threading
 import time
 from collections.abc import Callable, Iterator
-from contextlib import contextmanager
+from contextlib import contextmanager, suppress
 from typing import Any, TextIO
 
 import typer
@@ -124,13 +124,16 @@ def up(
             on_stop=stop_existing,
         )
     except OSError as error:
-        typer.echo(f"Could not start instance control: {describe_error(error)}")
+        typer.echo(describe_error(error), err=True)
         raise typer.Exit(1) from None
     if not owned:
         typer.echo("localdive is already running; brought its bar forward.")
         return
 
     try:
+        # An old login entry must not keep localdive from starting.
+        with suppress(OSError):
+            _autostart_manager().refresh()
         config = load_config()
         if listen is not None:
             config["listen"]["mode"] = listen
@@ -145,6 +148,7 @@ def up(
                 config,
                 listen_mode=str(config["listen"]["mode"]),
                 reply_voice=voice,
+                can_ask=False,
             )
             run_headless(session, stop_requested=stop_requested)
             return
