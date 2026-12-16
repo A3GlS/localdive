@@ -90,7 +90,9 @@ def create_server(
 ) -> FastMCP:
     if config is not None:
         api.configure(config)
-    server = FastMCP("localdive", instructions=INSTRUCTIONS, host=host, port=port)
+    server = FastMCP(
+        "localdive", instructions=INSTRUCTIONS, host=host, port=port, log_level="WARNING"
+    )
     # There is one mouse and one keyboard, so calls that use them wait for each other.
     desktop = anyio.Lock()
 
