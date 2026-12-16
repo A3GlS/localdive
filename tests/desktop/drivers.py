@@ -22,7 +22,7 @@ def write_config(wish: dict[str, Any]) -> None:
             config[key].update(value)
         else:
             config[key] = value
-    print(json.dumps({"path": str(save_config(config))}))
+    print(json.dumps({"path": str(save_config(config)), "config": config}, default=str))
 
 
 def through_api(wish: dict[str, Any]) -> None:

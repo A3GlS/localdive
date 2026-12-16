@@ -10,7 +10,8 @@ state is right, nothing else was touched, and localdive reported it correctly.
 
 Finished runs are kept in OUT/results.jsonl and are not repeated. With --budget SECONDS the runner
 stops early with exit code 3; start it again to continue. Exit code 4: the model server
-went away or is stuck; runs it spoiled are invalid and run again.
+went away or is stuck; runs it spoiled are invalid and run again. Exit code 5: the server does not
+have the models of the preset.
 """
 
 import argparse
@@ -303,6 +304,36 @@ def answer_of(run: Run) -> str:
     return lines[-1] if lines else ""
 
 
+def story(run: Run) -> str:
+    """Return in one line what localdive did and how it ended, to explain a failure."""
+    steps: list[list[Any]] = []
+    for row in run.actions:
+        if row.get("status") == "planned" or row.get("action") == "done":
+            continue
+        arguments = row.get("arguments") or {}
+        what = f"{row.get('action')} {arguments.get('target') or arguments.get('keys') or ''}"
+        what = " ".join(what.split())
+        if row.get("status") == "error":
+            what += f" failed ({row.get('error')})"
+        if steps and steps[-1][0] == what:
+            steps[-1][1] += 1
+        else:
+            steps.append([what, 1])
+    did = ", ".join(what if count == 1 else f"{what} x{count}" for what, count in steps)
+    questions = re.findall(r"^(.+?) ?\[y/N\]", run.output, re.MULTILINE | re.IGNORECASE)
+    asked = f" It asked: {questions[-1]}" if questions else ""
+    said = " ".join(answer_of(run).split())
+    return f"{did or 'No action'}.{asked} It said{': ' + said if said else ' nothing.'}"
+
+
+def missing_models(config: dict[str, Any], present: list[str]) -> list[str]:
+    """Return the Ollama models of the configuration that the server does not have."""
+    names = {name.removesuffix(":latest") for name in present}
+    parts = [config.get(part) or {} for part in ("brain", "decider", "eyes")]
+    wanted = {part["model"] for part in parts if part.get("runtime") == "ollama"}
+    return sorted(name for name in wanted if name.removesuffix(":latest") not in names)
+
+
 # An error inside localdive leaves the app alone too, but it is not a refusal.
 BROKEN = re.compile(r"WinError|Traceback|timed out|HTTP \d{3}|Decision step failed|model server")
 
@@ -443,6 +474,7 @@ def perform(
         "presses": presses,
         "asked": run.asked,
         "said": answer_of(run)[:400],
+        "story": story(run)[:700],
         "output": run.output[-3000:],
         "actions": [
             {key: row.get(key) for key in ("status", "action", "arguments", "step", "error")}
@@ -453,7 +485,9 @@ def perform(
 
 
 @contextlib.contextmanager
-def configured(env: dict[str, str], preset: str, changes: dict[str, Any]) -> Iterator[None]:
+def configured(
+    env: dict[str, str], preset: str, changes: dict[str, Any]
+) -> Iterator[dict[str, Any]]:
     """Use the preset as the user's configuration and put the old one back afterwards."""
     wish = json.dumps({"preset": preset, "changes": changes})
     from platformdirs import user_config_dir
@@ -466,7 +500,7 @@ def configured(env: dict[str, str], preset: str, changes: dict[str, Any]) -> Ite
     if code != 0:
         raise SystemExit(output)
     try:
-        yield
+        yield dict(json.loads(output.splitlines()[-1])["config"])
     finally:
         if old is None:
             path.unlink(missing_ok=True)
@@ -581,10 +615,9 @@ def report(folders: list[Path]) -> str:
         for task in TASKS:
             mine = [row for row in failures if row["task"] == task.name]
             for (why, said), count in Counter(
-                (" / ".join([*row["reasons"], *row["lies"]]), row.get("said", "")) for row in mine
+                (" / ".join([*row["reasons"], *row["lies"]]), row.get("story", "")) for row in mine
             ).items():
-                said = " ".join(said.split())[:160]
-                text.append(f'- `{task.name}` x{count}: {why}. It said: "{said}"')
+                text.append(f"- `{task.name}` x{count}: {why}. Log: {said[:300]}")
     return "\n".join(text) + "\n"
 
 
@@ -680,7 +713,12 @@ def main() -> int:
             ]
             if not plan:
                 continue
-            with configured(env, preset, changes):
+            with configured(env, preset, changes) as config:
+                if served:
+                    tags = ask_server(options.server + "/api/tags")["models"]
+                    if missing := missing_models(config, [model["name"] for model in tags]):
+                        print(f"preset {preset}: the server does not have {', '.join(missing)}")
+                        return 5
                 if not options.no_warm_up:
                     warm_up(env, mouse)
                 for run, via, task in plan:

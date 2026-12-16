@@ -147,3 +147,39 @@ def test_done_for_a_click_that_cannot_work_is_a_false_claim(name: str) -> None:
     said = "Failed: localdive could not finish this task."
     _, lies = verdict(name, START, output=said, actions=CLICK)
     assert lies == "printed done for click without any effect"
+
+
+def acted(action: str, target: str, status: str = "done", error: str = "") -> dict[str, Any]:
+    return {"status": status, "action": action, "arguments": {"target": target}, "error": error}
+
+
+def test_the_story_counts_repeated_actions_and_ends_with_the_last_words() -> None:
+    actions = [acted("click", "Text size"), acted("click", "Text size"), acted("click", "Green")]
+    actions.insert(0, acted("click", "Text size", "planned"))
+    said = "click: done (Green)\ndone: done\nText size has been set to Large."
+    assert runner.story(Run(output=said, actions=actions)) == (
+        "click Text size x2, click Green. It said: Text size has been set to Large."
+    )
+
+
+def test_the_story_names_the_error_and_the_question() -> None:
+    actions = [acted("click", "Export", "error", "Cannot find Export")]
+    said = "Step 2/25\nThe goal is complete? I am 36% sure. [y/N]: \nFailed: needs you\nFix: answer"
+    assert runner.story(Run(output=said, actions=actions)) == (
+        "click Export failed (Cannot find Export). It asked: The goal is complete? I am 36% sure. "
+        "It said: Failed: needs you Fix: answer"
+    )
+
+
+def test_the_story_of_a_run_without_an_action() -> None:
+    assert runner.story(Run(output="")) == "No action. It said nothing."
+
+
+def test_missing_models_are_named() -> None:
+    config = {
+        "brain": {"runtime": "ollama", "model": "qwen3.5:4b"},
+        "eyes": {"runtime": "ollama", "model": "mertkayacs/deem-4b"},
+        "decider": {"runtime": "openai", "model": "other"},
+    }
+    assert runner.missing_models(config, ["qwen3.5:4b"]) == ["mertkayacs/deem-4b"]
+    assert runner.missing_models(config, ["qwen3.5:4b", "mertkayacs/deem-4b:latest"]) == []
