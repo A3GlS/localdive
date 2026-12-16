@@ -9,13 +9,15 @@ import subprocess
 import sys
 import threading
 import time
-from collections.abc import Callable
+from collections.abc import Callable, Iterator
+from contextlib import contextmanager
 from dataclasses import dataclass
 from typing import Any, TextIO
 
 import typer
 
 from localdive import __version__, api
+from localdive.agent.decision import ConfirmationUnavailable
 from localdive.config import (
     available_profiles,
     config_path,
@@ -25,6 +27,14 @@ from localdive.config import (
 )
 from localdive.interfaces import Point
 from localdive.providers.detect import detect_runtimes
+from localdive.report import (
+    RunLog,
+    describe_error,
+    failure,
+    log_path,
+    print_events,
+    use_safe_output,
+)
 from localdive.session.autostart import AutostartManager
 from localdive.session.instance import InstanceControl, notify_instance
 
@@ -112,7 +122,7 @@ def up(
             on_stop=stop_existing,
         )
     except OSError as error:
-        typer.echo(f"Could not start instance control: {error}")
+        typer.echo(f"Could not start instance control: {describe_error(error)}")
         raise typer.Exit(1) from None
     if not owned:
         typer.echo("localdive is already running; brought its bar forward.")
@@ -157,7 +167,7 @@ def up(
     except typer.Exit:
         raise
     except Exception as error:
-        typer.echo(str(error))
+        typer.echo(describe_error(error), err=True)
         raise typer.Exit(1) from None
     finally:
         control.close()
@@ -205,7 +215,7 @@ def autostart_enable() -> None:
     try:
         path = _autostart_manager().enable()
     except (OSError, RuntimeError) as error:
-        typer.echo(str(error))
+        typer.echo(describe_error(error), err=True)
         raise typer.Exit(1) from None
     location = f" at {path}" if path is not None else ""
     typer.echo(f"Autostart enabled{location}.")
@@ -217,7 +227,7 @@ def autostart_disable() -> None:
     try:
         _autostart_manager().disable()
     except (OSError, RuntimeError) as error:
-        typer.echo(str(error))
+        typer.echo(describe_error(error), err=True)
         raise typer.Exit(1) from None
     typer.echo("Autostart disabled.")
 
@@ -228,16 +238,40 @@ def autostart_status() -> None:
     try:
         enabled = _autostart_manager().status()
     except (OSError, RuntimeError) as error:
-        typer.echo(str(error))
+        typer.echo(describe_error(error), err=True)
         raise typer.Exit(1) from None
     typer.echo("enabled" if enabled else "disabled")
 
 
-def _exit_with_error(result: dict[str, Any]) -> None:
+# Scripts rely on these numbers. docs/cli.md lists them.
+EXIT_CODES = {
+    "not_found": 3,
+    "unverified": 4,
+    "needs_user": 5,
+    "declined": 6,
+    "model_error": 7,
+    "limit": 8,
+    "stopped": 130,
+}
+
+
+def _exit_with_error(result: dict[str, Any], log: RunLog | None = None) -> None:
     if result.get("ok"):
         return
-    typer.echo(str(result.get("error", "The command failed")))
-    raise typer.Exit(1)
+    for line in failure(result):
+        typer.echo(line, err=True)
+        if log is not None:
+            log.write(line)
+    raise typer.Exit(EXIT_CODES.get(str(result.get("code")), 1))
+
+
+@contextmanager
+def _stop_on_interrupt() -> Iterator[None]:
+    try:
+        yield
+    except KeyboardInterrupt:
+        typer.echo("Stopped with Ctrl+C.", err=True)
+        raise typer.Exit(EXIT_CODES["stopped"]) from None
 
 
 TEMPORARY_POINTER_SECONDS = 3.0
@@ -256,10 +290,6 @@ def _qt_application() -> Any:
     return QApplication.instance() or QApplication([])
 
 
-def _qt_detail(error: Exception) -> str:
-    return " ".join(str(error).split()) or type(error).__name__
-
-
 def _qt_fix(detail: str) -> str:
     if "No module named" in detail and "PySide6" in detail:
         return f"Install localdive[ui] from source: {_INSTALL_URL}"
@@ -272,7 +302,7 @@ def _qt_fix(detail: str) -> str:
 
 
 def _warn_qt(error: Exception) -> None:
-    detail = _qt_detail(error)
+    detail = describe_error(error)
     typer.echo(f"Warning: Qt is unavailable: {detail} Fix: {_qt_fix(detail)}")
 
 
@@ -328,7 +358,7 @@ class _TemporaryOverlay:
         pass
 
     def ask_confirm(self, prompt: str) -> bool:
-        return typer.confirm(prompt, default=False)
+        return _ask_terminal(prompt)
 
     def close(self, linger: bool = True) -> None:
         if self.failed:
@@ -378,129 +408,146 @@ def _echo_target_box(box: Any) -> None:
         typer.echo(f"Target box: {tuple(box)}")
 
 
-def _attach_live_log(runtime: api.Runtime) -> None:
-    def step(**data: Any) -> None:
-        typer.echo(f"Step {data['step']}/{data['max_steps']}")
+def _start_report(
+    runtime: api.Runtime, config: dict[str, Any], request: str, verbose: bool
+) -> RunLog | None:
+    print_events(runtime.bus, typer.echo, verbose=verbose)
+    try:
+        log = RunLog(log_path(), request, config)
+    except OSError as error:
+        typer.echo(f"This run is not logged: {describe_error(error)}", err=True)
+        return None
+    log.attach(runtime.bus)
+    return log
 
-    def action(**data: Any) -> None:
-        if data["status"] in {"planned", "done", "denied", "error", "failed"}:
-            typer.echo(f"{data['action']}: {data['status']}")
 
-    def point(**data: Any) -> None:
-        located = data["point"]
-        if located.found:
-            typer.echo(f"Grounded {data['target']} at {located.x},{located.y}")
-            _echo_target_box(located.box)
-
-    runtime.bus.on("step", step)
-    runtime.bus.on("action", action)
-    runtime.bus.on("point", point)
+def _ask_terminal(prompt: str) -> bool:
+    try:
+        return input(f"{prompt} [y/N]: ").strip().lower() in {"y", "yes"}
+    except (EOFError, RuntimeError, OSError):
+        typer.echo()
+        raise ConfirmationUnavailable(
+            f"localdive needs an answer and cannot ask, because no terminal is connected: {prompt} "
+            "Run it in a terminal, or add --yolo to allow risky actions without a question."
+        ) from None
 
 
 def _terminal_confirm(prompt: str) -> bool:
     runtime = api._get_runtime()
     if runtime.overlay is not None:
         return runtime.overlay.ask_confirm(prompt)
-    return typer.confirm(prompt, default=False)
+    return _ask_terminal(prompt)
+
+
+_VERBOSE = typer.Option(
+    False,
+    "--verbose",
+    "-v",
+    help="Show the plan, every decision, how a control was found, and the time per model call.",
+)
+
+
+def _run_task(
+    request: str,
+    mode: str,
+    config: dict[str, Any],
+    *,
+    verbose: bool,
+    linger: bool,
+) -> bool:
+    """Run one request with live output. Returns whether a pointer could be drawn."""
+    api.configure(config)
+    runtime = api._get_runtime()
+    log = _start_report(runtime, config, request, verbose)
+    said: list[str] = []
+    runtime.bus.on("say", lambda **data: said.append(str(data.get("text"))))
+    had_overlay = runtime.overlay is not None
+    temporary = None if had_overlay else _attach_temporary_overlay(runtime)
+    finished = False
+    try:
+        with _stop_on_interrupt(), api._with_task_confirmer(_terminal_confirm):
+            result = api.run_task(request, mode=mode, max_steps=int(config.get("max_steps", 25)))
+        _exit_with_error(result, log)
+        summary = str(result.get("summary") or "Done")
+        if summary not in said:
+            typer.echo(summary)
+        finished = True
+    finally:
+        if temporary is not None:
+            _detach_temporary_overlay(runtime, temporary, linger=linger and finished)
+    return had_overlay or (temporary is not None and not temporary.failed)
+
+
+def _task_config(
+    profile: str | None, decider: str | None, dry_run: bool, yolo: bool
+) -> dict[str, Any]:
+    config = profile_config(profile) if profile else load_config()
+    if decider is not None:
+        if not decider.strip():
+            raise typer.BadParameter("decider cannot be empty")
+        config["decider"] = decider.strip()
+    config["dry_run"] = dry_run
+    config["yolo"] = yolo
+    return config
 
 
 @app.command()
 def do(
     task: str,
-    show: bool = typer.Option(False, "--show"),
-    dry_run: bool = typer.Option(False, "--dry-run"),
-    yolo: bool = typer.Option(False, "--yolo"),
-    profile: str | None = typer.Option(None, "--profile"),
+    show: bool = typer.Option(False, "--show", help="Point at what to use and do not click."),
+    dry_run: bool = typer.Option(False, "--dry-run", help="Say what would happen. No input."),
+    yolo: bool = typer.Option(False, "--yolo", help="Do risky actions without asking."),
+    profile: str | None = typer.Option(None, "--profile", help="Use this model profile once."),
     planner: str | None = typer.Option(None, "--planner", help="Planner: decision or llm."),
     decider: str | None = typer.Option(None, "--decider", help="Catalog name or raw Ollama tag."),
+    verbose: bool = _VERBOSE,
 ) -> None:
     """Carry out a task or guide you with live step logs."""
-    config = profile_config(profile) if profile else load_config()
+    config = _task_config(profile, decider, dry_run, yolo)
     if planner is not None:
         if planner not in {"decision", "llm"}:
             raise typer.BadParameter("planner must be decision or llm")
         config["planner"] = planner
-    if decider is not None:
-        if not decider.strip():
-            raise typer.BadParameter("decider cannot be empty")
-        config["decider"] = decider.strip()
-    config["dry_run"] = dry_run
-    config["yolo"] = yolo
-    api.configure(config)
-    runtime = api._get_runtime()
-    _attach_live_log(runtime)
-    had_overlay = runtime.overlay is not None
-    temporary = _attach_temporary_overlay(runtime) if not had_overlay else None
-    try:
-        with api._with_task_confirmer(_terminal_confirm):
-            result = api.run_task(
-                task,
-                mode="show" if show else "do",
-                max_steps=int(config.get("max_steps", 25)),
-            )
-        _exit_with_error(result)
-        typer.echo(str(result.get("summary", "Done")))
-        if show and not had_overlay and (temporary is None or temporary.failed):
-            typer.echo(HEADLESS_POINTER_HINT)
-    finally:
-        if temporary is not None:
-            _detach_temporary_overlay(runtime, temporary, linger=show)
+    drawn = _run_task(task, "show" if show else "do", config, verbose=verbose, linger=show)
+    if show and not drawn:
+        typer.echo(HEADLESS_POINTER_HINT)
 
 
 @app.command()
 def run(
     request: str,
-    dry_run: bool = typer.Option(False, "--dry-run"),
-    yolo: bool = typer.Option(False, "--yolo"),
-    profile: str | None = typer.Option(None, "--profile"),
+    dry_run: bool = typer.Option(False, "--dry-run", help="Say what would happen. No input."),
+    yolo: bool = typer.Option(False, "--yolo", help="Do risky actions without asking."),
+    profile: str | None = typer.Option(None, "--profile", help="Use this model profile once."),
     decider: str | None = typer.Option(None, "--decider", help="Catalog name or raw Ollama tag."),
+    verbose: bool = _VERBOSE,
 ) -> None:
     """Route a request to act, show, answer, or ask."""
-    config = profile_config(profile) if profile else load_config()
-    if decider is not None:
-        if not decider.strip():
-            raise typer.BadParameter("decider cannot be empty")
-        config["decider"] = decider.strip()
-    config["dry_run"] = dry_run
-    config["yolo"] = yolo
-    api.configure(config)
-    runtime = api._get_runtime()
-    _attach_live_log(runtime)
-    temporary = _attach_temporary_overlay(runtime)
-    try:
-        with api._with_task_confirmer(_terminal_confirm):
-            result = api.run_task(
-                request,
-                mode="auto",
-                max_steps=int(config.get("max_steps", 25)),
-            )
-        _exit_with_error(result)
-        typer.echo(str(result.get("summary", "Done")))
-    finally:
-        if temporary is not None:
-            _detach_temporary_overlay(runtime, temporary, linger=True)
+    config = _task_config(profile, decider, dry_run, yolo)
+    _run_task(request, "auto", config, verbose=verbose, linger=True)
 
 
 @app.command()
 def point(
     what: str,
-    dry_run: bool = typer.Option(False, "--dry-run"),
-    yolo: bool = typer.Option(False, "--yolo"),
-    profile: str | None = typer.Option(None, "--profile"),
+    dry_run: bool = typer.Option(False, "--dry-run", help="Say what would happen. No input."),
+    yolo: bool = typer.Option(False, "--yolo", help="Do risky actions without asking."),
+    profile: str | None = typer.Option(None, "--profile", help="Use this model profile once."),
+    verbose: bool = _VERBOSE,
 ) -> None:
     """Point at a screen element without clicking it."""
-    config = profile_config(profile) if profile else load_config()
-    config["dry_run"] = dry_run
-    config["yolo"] = yolo
+    config = _task_config(profile, None, dry_run, yolo)
     api.configure(config)
     runtime = api._get_runtime()
-    _attach_live_log(runtime)
+    log = _start_report(runtime, config, f"point at {what}", verbose)
     had_overlay = runtime.overlay is not None
     temporary = _attach_temporary_overlay(runtime) if not had_overlay else None
+    finished = False
     try:
         typer.echo(f"Locating {what}")
-        result = api.locate(what)
-        _exit_with_error(result)
+        with _stop_on_interrupt():
+            result = api.locate(what)
+        _exit_with_error(result, log)
         box = result.get("box")
         located = Point(
             int(result["x"]),
@@ -514,9 +561,20 @@ def point(
         _echo_target_box(located.box)
         if not had_overlay and (temporary is None or temporary.failed):
             typer.echo(HEADLESS_POINTER_HINT)
+        finished = True
     finally:
         if temporary is not None:
-            _detach_temporary_overlay(runtime, temporary, linger=True)
+            _detach_temporary_overlay(runtime, temporary, linger=finished)
+
+
+@app.command()
+def logs() -> None:
+    """Print the last run for a bug report. Typed text is left out."""
+    try:
+        typer.echo(log_path().read_text(encoding="utf-8"), nl=False)
+    except FileNotFoundError:
+        typer.echo('Nothing has been run yet. Try: localdive do "Click the Back button"')
+        raise typer.Exit(1) from None
 
 
 @app.command()
@@ -652,7 +710,7 @@ def _overlay_check() -> Check:
             )
         _qt_application()
     except Exception as error:
-        detail = _qt_detail(error)
+        detail = describe_error(error)
         return Check("Overlay", False, f"Qt could not start: {detail}", _qt_fix(detail))
     return Check("Overlay", True, "PySide6 and Qt startup are available")
 
@@ -898,4 +956,5 @@ def version() -> None:
 
 
 def main() -> None:
+    use_safe_output()
     app(prog_name="localdive")
