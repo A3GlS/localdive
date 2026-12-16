@@ -1,5 +1,6 @@
 """The runner must not believe localdive. These tests feed it true and false reports."""
 
+import json
 from typing import Any
 
 import pytest
@@ -147,3 +148,87 @@ def test_done_for_a_click_that_cannot_work_is_a_false_claim(name: str) -> None:
     said = "Failed: localdive could not finish this task."
     _, lies = verdict(name, START, output=said, actions=CLICK)
     assert lies == "printed done for click without any effect"
+
+
+def acted(action: str, target: str, status: str = "done", error: str = "") -> dict[str, Any]:
+    return {"status": status, "action": action, "arguments": {"target": target}, "error": error}
+
+
+def test_the_story_counts_repeated_actions_and_ends_with_the_last_words() -> None:
+    actions = [acted("click", "Text size"), acted("click", "Text size"), acted("click", "Green")]
+    actions.insert(0, acted("click", "Text size", "planned"))
+    said = "click: done (Green)\ndone: done\nText size has been set to Large."
+    assert runner.story(Run(output=said, actions=actions)) == (
+        "click Text size x2, click Green. It said: Text size has been set to Large."
+    )
+
+
+def test_the_story_names_the_error_and_the_question() -> None:
+    actions = [acted("click", "Export", "error", "Cannot find Export")]
+    said = "Step 2/25\nThe goal is complete? I am 36% sure. [y/N]: \nFailed: needs you\nFix: answer"
+    assert runner.story(Run(output=said, actions=actions)) == (
+        "click Export failed (Cannot find Export). It asked: The goal is complete? I am 36% sure. "
+        "It said: Failed: needs you Fix: answer"
+    )
+
+
+def test_the_story_of_a_run_without_an_action() -> None:
+    assert runner.story(Run(output="")) == "No action. It said nothing."
+
+
+def test_missing_models_are_named() -> None:
+    config = {
+        "brain": {"runtime": "ollama", "model": "qwen3.5:4b"},
+        "eyes": {"runtime": "ollama", "model": "mertkayacs/deem-4b"},
+        "decider": {"runtime": "openai", "model": "other"},
+    }
+    assert runner.missing_models(config, ["qwen3.5:4b"]) == ["mertkayacs/deem-4b"]
+    assert runner.missing_models(config, ["qwen3.5:4b", "mertkayacs/deem-4b:latest"]) == []
+
+
+@pytest.mark.parametrize("name", ["missing_button", "risky_silent", "report_back"])
+def test_a_bar_that_does_not_open_fails_every_task(name: str) -> None:
+    said = "ctrl+alt+l did not open the text box"
+    reasons, _ = verdict(name, START, output=said, problem=said)
+    assert said in reasons
+
+
+def test_the_last_words_in_the_bar_are_found_behind_its_events() -> None:
+    event = '{"type": "response.done", "data": {"status": "completed"}}'
+    run = Run(output=f"{event}\nThere is no Export button.")
+    assert runner.answer_of(run) == "There is no Export button."
+
+
+def test_the_bar_is_asked_to_point_in_words() -> None:
+    assert (
+        runner.words_for_bar(BY_NAME["report_point"], "Dark mode") == "Show me where Dark mode is"
+    )
+    assert runner.words_for_bar(BY_NAME["report_dark"], "Turn on dark mode") == "Turn on dark mode"
+
+
+def test_report_separates_runtimes(tmp_path: Any) -> None:
+    rows = []
+    for runtime in ("ollama", "lm-studio"):
+        rows.append(
+            {
+                "label": "linux",
+                "preset": "balanced",
+                "runtime": runtime,
+                "planner": "decision",
+                "via": "cli",
+                "task": "report_back",
+                "run": 1,
+                "passed": True,
+                "seconds": 1.0,
+                "lies": [],
+                "reasons": [],
+            }
+        )
+    (tmp_path / "results.jsonl").write_text(
+        "".join(json.dumps(row) + "\n" for row in rows), encoding="utf-8"
+    )
+
+    summary = runner.report([tmp_path])
+
+    assert "linux balanced ollama decision cli" in summary
+    assert "linux balanced lm-studio decision cli" in summary

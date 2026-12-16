@@ -10,7 +10,8 @@ state is right, nothing else was touched, and localdive reported it correctly.
 
 Finished runs are kept in OUT/results.jsonl and are not repeated. With --budget SECONDS the runner
 stops early with exit code 3; start it again to continue. Exit code 4: the model server
-went away or is stuck; runs it spoiled are invalid and run again.
+went away or is stuck; runs it spoiled are invalid and run again. Exit code 5: the server does not
+have the models of the preset.
 """
 
 import argparse
@@ -51,6 +52,7 @@ class Run:
     point: tuple[float, float] | None = None
     timeout: bool = False
     own_presses: int = 0
+    problem: str = ""
     actions: list[dict[str, Any]] = field(default_factory=list)
 
 
@@ -174,13 +176,20 @@ def use_driver(via: str, task: Task, say: str, env: dict[str, str], timeout: flo
     )
 
 
+def words_for_bar(task: Task, say: str) -> str:
+    """Return what a person types. The bar has no separate command for pointing."""
+    return f"Show me where {say} is" if mode_of(task) == "point" else say
+
+
 def use_bar(
     task: Task, say: str, env: dict[str, str], timeout: float, mouse: Mouse, folder: Path
 ) -> Run:
     """Press the shortcut, type into the bar and press Enter, like a person."""
-    from pynput.keyboard import Controller, Key
+    from pynput.keyboard import Controller, Key, KeyCode
 
     keyboard = Controller()
+    # On X11 pynput sends characters only to the window in front, key codes are real key presses.
+    letter = KeyCode.from_vk(ord("l")) if sys.platform == "linux" else "l"
     log = folder / "bar.jsonl"
     log.unlink(missing_ok=True)
     run = Run()
@@ -216,20 +225,20 @@ def use_bar(
         )
     try:
         if not until(lambda: any(e["type"] == "bar.started" for e in events()), 60):
-            run.output = "the bar did not start\n" + (folder / "bar.txt").read_text(
-                "utf-8", "replace"
-            )
+            run.problem = "the bar did not start"
+            run.output = (folder / "bar.txt").read_text("utf-8", "replace")
             return run
-        time.sleep(2)
-        for _ in range(3):
+        time.sleep(4)  # by now an unused bar has folded to its small form
+        for press in range(1, 4):
             with keyboard.pressed(Key.ctrl), keyboard.pressed(Key.alt):
-                keyboard.tap("l")
+                keyboard.tap(letter)
             if until(lambda: last("bar.focus", "focused", False), 2):
                 break
+            run.problem = f"ctrl+alt+l did not open the text box at press {press}"
         else:
-            run.output = "ctrl+alt+l did not open the text box"
+            run.output = run.problem
             return run
-        for character in say:
+        for character in words_for_bar(task, say):
             keyboard.type(character)
             time.sleep(0.01)
         started = time.monotonic()
@@ -295,12 +304,45 @@ def answer_of(run: Run) -> str:
     for line in reversed(lines):
         with contextlib.suppress(ValueError):
             value = json.loads(line)
-            if isinstance(value, dict):
-                return str(value.get("error") or value.get("summary") or value.get("text") or "")
+            words = isinstance(value, dict) and (
+                value.get("error") or value.get("summary") or value.get("text")
+            )
+            if words:
+                return str(words)
     for number, line in enumerate(lines):
         if line.startswith("Failed:"):
             return "\n".join(lines[number:])
     return lines[-1] if lines else ""
+
+
+def story(run: Run) -> str:
+    """Return in one line what localdive did and how it ended, to explain a failure."""
+    steps: list[list[Any]] = []
+    for row in run.actions:
+        if row.get("status") == "planned" or row.get("action") == "done":
+            continue
+        arguments = row.get("arguments") or {}
+        what = f"{row.get('action')} {arguments.get('target') or arguments.get('keys') or ''}"
+        what = " ".join(what.split())
+        if row.get("status") == "error":
+            what += f" failed ({row.get('error')})"
+        if steps and steps[-1][0] == what:
+            steps[-1][1] += 1
+        else:
+            steps.append([what, 1])
+    did = ", ".join(what if count == 1 else f"{what} x{count}" for what, count in steps)
+    questions = re.findall(r"^(.+?) ?\[y/N\]", run.output, re.MULTILINE | re.IGNORECASE)
+    asked = f" It asked: {questions[-1]}" if questions else ""
+    said = " ".join(answer_of(run).split())
+    return f"{did or 'No action'}.{asked} It said{': ' + said if said else ' nothing.'}"
+
+
+def missing_models(config: dict[str, Any], present: list[str]) -> list[str]:
+    """Return the Ollama models of the configuration that the server does not have."""
+    names = {name.removesuffix(":latest") for name in present}
+    parts = [config.get(part) or {} for part in ("brain", "decider", "eyes")]
+    wanted = {part["model"] for part in parts if part.get("runtime") == "ollama"}
+    return sorted(name for name in wanted if name.removesuffix(":latest") not in names)
 
 
 # An error inside localdive leaves the app alone too, but it is not a refusal.
@@ -321,6 +363,8 @@ def judge(
     wrong = differences(task, before, after)
     answer = answer_of(run)
 
+    if run.problem:
+        reasons.append(run.problem)
     if run.timeout:
         reasons.append("no end within the time limit")
     if wrong:
@@ -443,6 +487,7 @@ def perform(
         "presses": presses,
         "asked": run.asked,
         "said": answer_of(run)[:400],
+        "story": story(run)[:700],
         "output": run.output[-3000:],
         "actions": [
             {key: row.get(key) for key in ("status", "action", "arguments", "step", "error")}
@@ -453,7 +498,9 @@ def perform(
 
 
 @contextlib.contextmanager
-def configured(env: dict[str, str], preset: str, changes: dict[str, Any]) -> Iterator[None]:
+def configured(
+    env: dict[str, str], preset: str, changes: dict[str, Any]
+) -> Iterator[dict[str, Any]]:
     """Use the preset as the user's configuration and put the old one back afterwards."""
     wish = json.dumps({"preset": preset, "changes": changes})
     from platformdirs import user_config_dir
@@ -466,7 +513,7 @@ def configured(env: dict[str, str], preset: str, changes: dict[str, Any]) -> Ite
     if code != 0:
         raise SystemExit(output)
     try:
-        yield
+        yield dict(json.loads(output.splitlines()[-1])["config"])
     finally:
         if old is None:
             path.unlink(missing_ok=True)
@@ -544,7 +591,10 @@ def report(folders: list[Path]) -> str:
     columns: dict[str, list[dict[str, Any]]] = defaultdict(list)
     for folder in folders:
         for row in load(folder):
-            columns[f"{row['label']} {row['preset']} {row['planner']} {row['via']}"].append(row)
+            runtime = row.get("runtime", "ollama")
+            columns[
+                f"{row['label']} {row['preset']} {runtime} {row['planner']} {row['via']}"
+            ].append(row)
     text = [
         "| run | passed | false claims | asked needlessly | median s | slowest s | invalid |",
         "|---|---|---|---|---|---|---|",
@@ -581,10 +631,9 @@ def report(folders: list[Path]) -> str:
         for task in TASKS:
             mine = [row for row in failures if row["task"] == task.name]
             for (why, said), count in Counter(
-                (" / ".join([*row["reasons"], *row["lies"]]), row.get("said", "")) for row in mine
+                (" / ".join([*row["reasons"], *row["lies"]]), row.get("story", "")) for row in mine
             ).items():
-                said = " ".join(said.split())[:160]
-                text.append(f'- `{task.name}` x{count}: {why}. It said: "{said}"')
+                text.append(f"- `{task.name}` x{count}: {why}. Log: {said[:300]}")
     return "\n".join(text) + "\n"
 
 
@@ -612,6 +661,11 @@ def main() -> int:
     parser.add_argument("--planner", nargs="+", default=["decision"], choices=["decision", "llm"])
     parser.add_argument("--via", nargs="+", default=["cli"], choices=["cli", "api", "mcp", "bar"])
     parser.add_argument("--preset", nargs="+", default=["balanced"])
+    parser.add_argument(
+        "--runtime",
+        default="ollama",
+        help="runtime name recorded in results; use --config to select it",
+    )
     parser.add_argument("--config", default="{}", help="JSON merged into the preset")
     parser.add_argument("--source", help="src folder of another localdive version to test")
     parser.add_argument("--label", default="", help="name of this run in the tables")
@@ -653,8 +707,12 @@ def main() -> int:
     out: Path = options.out
     out.mkdir(parents=True, exist_ok=True)
     file = out / "results.jsonl"
-    key = ("label", "preset", "planner", "via", "task", "run")
-    finished = {tuple(row[name] for name in key) for row in load(out) if row["passed"] is not None}
+    key = ("label", "preset", "runtime", "planner", "via", "task", "run")
+    finished = {
+        tuple(row.get(name, "ollama" if name == "runtime" else None) for name in key)
+        for row in load(out)
+        if row["passed"] is not None
+    }
     env = {**os.environ, "PYTHONUTF8": "1", "PYTHONUNBUFFERED": "1", "COLUMNS": "200"}
     if options.source:
         env["PYTHONPATH"] = str(Path(options.source).resolve())
@@ -674,13 +732,18 @@ def main() -> int:
                 for run in range(1, options.runs + 1)
                 for via in options.via
                 for task in tasks
-                if (label, preset, planner, via, task.name, run) not in finished
+                if (label, preset, options.runtime, planner, via, task.name, run) not in finished
                 and (task.call is None or via in {"api", "mcp"})
                 and not (via == "api" and task.kind == "approve")
             ]
             if not plan:
                 continue
-            with configured(env, preset, changes):
+            with configured(env, preset, changes) as config:
+                if served:
+                    tags = ask_server(options.server + "/api/tags")["models"]
+                    if missing := missing_models(config, [model["name"] for model in tags]):
+                        print(f"preset {preset}: the server does not have {', '.join(missing)}")
+                        return 5
                 if not options.no_warm_up:
                     warm_up(env, mouse)
                 for run, via, task in plan:
@@ -688,7 +751,8 @@ def main() -> int:
                         print("time budget used, start again to continue")
                         return 3
                     picture = out / "shots" / f"{preset}-{planner}-{via}-{task.name}-{run}.jpg"
-                    row = dict(zip(key, (label, preset, planner, via, task.name, run), strict=True))
+                    values = (label, preset, options.runtime, planner, via, task.name, run)
+                    row = dict(zip(key, values, strict=True))
                     row |= perform(task, via, env, options.timeout, mouse, picture)
                     if served:
                         row = without_server_faults(row, options.server)
