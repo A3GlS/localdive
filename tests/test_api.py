@@ -8,9 +8,10 @@ import numpy as np
 import pytest
 from PIL import Image
 
+from fake_desktop import Clock, Control, Desktop, Pane
 from localdive import api
 from localdive.a11y.types import Snapshot
-from localdive.agent.decision import ConfirmationUnavailable
+from localdive.agent.result import ConfirmationUnavailable
 from localdive.decide.types import Decision, FieldResult
 from localdive.grounding.grounder import MAX_SIDE
 from localdive.interfaces import BrainReply, ModelError, Point, Shot
@@ -101,34 +102,108 @@ def install_runtime(tmp_path: Path) -> FakeActuator:
     return actuator
 
 
-def test_screenshot_and_direct_actions(tmp_path: Path) -> None:
-    actuator = install_runtime(tmp_path)
+def desktop_runtime(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, *, tree: bool = True, **config: Any
+) -> Desktop:
+    """The API on a letter with a field and three buttons."""
+    Clock(monkeypatch)
+    letter = Pane(1, "Letter", app="Editor")
+    for name in ("OK", "Send"):
+        letter.button(name, lambda name=name: setattr(letter, "typed", f"{name} pressed"))
+    letter.controls.append(Control("textbox", "Subject", (20, 100, 200, 30), value=""))
+    desk = Desktop(letter, tree=tree)
+    runtime = api.Runtime(
+        {"action_log": str(tmp_path / "actions.jsonl"), **config},
+        screen=desk,
+        actuator=desk,
+        grounder=desk,
+        elements=desk,
+        windows=desk,
+    )
+    api.use_runtime(runtime)
+    return desk
+
+
+def test_screenshot_and_voice(tmp_path: Path) -> None:
+    install_runtime(tmp_path)
 
     captured = api.screenshot(max_side=1000)
-    clicked = api.click(target="OK")
-    typed = api.type_text("hello", target="Field", enter=True)
     listened = api.listen()
     spoken = api.say("Done")
 
     assert captured["ok"]
     assert (captured["width"], captured["height"]) == (1000, 500)
     assert base64.b64decode(captured["png_base64"]).startswith(b"\x89PNG")
+    assert listened["text"] == "hello"
+    assert spoken["ok"]
+
+
+def test_direct_actions_say_what_they_did(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    desk = desktop_runtime(tmp_path, monkeypatch)
+
+    clicked = api.click(target="OK")
+    typed = api.type_text("hello", target="Subject", enter=True)
+
     assert clicked == {
         "ok": True,
-        "x": 25,
-        "y": 50,
+        "summary": "Clicked OK.",
+        "code": "done",
+        "how": "accessibility",
+        "changed": True,
+        "x": 140,
+        "y": 88,
         "button": "left",
         "double": False,
     }
-    assert typed["ok"]
-    assert listened["text"] == "hello"
-    assert spoken["ok"]
-    assert actuator.events == [
-        ("click", 25, 50, "left", False),
-        ("click", 25, 50, "left", False),
+    assert (typed["ok"], typed["summary"]) == (True, 'Typed "hello" into Subject.')
+    assert desk.input() == [
+        ("left", "OK"),
+        ("left", "Subject"),
         ("type", "hello"),
-        ("keys", ["enter"]),
+        ("keys", "enter"),
     ]
+
+
+def test_a_direct_action_without_an_effect_is_no_success(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    desk = desktop_runtime(tmp_path, monkeypatch)
+
+    nothing = api.click(x=300, y=300)
+    missing = api.click(target="Export")
+    still = api.scroll("down")
+
+    assert (nothing["ok"], nothing["code"]) == (False, "unverified")
+    assert (missing["ok"], missing["code"]) == (False, "not_found")
+    assert missing["error"] == "I could not find Export in Letter."
+    assert "OK" in missing["reason"] and missing["fix"]
+    assert (still["ok"], still["code"]) == (False, "unverified")
+    assert desk.presses("OK") == desk.presses("Send") == 0
+
+
+def test_locate_touches_nothing_and_tells_where_it_looked(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    desk = desktop_runtime(tmp_path, monkeypatch)
+    points: list[dict[str, Any]] = []
+    api._get_runtime().bus.on("point", lambda **data: points.append(data))
+
+    found = api.locate("the OK button")
+    missing = api.locate("Export")
+
+    assert found == {
+        "ok": True,
+        "x": 140,
+        "y": 88,
+        "found": True,
+        "box": (70, 70, 140, 36),
+        "note": "OK",
+        "how": "accessibility",
+    }
+    assert (missing["ok"], missing["found"], missing["code"]) == (False, False, "not_found")
+    assert [(data["target"], data["point"].found) for data in points][0] == ("OK", True)
+    assert not any(data["point"].found for data in points[1:])
+    assert desk.events == []
 
 
 class FakeVoice:
@@ -199,11 +274,16 @@ def test_the_eyes_get_the_window_in_use_and_the_picture_in_full(tmp_path: Path) 
             return Point(25, 50)
 
     class Windows:
+        def windows(self) -> list[Window]:
+            return [Window(7, title="Letter", box=(0, 0, 400, 300), focused=True)]
+
         def target(self) -> Window | None:
-            return Window(7, title="Letter", box=(0, 0, 400, 300))
+            return self.windows()[0]
 
     seen: list[tuple[Any, ...]] = []
-    runtime = api.Runtime({}, screen=FakeScreen(), grounder=Eyes(), windows=Windows())
+    runtime = api.Runtime(
+        {}, screen=FakeScreen(), grounder=Eyes(), windows=Windows(), elements=FakeElements()
+    )
     api.use_runtime(runtime)
 
     assert api.locate("the Save button")["ok"]
@@ -214,8 +294,10 @@ def test_the_eyes_get_the_window_in_use_and_the_picture_in_full(tmp_path: Path) 
     assert locator.max_side == MAX_SIDE
 
 
-def test_risky_action_is_refused_without_confirmation(tmp_path: Path) -> None:
-    actuator = install_runtime(tmp_path)
+def test_risky_action_is_refused_without_confirmation(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    desk = desktop_runtime(tmp_path, monkeypatch)
 
     result = api.click(target="Send")
 
@@ -223,10 +305,21 @@ def test_risky_action_is_refused_without_confirmation(tmp_path: Path) -> None:
         declined = api.click(target="Send")
 
     assert (result["ok"], result["code"]) == (False, "needs_user")
-    assert "permission" in result["error"] and result["reason"] and result["fix"]
+    assert result["error"] == "localdive needs your answer to go on, and nothing more was done."
+    assert result["reason"] == 'Click "Send" in Letter? This sends something to other people.'
+    assert "allow_risky" in result["fix"]
     assert declined["code"] == "declined"
     assert declined["error"].startswith("You said no") and "refused" not in declined["error"]
-    assert actuator.events == []
+    assert desk.input() == []
+
+
+def test_allow_risky_in_the_configuration_asks_nothing(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    desk = desktop_runtime(tmp_path, monkeypatch, allow_risky=True)
+
+    assert api.click(target="Send")["ok"]
+    assert desk.input() == [("left", "Send")]
 
 
 def test_run_task_and_status(tmp_path: Path) -> None:
@@ -251,7 +344,9 @@ class FakeDecider:
 
 
 class FakeElements:
-    def snapshot(self, max_elements: int = 200, timeout_s: float = 1.5) -> Snapshot:
+    def snapshot(
+        self, max_elements: int = 200, timeout_s: float = 1.5, window: Window | None = None
+    ) -> Snapshot:
         return Snapshot("TestApp", "Editor", (), "fake")
 
 
@@ -360,7 +455,7 @@ def test_a_model_error_ends_the_task_at_once_with_its_fix(tmp_path: Path, planne
     )
     api.use_runtime(runtime)
 
-    result = api.run_task("Press the 'OK' button")
+    result = api.run_task("Get the report ready")
 
     assert not result["ok"]
     assert result["error"] == "The model eyes:4b is not installed in Ollama."
@@ -390,33 +485,15 @@ def test_a_direct_action_reports_code_and_fix(tmp_path: Path) -> None:
 
 @pytest.mark.parametrize("planner", ["decision", "llm"])
 def test_a_question_nobody_can_answer_needs_the_user(tmp_path: Path, planner: str) -> None:
-    class SendBrain:
-        vision = False
-
-        def step(self, messages: list[dict], tools: list[dict], **options: Any) -> BrainReply:
-            call = {"name": "press_keys", "arguments": {"keys": ["alt", "f4"]}}
-            return BrainReply(tool_calls=[{"function": call}])
-
-    class UnsureDecider:
-        def decide(self, *args: Any, **options: Any) -> Decision:
-            return Decision({"action": FieldResult("ask", {"ask": 1.0}, 1.0)}, "fake", 0.0, False)
-
     def confirm(prompt: str) -> bool:
         raise ConfirmationUnavailable("No terminal is connected.")
 
-    runtime = api.Runtime(
-        {"action_log": str(tmp_path / "actions.jsonl"), "planner": planner},
-        screen=FakeScreen(),
-        actuator=FakeActuator(),
-        brain=SendBrain(),
-        grounder=FakeGrounder(),
-        decider=UnsureDecider(),
-        elements=FakeElements(),
+    task_runtime(
+        tmp_path, brain=RiskyBrain(), decider=FixedDecider("ask"), config={"planner": planner}
     )
-    api.use_runtime(runtime)
 
     with api._with_task_confirmer(confirm):
-        result = api.run_task("Press the 'OK' button")
+        result = api.run_task("Get the report ready")
 
     assert (result["ok"], result["code"]) == (False, "needs_user")
     assert result["reason"] == "No terminal is connected."
@@ -590,9 +667,7 @@ def test_standing_wishes_reach_the_language_model_and_allow_nothing(tmp_path: Pa
     answered = api.run_task("What is open?", mode="auto")
 
     risky = RiskyBrain()
-    runtime = task_runtime(
-        tmp_path, brain=risky, config={"instructions": wishes, "planner": "llm"}
-    )
+    runtime = task_runtime(tmp_path, brain=risky, config={"instructions": wishes, "planner": "llm"})
     with api._with_task_confirmer(lambda prompt: False):
         refused = api.run_task("Close everything")
 
@@ -610,13 +685,49 @@ def test_every_run_is_logged_and_reported_even_when_it_cannot_start(
     ended: list[dict[str, Any]] = []
     runtime.bus.on("done", lambda **data: ended.append(data))
 
-    result = api.run_task("Click OK")
+    result = api.run_task("Get the report ready")
 
     assert (result["ok"], result["code"]) == (False, "error")
     assert [(data["ok"], data["code"]) for data in ended] == [(False, "error")]
     assert "planner must be" in ended[0]["summary"]
     log = (tmp_path / "last-run.log").read_text()
-    assert "Request: Click OK" in log and "planner must be" in log
+    assert "Request: Get the report ready" in log and "planner must be" in log
+
+
+@pytest.mark.parametrize("planner", ["decision", "llm"])
+def test_a_plain_request_needs_no_model(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, planner: str
+) -> None:
+    monkeypatch.setattr("localdive.report.log_path", lambda: tmp_path / "last-run.log")
+    desk = desktop_runtime(tmp_path, monkeypatch, planner=planner)
+    runtime = api._get_runtime()
+    runtime._brain, runtime._decider = BrokenBrain(MISSING), BrokenDecider(MISSING)
+    ended: list[dict[str, Any]] = []
+    runtime.bus.on("done", lambda **data: ended.append(data))
+
+    result = api.run_task("Click the Subject field and type hello, then click OK")
+
+    assert result == {
+        "ok": True,
+        "summary": 'Subject is selected. Typed "hello" into Subject. Clicked OK.',
+        "steps": 3,
+        "reason": "",
+        "code": "done",
+    }
+    assert desk.input() == [("left", "Subject"), ("type", "hello"), ("left", "OK")]
+    assert [data["code"] for data in ended] == ["done"]
+    assert "Request: Click the Subject field" in (tmp_path / "last-run.log").read_text()
+
+
+def test_a_plain_request_in_show_mode_points_and_presses_nothing(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    desk = desktop_runtime(tmp_path, monkeypatch)
+
+    result = api.run_task("Click OK", mode="show")
+
+    assert (result["ok"], result["summary"]) == (True, "OK is here.")
+    assert desk.input() == []
 
 
 @pytest.mark.parametrize("planner", ["decision", "llm"])

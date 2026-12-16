@@ -1,8 +1,13 @@
 import time
 from collections.abc import Callable
-from threading import Event, Lock
+from contextlib import suppress
+from queue import Empty, SimpleQueue
+from threading import Event, Lock, Thread
+from typing import TypeVar
 
 from localdive.events import EventBus
+
+T = TypeVar("T")
 
 
 class StoppedError(RuntimeError):
@@ -61,6 +66,30 @@ class KillSwitch:
             self._free.wait(0.1)
         if self.stopped:
             raise StoppedError("Task stopped")
+
+    def during(self, call: Callable[[], T]) -> T:
+        """Wait for a slow call, such as a model. A stop or a pause ends the wait at once.
+
+        The call itself cannot be taken back. Its late answer is thrown away.
+        """
+        answers: SimpleQueue[tuple[T | None, BaseException | None]] = SimpleQueue()
+
+        def work() -> None:
+            try:
+                answers.put((call(), None))
+            except BaseException as exc:
+                answers.put((None, exc))
+
+        self.check()
+        Thread(target=work, name="localdive-call", daemon=True).start()
+        while True:
+            with suppress(Empty):
+                answer, error = answers.get(timeout=0.05)
+                self.check()
+                if error is not None:
+                    raise error
+                return answer  # type: ignore[return-value]
+            self.check()
 
     def escape(self) -> bool:
         now = self._clock()

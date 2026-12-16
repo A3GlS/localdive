@@ -4,6 +4,7 @@ from contextvars import ContextVar
 from dataclasses import asdict
 from pathlib import Path
 from typing import TYPE_CHECKING, Any
+from urllib.parse import urlsplit
 
 import numpy as np
 from platformdirs import user_data_dir
@@ -11,9 +12,12 @@ from platformdirs import user_data_dir
 from localdive import __version__
 from localdive.a11y.types import ElementSource
 from localdive.agent import route as router
+from localdive.agent.commands import Command, parse
 from localdive.agent.decision import DecisionLoop
+from localdive.agent.executor import Executor, StepResult
+from localdive.agent.instant import carry_out
 from localdive.agent.loop import AgentLoop
-from localdive.agent.result import AgentResult, failure
+from localdive.agent.result import AgentResult, ConfirmationUnavailable, failure
 from localdive.config import load_config, resolve_decider
 from localdive.decide.types import Decider
 from localdive.events import EventBus
@@ -74,7 +78,8 @@ class Runtime:
         if self._actuator is None:
             from localdive.actions.input import PynputActuator
 
-            self._actuator = PynputActuator(stop=self.stop)
+            speed = float(self.config.get("cursor_speed", 0.2))
+            self._actuator = PynputActuator(stop=self.stop, cursor_speed=speed)
         return self._actuator
 
     def get_brain(self) -> Brain:
@@ -92,7 +97,9 @@ class Runtime:
             eyes = self.config.get("eyes", {})
             if eyes:
                 brain = make_brain(eyes, role="eyes", on_event=self._model_event)
-                adapter = adapter_for(str(eyes.get("adapter", "generic-json")))
+                adapter = adapter_for(
+                    str(eyes.get("adapter", "generic-json")), str(eyes.get("model", ""))
+                )
             else:
                 optional_brain = self.get_optional_brain()
                 if optional_brain is None:
@@ -189,44 +196,42 @@ def _policy(runtime: Runtime) -> SafetyPolicy:
     )
 
 
-def _authorize(action: str, arguments: dict[str, Any]) -> dict[str, Any] | None:
-    """Ask for a risky action. Returns the answer for the caller when it must not happen."""
+def _ask(prompt: str) -> bool:
+    """Ask the user in the way the caller chose, or in the overlay."""
     runtime = _get_runtime()
-    policy = _policy(runtime)
-    if policy.dry_run:
-        return None
-    window = runtime.windows.target()
-    decision = policy.evaluate(action, arguments, window.title if window else "")
-    if not decision.confirmation_required:
-        return None
-    prompt = f"Allow {action}? {decision.reason}"
-    runtime.bus.emit("confirm_request", prompt=prompt, action=action, arguments=arguments)
     confirmer = _task_confirmer.get()
-    approved = (
-        confirmer(prompt)
-        if confirmer is not None
-        else runtime.overlay.ask_confirm(prompt)
-        if runtime.overlay is not None
-        else False
+    if confirmer is not None:
+        return confirmer(prompt)
+    if runtime.overlay is not None:
+        return runtime.overlay.ask_confirm(prompt)
+    raise ConfirmationUnavailable(
+        prompt,
+        "Run it while 'localdive up' is open, or set allow_risky = true in the configuration to "
+        "allow risky actions without a question.",
     )
-    runtime.bus.emit("confirm_reply", approved=approved, action=action)
-    if approved:
-        return None
-    if confirmer is not None or runtime.overlay is not None:
-        return {
-            "ok": False,
-            "error": "You said no, so nothing was done.",
-            "reason": decision.reason,
-            "code": "declined",
-            "fix": "Run it again and answer yes if you want it after all.",
-        }
-    return {
-        "ok": False,
-        "error": "This needs your permission and nobody could be asked, so nothing was done.",
-        "reason": decision.reason,
-        "code": "needs_user",
-        "fix": "Run it where you can answer a question, or allow risky actions explicitly.",
-    }
+
+
+def _log_path(runtime: Runtime) -> Path:
+    default = Path(user_data_dir("localdive")) / "actions.jsonl"
+    return Path(str(runtime.config.get("action_log") or default))
+
+
+def _executor() -> Executor:
+    runtime = _get_runtime()
+    return Executor(
+        runtime.screen,
+        runtime.get_elements(),
+        runtime.windows,
+        runtime.get_grounder(),
+        runtime.get_actuator,
+        ask=_ask,
+        stop=runtime.stop,
+        policy=_policy(runtime),
+        bus=runtime.bus,
+        overlay=runtime.overlay,
+        brain=runtime.get_optional_brain(),
+        log_path=_log_path(runtime),
+    )
 
 
 @contextmanager
@@ -259,28 +264,25 @@ def _failed(error: Exception, **details: Any) -> dict[str, Any]:
     }
 
 
-def _resolve(
-    target: str | None,
-    x: int | None = None,
-    y: int | None = None,
-) -> Point:
-    runtime = _get_runtime()
-    if target:
-        shot = runtime.screen.capture()
-        point = runtime.get_grounder().locate(shot, target, runtime.windows.target())
-        runtime.bus.emit("point", point=point, target=target, note=point.note)
-        if not point.found:
-            raise RuntimeError(f"Cannot find {target}")
-        return point
-    if x is None or y is None:
-        raise ValueError("Provide a target or both x and y coordinates")
-    return Point(x, y)
-
-
-def _show_point(point: Point, label: str) -> None:
-    runtime = _get_runtime()
-    if runtime.overlay is not None:
-        runtime.overlay.show_point(point, label)
+def _act(work: Callable[[Executor], StepResult], **details: Any) -> dict[str, Any]:
+    """Let the executor do one thing and tell the caller what came of it."""
+    try:
+        result = work(_executor())
+    except Exception as exc:
+        return _failed(exc, **details)
+    if result.point is not None and "x" in details:
+        details.update(x=result.point.x, y=result.point.y)
+    answer = {
+        "ok": result.ok,
+        "summary": result.summary,
+        "code": result.code,
+        "how": result.how,
+        "changed": result.changed,
+        **details,
+    }
+    if not result.ok:
+        answer.update(error=result.error, reason=result.reason, fix=result.fix)
+    return answer
 
 
 def screenshot(monitor: int | None = None, max_side: int = 1280) -> dict[str, Any]:
@@ -299,18 +301,22 @@ def screenshot(monitor: int | None = None, max_side: int = 1280) -> dict[str, An
 
 
 def locate(target: str) -> dict[str, Any]:
+    """Find a control without touching it."""
     try:
-        point = _resolve(target)
-        return {
-            "ok": True,
-            "x": point.x,
-            "y": point.y,
-            "found": point.found,
-            "box": point.box,
-            "note": point.note,
-        }
+        spot = _executor().find(target)
     except Exception as exc:
         return _failed(exc, found=False)
+    x, y = spot.place
+    _get_runtime().bus.emit("point", point=Point(x, y, box=spot.box), target=spot.name, note="")
+    return {
+        "ok": True,
+        "x": x,
+        "y": y,
+        "found": True,
+        "box": spot.box,
+        "note": spot.name,
+        "how": spot.how,
+    }
 
 
 def click(
@@ -320,105 +326,47 @@ def click(
     button: str = "left",
     double: bool = False,
 ) -> dict[str, Any]:
-    arguments = {"target": target, "x": x, "y": y, "button": button, "double": double}
-    try:
-        refusal = _authorize("click", arguments)
-        if refusal:
-            return refusal
-        point = _resolve(target, x, y)
-        _show_point(point, "Would click" if _policy(_get_runtime()).dry_run else "Click")
-        if not _policy(_get_runtime()).dry_run:
-            _get_runtime().get_actuator().click(point.x, point.y, button, double)
-        _get_runtime().bus.emit("action", action="click", arguments=arguments, status="done")
-        return {"ok": True, "x": point.x, "y": point.y, "button": button, "double": double}
-    except Exception as exc:
-        return _failed(exc)
+    if not target and (x is None or y is None):
+        return _failed(ValueError("Provide a target or both x and y coordinates"))
+
+    def work(executor: Executor) -> StepResult:
+        if target or x is None or y is None:
+            return executor.click_on(target or "", button, double)
+        return executor.click_at(x, y, button, double)
+
+    return _act(work, x=x, y=y, button=button, double=double)
 
 
 def type_text(text: str, target: str | None = None, enter: bool = False) -> dict[str, Any]:
-    arguments = {"text": text, "target": target, "enter": enter}
-    try:
-        refusal = _authorize("type_text", arguments)
-        if refusal:
-            return refusal
-        runtime = _get_runtime()
-        if target:
-            point = _resolve(target)
-            _show_point(point, "Would type here" if _policy(runtime).dry_run else "Type here")
-            if not _policy(runtime).dry_run:
-                runtime.get_actuator().click(point.x, point.y)
-        if not _policy(runtime).dry_run:
-            runtime.get_actuator().type_text(text)
-            if enter:
-                runtime.get_actuator().press_keys(["enter"])
-        runtime.bus.emit("action", action="type_text", arguments=arguments, status="done")
-        return {"ok": True, "characters": len(text), "enter": enter}
-    except Exception as exc:
-        return _failed(exc)
+    def work(executor: Executor) -> StepResult:
+        typed = executor.run(Command("type", target or "", text=text))
+        if typed.ok and enter:
+            sent = executor.run(Command("press", keys=("enter",)))
+            return sent if not sent.ok else typed
+        return typed
+
+    return _act(work, characters=len(text), enter=enter)
 
 
 def press_keys(keys: list[str]) -> dict[str, Any]:
-    arguments = {"keys": keys}
-    try:
-        refusal = _authorize("press_keys", arguments)
-        if refusal:
-            return refusal
-        if not _policy(_get_runtime()).dry_run:
-            _get_runtime().get_actuator().press_keys(keys)
-        _get_runtime().bus.emit("action", action="press_keys", arguments=arguments, status="done")
-        return {"ok": True, "keys": keys}
-    except Exception as exc:
-        return _failed(exc)
+    return _act(lambda executor: executor.run(Command("press", keys=tuple(keys))), keys=keys)
 
 
 def scroll(direction: str, amount: int = 5, target: str | None = None) -> dict[str, Any]:
-    arguments = {"direction": direction, "amount": amount, "target": target}
-    try:
-        refusal = _authorize("scroll", arguments)
-        if refusal:
-            return refusal
-        point = _resolve(target) if target else None
-        if point:
-            _show_point(point, "Scroll")
-        if not _policy(_get_runtime()).dry_run:
-            _get_runtime().get_actuator().scroll(
-                direction,
-                amount,
-                point.x if point else None,
-                point.y if point else None,
-            )
-        _get_runtime().bus.emit("action", action="scroll", arguments=arguments, status="done")
-        return {"ok": True, "direction": direction, "amount": amount}
-    except Exception as exc:
-        return _failed(exc)
+    command = Command("scroll", target or "", direction=direction, amount=amount)
+    return _act(lambda executor: executor.run(command), direction=direction, amount=amount)
 
 
 def open(what: str) -> dict[str, Any]:
-    arguments = {"what": what}
-    try:
-        refusal = _authorize("open", arguments)
-        if refusal:
-            return refusal
-        if not _policy(_get_runtime()).dry_run:
-            from localdive.actions.apps import open_target
-
-            open_target(what)
-        _get_runtime().bus.emit("action", action="open", arguments=arguments, status="done")
-        return {"ok": True, "what": what}
-    except Exception as exc:
-        return _failed(exc)
+    command = Command("goto" if urlsplit(what).scheme in {"http", "https"} else "open", what)
+    return _act(lambda executor: executor.run(command), what=what)
 
 
 def point(target: str, note: str = "") -> dict[str, Any]:
-    try:
-        runtime = _get_runtime()
-        found = _resolve(target)
-        if runtime.overlay is None:
-            raise RuntimeError("The overlay is not running")
-        runtime.overlay.show_point(found, note)
-        return {"ok": True, "x": found.x, "y": found.y, "note": note}
-    except Exception as exc:
-        return _failed(exc)
+    if _get_runtime().overlay is None:
+        return _failed(RuntimeError("The overlay is not running"))
+    command = Command("point", target, text=note)
+    return _act(lambda executor: executor.run(command), x=0, y=0, note=note)
 
 
 def say(text: str) -> dict[str, Any]:
@@ -458,14 +406,10 @@ def route(request: str, context: str = "") -> str:
     """
     runtime = _get_runtime()
     can_answer = runtime.get_optional_brain() is not None
-    return router.route(
-        request, context, runtime.get_decider(), runtime.bus, can_answer=can_answer
-    )
+    return router.route(request, context, runtime.get_decider(), runtime.bus, can_answer=can_answer)
 
 
-def run_task(
-    goal: str, mode: str = "do", max_steps: int = 25, context: str = ""
-) -> dict[str, Any]:
+def run_task(goal: str, mode: str = "do", max_steps: int = 25, context: str = "") -> dict[str, Any]:
     """Finish a whole request. context is the conversation so far, kept apart from the request."""
     try:
         runtime = _get_runtime()
@@ -473,7 +417,12 @@ def run_task(
         return _failed(exc)
     with logged_run(runtime.bus, goal, runtime.config):
         try:
-            result = _loop(runtime, mode).run(goal, mode, max_steps, context)
+            commands = parse(goal)
+            result = (
+                carry_out(commands, _executor(), show=mode == "show")
+                if commands
+                else _loop(runtime, mode).run(goal, mode, max_steps, context)
+            )
         except Exception as exc:
             # The loops report how they end. This one could not start.
             result = failure(exc)
@@ -498,7 +447,6 @@ def _loop(runtime: Runtime, mode: str) -> AgentLoop | DecisionLoop:
     planner = str(runtime.config.get("planner", "decision"))
     if planner not in {"decision", "llm"}:
         raise ValueError("planner must be 'decision' or 'llm'")
-    default_log = Path(user_data_dir("localdive")) / "actions.jsonl"
     common: dict[str, Any] = {
         "overlay": runtime.overlay,
         "confirm": _task_confirmer.get(),
@@ -507,7 +455,7 @@ def _loop(runtime: Runtime, mode: str) -> AgentLoop | DecisionLoop:
         "policy": _policy(runtime),
         "stop": runtime.stop,
         "max_side": int(runtime.config.get("max_side", 1280)),
-        "log_path": Path(str(runtime.config.get("action_log") or default_log)),
+        "log_path": _log_path(runtime),
         "instructions": str(runtime.config.get("instructions", "")),
         "windows": runtime.windows,
     }

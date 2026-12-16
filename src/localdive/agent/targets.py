@@ -8,6 +8,7 @@ from functools import cache
 
 from localdive.a11y.types import Element
 from localdive.grounding import clean_target
+from localdive.perception.windows import Window
 
 # What people call a control, in text without accents, and the roles that fit first.
 KINDS = {
@@ -142,6 +143,7 @@ SAME = {
 }
 SEARCH = SAME["search"]
 BACK = SAME["back"]
+FORWARD = SAME["forward"]
 
 _NUMBERS = {
     word: number
@@ -216,6 +218,45 @@ _PLACE = re.compile(
     r"|im|in der|auf|unter|uber|neben|en|de|del|bajo|sobre|junto a|dans|sous|sur|nel|nella"
     r"|sotto|sopra|accanto a|no|na|abaixo|acima|ao lado) "
 )
+_ARTICLE = re.compile(
+    r"^(?:the|an?|der|die|das|dem|den|la|le|el|il|lo|los|las|les|os?|as)\s+(?=\S)", re.IGNORECASE
+)
+_SIDES = {
+    "left": "left|sol|soldaki|links|linke|linken|izquierda|gauche|sinistra|esquerda",
+    "right": "right|sag|sagdaki|rechts|rechte|rechten|derecha|droite|destra|direita",
+    "top": "top|upper|above|ust|ustteki|oben|obere|oberen|arriba|superior|haut|alto|cima|topo",
+    "bottom": "bottom|lower|below|alttaki|unten|untere|unteren|abajo|inferior|bas|basso|baixo",
+    "": (
+        "the|a|of|in|on|at|to|very|corner|side|part|half|end|edge|page|window|screen|kosesi|kose"
+        "|kosedeki|ecke|seite|rand|fenster|esquina|lado|parte|coin|angolo|lato|canto|del|de|la|da"
+    ),
+}
+# Plain words for an app, and what the programs that do the job call themselves.
+_APPS = {
+    "calculator|calc|hesap makinesi|rechner|taschenrechner|calculadora|calculatrice|calcolatrice": (
+        "calculator|calc|rechner|hesap makinesi|gnome-calculator|kcalc|galculator|mate-calc"
+        "|qalculate|calculadora|calculatrice|calcolatrice"
+    ),
+    "(?:text )?editor|notepad|metin duzenleyici(?:si)?|not defteri|texteditor|editor de texto"
+    "|bloc de notas|editeur(?: de texte)?|bloc-notes|editor di testo|blocco note|bloco de notas": (
+        "editor|notepad|textedit|gedit|text|mousepad|kate|kwrite|featherpad|pluma|xed|leafpad"
+        "|not defteri"
+    ),
+    "(?:(?:web|internet) ?)?browser|(?:internet )?tarayici(?:si)?|navegador|navigateur": (
+        "firefox|chrome|chromium|edge|safari|brave|opera|vivaldi|epiphany|librewolf"
+    ),
+    "files|file (?:manager|explorer)|explorer|finder|dosyalar|dosya (?:yoneticisi|gezgini)"
+    "|dateien|dateimanager|archivos|fichiers|arquivos": (
+        "files|finder|explorer|nautilus|dolphin|thunar|nemo|caja|pcmanfm|explorador|dosya gezgini"
+    ),
+    "terminal|console|konsole|command (?:line|prompt)|shell|eingabeaufforderung|komut istemi": (
+        "terminal|konsole|console|xterm|alacritty|kitty|wezterm|ghostty|iterm2|powershell|cmd"
+        "|tilix|terminator"
+    ),
+    "e?-?mail(?: app| client| program)?|mail|posta|e-posta|correo|courriel|posta elettronica": (
+        "mail|outlook|thunderbird|geary|evolution|kmail|gmail"
+    ),
+}
 _LABEL = re.compile(
     r"^(?:called|named|labell?ed|titled|saying|that says|with the (?:text|label|name|title)"
     r"|namens|mit der aufschrift|llamad[oa]|nomme|chiamat[oa]|chamad[oa]|adli|isimli)\s+"
@@ -229,7 +270,10 @@ def fold(text: str) -> str:
     """Lower case without accents, with exactly one character for each character of the text."""
     plain = []
     for char in text:
-        base = "i" if char in "ıİ" else unicodedata.normalize("NFD", char)[0]
+        base = "i" if char in "ıİ" else char
+        if base < "\u0250" or "\u1e00" <= base < "\u1f00":
+            # Only Latin letters. Taking a Korean syllable apart would make "delete" a "photo".
+            base = unicodedata.normalize("NFD", base)[0]
         plain.append((base.lower() or base)[0])
     return "".join(plain)
 
@@ -298,6 +342,47 @@ def readings(description: str) -> list[Reading]:
             if short := pattern.match(plain):
                 found.append(Reading(name[short.end() :], kind, ordinal, place))
     return list(dict.fromkeys(found))
+
+
+def place_of(reading: Reading) -> str:
+    """What the place words name: "toolbar" for "in the toolbar"."""
+    link = _PLACE.match(f" {fold(reading.place)}")
+    return _ARTICLE.sub("", reading.place[link.end() - 1 :] if link else reading.place)
+
+
+def sides(place: str) -> set[str]:
+    """The sides in "top left corner of the window". Empty for a place that names something."""
+    found = {
+        next((side for side, names in _SIDES.items() if word in names.split("|")), None)
+        for word in normal(place).split()
+    }
+    return set() if None in found else {side for side in found if side}
+
+
+def window_named(name: str, windows: Iterable[Window]) -> Window | None:
+    """The front window with this title or of this app. "The calculator" is any calculator."""
+    name = _ARTICLE.sub("", name)
+    short, kind = split_kind(name)
+    wanted = normal(short if short and kind in {"app", "window"} else name)
+    programs = next((apps for words, apps in _APPS.items() if re.fullmatch(words, wanted)), "")
+    # "The page" and "the window" name no window.
+    listed = [w for w in windows if not w.own and wanted not in _SIDES[""].split("|")]
+
+    def exactly(window: Window) -> bool:
+        return any(same_name(part, wanted) for part in (window.app, *_parts(window.title)))
+
+    def partly(window: Window) -> bool:
+        # A title ends with the name of the app: "notes.txt - Text Editor".
+        app = f"{normal(window.app)} {normal(_parts(window.title)[-1])}"
+        if programs:
+            return bool(re.search(rf"(?<!\w)(?:{programs})(?!\w)", app))
+        return len(wanted) > 2 and set(wanted.split()) <= set(re.findall(r"\w+", app))
+
+    return next((w for test in (exactly, partly) for w in listed if test(w)), None)
+
+
+def _parts(title: str) -> list[str]:
+    return [title, *re.split(r" [-\u2013\u2014|] |: ", title)]
 
 
 @cache
@@ -389,7 +474,8 @@ def close(description: str, elements: Iterable[Element]) -> list[Element]:
 
 def nearest_names(description: str, elements: Iterable[Element], limit: int = 5) -> list[str]:
     """The names to show when nothing was found, the closest ones first."""
-    wanted = split_kind(clean(description))[0]
+    text = clean(description)
+    wanted = split_kind(text)[0] or text
     names = {e.name: None for e in elements if e.name and e.role in CONTROLS}
     shared = {name: likeness(wanted, name) + 0.2 * _overlap(wanted, name) for name in names}
     return sorted(shared, key=lambda name: -shared[name])[:limit]

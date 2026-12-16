@@ -19,6 +19,7 @@ from mcp.types import (
 )
 from PIL import Image
 
+from fake_desktop import Desktop, Pane
 from localdive import api
 from localdive.a11y.types import Element, Snapshot
 from localdive.decide.types import Decision, FieldResult
@@ -43,6 +44,19 @@ class FakeActuator:
 
     def click(self, x: int, y: int, button: str = "left", double: bool = False) -> None:
         self.clicks.append((x, y))
+
+
+def letter_runtime(tmp_path: Path, **parts: Any) -> Desktop:
+    """The API on a desktop in memory, with one window that has a Send button."""
+    letter = Pane(1, "Letter", app="Editor")
+    letter.button("Send", lambda: setattr(letter, "typed", letter.typed + "sent "))
+    desk = Desktop(letter)
+    config = {"action_log": str(tmp_path / "actions.jsonl")}
+    runtime = api.Runtime(
+        config, screen=desk, actuator=desk, grounder=desk, elements=desk, windows=desk, **parts
+    )
+    api.use_runtime(runtime)
+    return desk
 
 
 def structured(result: Any) -> dict[str, Any]:
@@ -95,16 +109,9 @@ def test_mcp_tools_screenshot_and_risk_refusal(tmp_path: Path) -> None:
 
 
 def test_mcp_elicitation_allow_and_decline(tmp_path: Path) -> None:
-    actuator = FakeActuator()
-    api.use_runtime(
-        api.Runtime(
-            {"action_log": str(tmp_path / "actions.jsonl")},
-            screen=FakeScreen(),
-            actuator=actuator,
-            grounder=FakeGrounder(),
-        )
-    )
+    desk = letter_runtime(tmp_path)
     server = create_server()
+    questions: list[str] = []
 
     responses = iter(
         [
@@ -114,6 +121,7 @@ def test_mcp_elicitation_allow_and_decline(tmp_path: Path) -> None:
     )
 
     async def respond(context: Any, params: Any) -> ElicitResult:
+        questions.append(params.message)
         return next(responses)
 
     async def scenario() -> None:
@@ -126,9 +134,11 @@ def test_mcp_elicitation_allow_and_decline(tmp_path: Path) -> None:
             declined = await session.call_tool("click", {"target": "Send"})
             assert structured(approved)["ok"], structured(approved)
             assert not structured(declined)["ok"]
-            assert actuator.clicks == [(25, 50)]
+            assert structured(declined)["code"] == "declined"
 
     asyncio.run(scenario())
+    assert desk.presses("Send") == 1
+    assert len(questions) == 2 and all('Click "Send" in Letter?' in text for text in questions)
 
 
 def test_mcp_run_task_accepts_auto(monkeypatch: Any) -> None:
@@ -164,7 +174,9 @@ class LowConfidenceDecider:
 
 
 class FakeElements:
-    def snapshot(self, max_elements: int = 200, timeout_s: float = 1.5) -> Snapshot:
+    def snapshot(
+        self, max_elements: int = 200, timeout_s: float = 1.5, window: Window | None = None
+    ) -> Snapshot:
         button = Element(0, "button", "Save", None, (0, 0, 10, 10))
         return Snapshot("TestApp", "Editor", (button,), "fake")
 
@@ -186,7 +198,7 @@ def test_mcp_low_confidence_without_elicitation_lists_options(tmp_path: Path) ->
     async def scenario() -> None:
         async with create_connected_server_and_client_session(server) as session:
             await session.initialize()
-            result = await session.call_tool("run_task", {"goal": "Save the document"})
+            result = await session.call_tool("run_task", {"goal": "Get the document ready"})
             payload = structured(result)
             assert not payload["ok"]
             assert 'click button "Save" (48%)' in payload["error"]
@@ -269,11 +281,7 @@ def test_a_failure_always_has_a_reason_and_a_fix(
 
 
 def test_a_client_that_cannot_ask_gets_the_option(tmp_path: Path) -> None:
-    actuator = FakeActuator()
-    config = {"action_log": str(tmp_path / "actions.jsonl")}
-    api.use_runtime(
-        api.Runtime(config, screen=FakeScreen(), actuator=actuator, grounder=FakeGrounder())
-    )
+    desk = letter_runtime(tmp_path)
 
     async def scenario(allow_risky: bool) -> dict[str, Any]:
         server = create_server(allow_risky=allow_risky)
@@ -284,9 +292,9 @@ def test_a_client_that_cannot_ask_gets_the_option(tmp_path: Path) -> None:
     assert refused["code"] == "needs_user"
     assert "cannot ask questions" in refused["reason"]
     assert "--allow-risky" in refused["fix"]
-    assert actuator.clicks == []
+    assert desk.input() == []
     assert asyncio.run(scenario(True))["ok"]
-    assert actuator.clicks == [(25, 50)]
+    assert desk.input() == [("left", "Send")]
 
 
 def test_stdout_carries_only_the_protocol() -> None:

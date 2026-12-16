@@ -26,6 +26,7 @@ from localdive.agent.phrases import (
 from localdive.agent.targets import (
     KINDS,
     SAME,
+    clean,
     fold,
     has_kind,
     nameless,
@@ -175,6 +176,13 @@ class _Language:
         self.no_text = self.compile("@no_text")
         self.no_note = self.compile("@no_note")
         self.field = self.compile(r"(?:^|.*[\s-])@field(?!\w).*")
+        # Turkish says these words first, every other language last.
+        turkish = code == "tr"
+        self.in_it = self.compile(r"@in_it\s+" if turkish else r"[\s,]+@in_it(?=[\s.!?…]*$)")
+        self.by_it = self.compile(
+            r"^(?:@by_it|@over_there)\s" if turkish else r"(?:^|[\s'])(?:@by_it|@over_there)$"
+        )
+        self.over_there = self.compile(r"\s@over_there$")
         self.at = self.compile("@at (?=.)")
         self.and_ = self.compile(r"\s@and\s")
         self.filler = self.compile(r"(?<=\w)(?: @filler)+(?= )")
@@ -209,9 +217,9 @@ class _Language:
         """Every command of a sentence, split where both sides are commands."""
         plain = fold(text)
         for split in self.connector.finditer(plain):
-            if self.thanks.match(plain, split.start()):
-                continue
             left, right = text[: split.start()], text[split.end() :]
+            if self.thanks.match(plain, split.start()) or left.count("(") > left.count(")"):
+                continue
             first = self.clause(left, before)
             if not first or not right:
                 continue
@@ -244,6 +252,11 @@ class _Language:
         begin = self.start.match(plain).end()  # type: ignore[union-attr]
         polite = self.thanks.search(plain, begin)
         end = polite.start() if polite else len(plain)
+        find = self.in_it.match if self.code == "tr" else self.in_it.search
+        if found := find(plain, begin, end):
+            # "click the Name field and type Ada into it": the caret is there after the first step.
+            without = text[: found.start()] + text[found.end() :]
+            return self.clause(without, before) if before else None
         for pattern, make in self.rules:
             if not (found := pattern.fullmatch(plain, begin, end)):
                 continue
@@ -286,7 +299,7 @@ class _Language:
 
     def name(self, raw: str, case: str = "", field: bool = False) -> str | None:
         """The name of one control, or None when the words may mean something else."""
-        text = raw.strip(" ,:;.")
+        text = clean(raw).strip(" ,:;.")
         article = self.articles.match(fold(text))
         if article:
             text = text[article.end() :]
@@ -298,8 +311,9 @@ class _Language:
         if (
             not text
             or f"{plain} " in self.words["the"].split("|")
-            or self.no_name.fullmatch(plain)
+            or (self.no_name.fullmatch(plain) and not text[0].isupper())
             or self.unsure.search(plain)
+            or self.by_it.search(plain)
             or re.search("[,;]", plain)
         ):
             return None
@@ -325,6 +339,8 @@ class _Language:
         plain = fold(text)
         key = KEYS.get(plain) in ("enter", "esc", "tab", "backspace")
         if self.no_text.fullmatch(plain) or (key and "word" not in part):
+            return None
+        if self.over_there.search(plain):
             return None
         for split in self.connector.finditer(plain):
             if self.clause(text[split.end() :]):
