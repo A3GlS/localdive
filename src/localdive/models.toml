@@ -9,10 +9,6 @@ model = "qwen3.5:2b"
 vision = true
 verified = true
 
-[tiny.decider]
-runtime = "ollama"
-model = "qwen3.5:2b"
-
 [tiny.eyes]
 runtime = "ollama"
 model = "mertkayacs/deixis-0.8b:q4_k_m"
@@ -41,10 +37,6 @@ runtime = "ollama"
 model = "qwen3.5:4b"
 vision = true
 verified = true
-
-[balanced.decider]
-runtime = "ollama"
-model = "qwen3.5:4b"
 
 [balanced.eyes]
 runtime = "ollama"
@@ -76,10 +68,6 @@ model = "qwen3.5:27b"
 vision = true
 verified = true
 
-[max.decider]
-runtime = "ollama"
-model = "qwen3.5:27b"
-
 [max.eyes]
 runtime = "ollama"
 model = "mertkayacs/deixis-4b:q4_k_m"
@@ -109,9 +97,12 @@ model = "hermes3:8b"
 vision = false
 verified = true
 
+# hermes3:8b picked the right action in 25 % of 79 recorded steps, qwen3.5:4b in 63 %.
 [hermes.decider]
 runtime = "ollama"
-model = "hermes3:8b"
+model = "qwen3.5:4b"
+vision = true
+verified = true
 
 [hermes.eyes]
 runtime = "ollama"
@@ -135,25 +126,31 @@ verified = true
 runtime = "ollama"
 model = "mertkayacs/deem-4b"
 calibration = "builtin:deem-4b"
+prompt = "jev"
 
 [deciders.karar-4b]
 runtime = "ollama"
 model = "mertkayacs/karar-4b"
 calibration = "builtin:karar-4b"
+prompt = "jev"
 
 [deciders.wahler-4b]
 runtime = "ollama"
 model = "mertkayacs/wahler-4b"
 calibration = "builtin:wahler-4b"
+prompt = "jev"
 
 [deciders."qwen3.5-0.8b"]
 runtime = "ollama"
 model = "qwen3.5:0.8b"
+vision = true
 
 [deciders."qwen3.5-2b"]
 runtime = "ollama"
 model = "qwen3.5:2b"
+vision = true
 
 [deciders."qwen3.5-4b"]
 runtime = "ollama"
 model = "qwen3.5:4b"
+vision = true

@@ -59,8 +59,11 @@ def test_profiles_are_complete_and_verified() -> None:
             assert profile[section]["verified"] is True
         assert profile["brain"]["runtime"] == "ollama"
         assert profile["brain"]["vision"] is (name != "hermes")
-        assert profile["decider"]["model"] == profile["brain"]["model"]
-        assert profile["decider"]["runtime"] == "ollama"
+        decider = resolve_decider(profile_config(name))
+        # hermes3:8b is a poor judge of the next action, so that preset decides with qwen3.5:4b.
+        expected = "qwen3.5:4b" if name == "hermes" else profile["brain"]["model"]
+        assert decider["model"] == expected
+        assert decider["runtime"] == "ollama"
         assert profile["eyes"]["adapter"] == "deixis"
         assert profile["eyes"]["model"].endswith(":q4_k_m")
     assert "one model active" in profiles["tiny"]["description"]
@@ -81,6 +84,7 @@ def test_decider_catalog_lookup_and_raw_tag() -> None:
         "runtime": "ollama",
         "model": "mertkayacs/deem-4b",
         "calibration": "builtin:deem-4b",
+        "prompt": "jev",
     }
     assert resolve_decider({"decider": "custom/decider:7b"}) == {
         "runtime": "ollama",
@@ -103,14 +107,14 @@ def test_config_round_trip_and_deep_merge(tmp_path: Path) -> None:
     assert loaded["brain"]["timeout"] == 12
     assert loaded["brain"]["model"] == "qwen3.5:2b"
     assert loaded["eyes"]["adapter"] == "deixis"
-    assert loaded["decider"]["model"] == "qwen3.5:2b"
+    assert resolve_decider(loaded)["model"] == "qwen3.5:2b"
     assert loaded["planner"] == "decision"
     assert loaded["act_min_confidence"] == 0.6
     assert loaded["hotkeys"]["text_box"] == "ctrl+alt+l"
     assert loaded["listen"] == {
         "mode": "always",
         "barge_in": "auto",
-        "partial_transcripts": False,
+        "partial_transcripts": True,
         "partial_interval": 0.6,
     }
     assert loaded["reply"]["voice"] is True
