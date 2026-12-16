@@ -4,6 +4,7 @@ from io import BytesIO
 from pathlib import Path
 from typing import Any
 
+import pytest
 from PIL import Image
 
 from localdive.agent.loop import AgentLoop, parse_json_calls
@@ -50,8 +51,10 @@ class FakeScreen:
 class FakeGrounder:
     def __init__(self, points: list[Point] | None = None) -> None:
         self.points = points
+        self.targets: list[str] = []
 
     def locate(self, shot: Shot, target: str) -> Point:
+        self.targets.append(target)
         if self.points is not None:
             return self.points.pop(0)
         return Point(10, 20, note=target)
@@ -244,6 +247,36 @@ def test_stop_event_mid_task() -> None:
     assert result.summary == "Task stopped"
     assert result.steps == 1
     assert len(actuator.events) == 1
+
+
+@pytest.mark.parametrize("target", ["", "   ", None])
+def test_click_requires_a_target_before_grounding(target: str | None) -> None:
+    brain = FakeBrain([native("click", {"target": target}), native("done", {"summary": "Stopped"})])
+    bus = EventBus()
+    errors: list[str] = []
+    bus.on("error", lambda **data: errors.append(data["error"]))
+    brain.vision = False
+    grounder = FakeGrounder()
+    loop, actuator, _ = make_loop(brain, grounder=grounder, bus=bus)
+
+    loop.run("Click Send")
+
+    assert len(errors) == 1
+    assert "target" in errors[0]
+    retry_messages, _ = brain.calls[1]
+    assert errors[0] in retry_messages[-1]["content"]
+    assert grounder.targets == []
+    assert actuator.events == []
+
+
+def test_confirmed_click_uses_grounded_target() -> None:
+    brain = FakeBrain([native("click", {"target": "Send"}), native("done", {"summary": "Sent"})])
+    grounder = FakeGrounder([Point(30, 40)])
+    loop, actuator, _ = make_loop(brain, grounder=grounder, overlay=FakeOverlay([True]))
+
+    assert loop.run("Click Send").ok
+    assert grounder.targets == ["Send"]
+    assert actuator.events == [("click", 30, 40, "left", False)]
 
 
 def test_not_found_recovery() -> None:

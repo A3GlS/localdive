@@ -263,6 +263,10 @@ class AgentLoop:
         if missing or unknown:
             detail = f"missing={missing}, unknown={unknown}"
             raise ActionParseError(f"Invalid arguments for {call.name}: {detail}")
+        if call.name == "click":
+            target = call.arguments["target"]
+            if not isinstance(target, str) or not target.strip():
+                raise ActionParseError("Provide a non-empty target for click")
 
     def _confirm(self, prompt: str) -> bool:
         if self.confirm is not None:
