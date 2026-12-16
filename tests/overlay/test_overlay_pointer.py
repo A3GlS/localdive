@@ -99,7 +99,7 @@ def test_every_mark_comes_to_the_front_on_x11_only(
 ) -> None:
     """Nothing else keeps an unmanaged window on top. On macOS raising would take the focus."""
     monkeypatch.setattr(QGuiApplication, "platformName", staticmethod(lambda: platform))
-    # The window is offscreen whatever the name says, so it has no native window to protect.
+    # The faked platform name would send the offscreen window id to the native capture API.
     monkeypatch.setattr("localdive.overlay.pointer.exclude_from_capture", lambda widget: False)
     raised: list[bool] = []
     monkeypatch.setattr(PointerLayer, "raise_", lambda self: raised.append(self.isVisible()))

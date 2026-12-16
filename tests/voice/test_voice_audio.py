@@ -59,17 +59,20 @@ class FakePortAudio:
         self.devices = [
             {
                 "name": "Mic",
+                "hostapi": 0,
                 "max_input_channels": 2,
                 "max_output_channels": 0,
                 "default_samplerate": 48_000.0,
             },
             {
                 "name": "Speakers",
+                "hostapi": 0,
                 "max_input_channels": 0,
                 "max_output_channels": 2,
                 "default_samplerate": 44_100.0,
             },
         ]
+        self.default = type("Default", (), {"device": (0, 1)})()
 
     def _stream(self, streams: list[FakeStream], kwargs: dict[str, object]) -> FakeStream:
         if self.error is not None:
@@ -85,6 +88,9 @@ class FakePortAudio:
 
     def query_devices(self) -> list[dict]:
         return self.devices
+
+    def query_hostapis(self) -> list[dict]:
+        return [{"name": "Fake API"}]
 
     def _terminate(self) -> None:
         assert not any(stream.active for stream in self.outputs), "this would cut a reply"
@@ -140,6 +146,8 @@ def test_list_devices(pa: FakePortAudio) -> None:
         0,
         48_000.0,
     )
+    assert devices[0].host_api == "Fake API"
+    assert devices[0].default_input is True
 
 
 def test_missing_sounddevice_module_is_reported_plainly(monkeypatch: pytest.MonkeyPatch) -> None:

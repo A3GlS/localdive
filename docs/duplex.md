@@ -81,4 +81,4 @@ localdive up --headless --listen always --voice
 
 Standard output contains one JSON event per line. This form is intended for local process supervision, tests and integrations. Instance control still uses its authenticated loopback-only socket.
 
-Use `--no-voice` to keep text replies and disable TTS. Use `--listen off` for typed input only. See [CLI](cli.md) and [configuration](configuration.md) for all settings.
+Use `--no-voice` to keep text replies and disable TTS and microphone input (unless `--listen` is also given). Use `--listen off` for typed input only. See [CLI](cli.md) and [configuration](configuration.md) for all settings.

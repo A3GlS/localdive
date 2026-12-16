@@ -139,6 +139,8 @@ def up(
             config["listen"]["mode"] = listen
         if voice is not None:
             config["reply"]["voice"] = voice
+            if not voice and listen is None:
+                config["listen"]["mode"] = "off"
         api.configure(config)
 
         if headless:
@@ -726,14 +728,20 @@ def _voice_checks(config: dict[str, Any]) -> Iterator[Check]:
         yield Check(
             "Microphone",
             "ok" if inputs else "fix",
-            ", ".join(device.name for device in inputs) or "No microphone found",
+            ", ".join(
+                f"{device.name} ({device.host_api})"
+                + (" [default]" if device.default_input else "")
+                for device in inputs
+            )
+            or "No microphone found",
             ""
             if inputs
             else "Connect a microphone and give the app that runs localdive the microphone "
             "permission.",
         )
         if inputs:
-            latency = audio.measure_latency(device=inputs[0].index)
+            default = next((device for device in inputs if device.default_input), inputs[0])
+            latency = audio.measure_latency(device=default.index)
             yield Check("Audio latency", "ok", f"{latency:.1f} ms round trip")
     except audio.AudioError as error:
         yield Check(
