@@ -19,7 +19,7 @@ from PySide6.QtCore import (
 from PySide6.QtGui import QColor, QCursor, QGuiApplication, QPainter, QPen, QPolygonF, QScreen
 from PySide6.QtWidgets import QWidget
 
-from localdive.overlay import theme
+from localdive.overlay import strings, theme
 from localdive.overlay.theme import (
     GHOST_FADE_MS,
     GHOST_LINGER_MS,
@@ -75,7 +75,7 @@ class PointerLayer(QWidget):
             )
             self.setAttribute(Qt.WidgetAttribute.WA_TranslucentBackground)
             self.setAttribute(Qt.WidgetAttribute.WA_MacAlwaysShowToolWindow)
-            self.setWindowTitle("localdive-pointer")
+            self.setWindowTitle(strings.PRODUCT_NAME)
             self.setGeometry(geometry)
         else:
             # Embedded (screenshots, tests): transparent over the parent, clicks pass through.

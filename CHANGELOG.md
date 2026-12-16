@@ -4,6 +4,10 @@ All notable changes to localdive are recorded here. The format follows [Keep a C
 
 ## [Unreleased]
 
+### Added
+
+- The desktop overlay follows the system language for controls, status text and confirmations.
+
 ### Fixed
 
 - A `click` with an empty or missing target now returns a tool error before grounding or input (#51, thanks @Pybsama).

@@ -216,7 +216,7 @@ def test_mic_chip_keeps_its_whole_label_and_the_bar_lays_out(qapp, locale: str, 
     assert label_box.right() + 1 + MIC_BARS_GAP + MIC_BARS_WIDTH < chip.width()
 
     assert widget.width() == width
-    assert widget._status_label.text() == "Ready"
+    assert widget._status_label.text() == strings.text(locale, "status_idle")
     assert widget._status_label.isVisible() == (width >= 620)
     assert widget._field.width() >= 72
     assert widget._transcript.width() >= widget._transcript.minimumWidth()
@@ -228,6 +228,79 @@ def test_mic_chip_keeps_its_whole_label_and_the_bar_lays_out(qapp, locale: str, 
     # A very narrow bar with a wide font can leave the transcript no room at all.
     shown = QLabel.text(widget._transcript)
     assert shown == "" or shown.endswith("\u2026")
+    widget.hide()
+    widget.deleteLater()
+
+
+def test_longest_locale_keeps_every_visible_control_and_label_in_bounds(qapp) -> None:
+    widget = Pill(window=False)
+    metrics = widget.fontMetrics()
+    visible_keys = (
+        "mic",
+        "status_idle",
+        "status_listening",
+        "status_thinking",
+        "status_acting",
+        "status_speaking",
+        "status_error",
+        "input_placeholder",
+        "route_act",
+        "route_answer",
+        "route_ask",
+        "route_show",
+        "route_error",
+        "route_failed",
+        "allow",
+        "deny",
+    )
+    longest = max(
+        strings.SUPPORTED_LOCALES,
+        key=lambda locale: sum(
+            metrics.horizontalAdvance(strings.text(locale, key)) for key in visible_keys
+        ),
+    )
+    widget.set_locale(longest)
+    widget.resize(PILL_MAX_WIDTH, widget.sizeHint().height())
+    widget.show()
+    QTest.qWait(20)
+
+    for status in theme.Status:
+        widget.set_state(status.value)
+        assert (
+            widget._status_label.fontMetrics().horizontalAdvance(widget._status_label.text())
+            <= widget._status_label.contentsRect().width()
+        )
+
+    assert (
+        widget._field.fontMetrics().horizontalAdvance(widget._field.placeholderText())
+        <= widget._field.contentsRect().width() - 24
+    )
+    for control in (
+        widget._mic,
+        widget._dot,
+        widget._status_label,
+        widget._transcript,
+        widget._field,
+        widget._voice,
+        widget._close,
+    ):
+        assert control.isVisible()
+        assert widget._bar.rect().contains(control.geometry())
+
+    widget.begin_response("r1", "show")
+    widget.show_confirm("r1", "Continue?", [])
+    widget.adjust_for_content()
+    QTest.qWait(20)
+
+    assert (
+        widget.reply._route.fontMetrics().horizontalAdvance(widget.reply._route.text())
+        <= widget.reply._route.width()
+    )
+    assert widget.reply.confirm is not None
+    for button in widget.reply.confirm.buttons:
+        assert button.isVisible()
+        assert button.fontMetrics().horizontalAdvance(button.text()) <= button.width()
+
     widget.hide()
     widget.deleteLater()
 

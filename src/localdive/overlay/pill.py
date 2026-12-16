@@ -40,6 +40,7 @@ ANSWER_RETENTION_MS = 12_000
 DEFAULT_RETENTION_MS = 6_000
 ORB_SIZE = 64
 TRANSCRIPT_MIN_WIDTH = 55
+STATUS_LABEL_MIN_WIDTH = 64
 MIC_CHIP_HEIGHT = 38
 MIC_LABEL_MIN_WIDTH = 28
 # The painter's hinted text width can differ from the font metrics by a fraction of a pixel.
@@ -133,8 +134,8 @@ class IdleOrb(GlassPanel):
         self.setFixedSize(ORB_SIZE, ORB_SIZE)
         self.setFocusPolicy(Qt.FocusPolicy.StrongFocus)
         self.setCursor(Qt.CursorShape.PointingHandCursor)
-        self.setAccessibleName("Show localdive bar")
-        self.setToolTip("Show localdive")
+        self.setAccessibleName(strings.text(strings.DEFAULT_LOCALE, "show_localdive"))
+        self.setToolTip(strings.text(strings.DEFAULT_LOCALE, "show_localdive"))
 
     def set_state_color(self, color: QColor) -> None:
         self._state_color = QColor(color)
@@ -250,8 +251,8 @@ class MicWaveButton(QAbstractButton):
         self.setCheckable(True)
         self.setFixedSize(self.width_for(self._label), MIC_CHIP_HEIGHT)
         self.setCursor(Qt.CursorShape.PointingHandCursor)
-        self.setAccessibleName("Mute microphone")
-        self.setToolTip("Mute microphone")
+        self.setAccessibleName(strings.text(strings.DEFAULT_LOCALE, "mute_microphone"))
+        self.setToolTip(strings.text(strings.DEFAULT_LOCALE, "mute_microphone"))
         self.setFocusPolicy(Qt.FocusPolicy.StrongFocus)
 
     @property
@@ -314,11 +315,17 @@ class ActionState(str, Enum):
 class ActionChip(QWidget):
     """A compact command label with spinner, check, or cross state."""
 
-    def __init__(self, command: dict, palette: Palette, parent: QWidget | None = None) -> None:
+    def __init__(
+        self,
+        command: dict,
+        palette: Palette,
+        locale: str,
+        parent: QWidget | None = None,
+    ) -> None:
         super().__init__(parent)
         self.command_id = str(command.get("id", ""))
         self.kind = str(command.get("kind", ""))
-        self.label = str(command.get("label") or self.kind.replace("_", " ").title())
+        self.label = str(command.get("label") or strings.text(locale, "route_act"))
         self.state = ActionState.RUNNING
         self._p = palette
         self._phase = 0
@@ -328,7 +335,7 @@ class ActionChip(QWidget):
         if not theme.reduced_motion():
             self._timer.start()
         self.setFixedHeight(28)
-        self.setAccessibleName(f"Action: {self.label}")
+        self.setAccessibleName(strings.format_text(locale, "action_accessible", label=self.label))
 
     def sizeHint(self) -> QSize:  # noqa: N802
         return QSize(min(220, self.fontMetrics().horizontalAdvance(self.label) + 42), 28)
@@ -404,6 +411,7 @@ class ReplyCard(GlassPanel):
         self.current_response_id = ""
         self.current_route = ""
         self.current_text = ""
+        self._locale = strings.DEFAULT_LOCALE
         self.expanded = False
         self.is_streaming = False
         self.confirm: InlineConfirm | None = None
@@ -412,9 +420,9 @@ class ReplyCard(GlassPanel):
         self.retention_timer.timeout.connect(self.hide)
         self.setCursor(Qt.CursorShape.PointingHandCursor)
         self.setFocusPolicy(Qt.FocusPolicy.StrongFocus)
-        self.setAccessibleName("localdive reply. Click to show recent exchanges")
+        self.setAccessibleName(strings.text(self._locale, "reply_accessible"))
 
-        self._title = QLabel("localdive", self)
+        self._title = QLabel(strings.PRODUCT_NAME, self)
         self._title.setObjectName("replyTitle")
         self._route = QLabel("", self)
         self._route.setObjectName("replyRoute")
@@ -456,7 +464,7 @@ class ReplyCard(GlassPanel):
         self.expanded = False
         self.is_streaming = True
         self.exchanges.append(Exchange(request=request, reply="", route=route))
-        self._route.setText(route.capitalize())
+        self._route.setText(self._route_label(route))
         self._clear_actions()
         self.clear_confirm()
         self._refresh_text()
@@ -480,7 +488,7 @@ class ReplyCard(GlassPanel):
         if self.exchanges:
             self.exchanges[-1].status = status
         if status == "failed":
-            self._route.setText("Failed")
+            self._route.setText(strings.text(self._locale, "route_failed"))
         interval = ANSWER_RETENTION_MS if self.current_route == "answer" else DEFAULT_RETENTION_MS
         self.retention_timer.setInterval(interval)
         if not self.expanded and self.confirm is None:
@@ -489,7 +497,7 @@ class ReplyCard(GlassPanel):
     def set_actions(self, commands: list[dict]) -> None:
         self._clear_actions()
         for command in commands:
-            chip = ActionChip(command, self.palette, self._chips)
+            chip = ActionChip(command, self.palette, self._locale, self._chips)
             self.action_chips[chip.command_id] = chip
             self._chips_layout.insertWidget(self._chips_layout.count() - 1, chip)
         self._chips.setVisible(bool(commands))
@@ -509,6 +517,7 @@ class ReplyCard(GlassPanel):
             prompt,
             options,
             palette=self.palette,
+            locale=self._locale,
             parent=self,
         )
         confirm.answered.connect(self._on_confirm_answered)
@@ -536,6 +545,19 @@ class ReplyCard(GlassPanel):
         self._clear_actions()
         self.clear_confirm()
         self.hide()
+
+    def set_locale(self, locale: str) -> None:
+        self._locale = strings.resolve_locale(locale)
+        self.setAccessibleName(strings.text(self._locale, "reply_accessible"))
+        if self.current_route:
+            failed = bool(self.exchanges and self.exchanges[-1].status == "failed")
+            key = "route_failed" if failed else None
+            self._route.setText(
+                strings.text(self._locale, key)
+                if key is not None
+                else self._route_label(self.current_route)
+            )
+        self._refresh_text()
 
     def mousePressEvent(self, event) -> None:  # noqa: N802
         if event.button() == Qt.MouseButton.LeftButton and self.confirm is None:
@@ -568,9 +590,11 @@ class ReplyCard(GlassPanel):
             blocks = []
             for exchange in self.exchanges:
                 if exchange.request:
-                    blocks.append(f"You: {exchange.request}")
+                    blocks.append(
+                        f'{strings.text(self._locale, "history_you")}: {exchange.request}'
+                    )
                 if exchange.reply:
-                    blocks.append(f"localdive: {exchange.reply}")
+                    blocks.append(f"{strings.PRODUCT_NAME}: {exchange.reply}")
             self._text.setText("\n".join(blocks))
         else:
             self._text.setText(self.current_text)
@@ -588,6 +612,16 @@ class ReplyCard(GlassPanel):
             chip.deleteLater()
         self.action_chips.clear()
         self._chips.hide()
+
+    def _route_label(self, route: str) -> str:
+        key = {
+            "act": "route_act",
+            "answer": "route_answer",
+            "ask": "route_ask",
+            "show": "route_show",
+            "error": "route_error",
+        }.get(route, "route_act")
+        return strings.text(self._locale, key)
 
     def _apply_styles(self) -> None:
         p = self.palette
@@ -635,6 +669,7 @@ class Pill(QWidget):
         super().__init__(parent)
         self._p = palette or Palette.system()
         self._window = window
+        self._locale = strings.DEFAULT_LOCALE
         self._state = "idle"
         self._last_request = ""
         self._is_collapsed = False
@@ -653,12 +688,13 @@ class Pill(QWidget):
         else:
             self.setAttribute(Qt.WidgetAttribute.WA_NoSystemBackground)
         self.setAttribute(Qt.WidgetAttribute.WA_ShowWithoutActivating)
-        self.setWindowTitle("localdive")
+        self.setWindowTitle(strings.PRODUCT_NAME)
         self.setFocusPolicy(Qt.FocusPolicy.StrongFocus)
         self.setFont(font(theme.FONT_PX))
         self.setMinimumWidth(PILL_MIN_WIDTH)
         self.setMaximumWidth(PILL_MAX_WIDTH)
         self._build()
+        self.set_locale(self._locale)
         self._apply_styles()
         self.resize(PILL_MAX_WIDTH, self.sizeHint().height())
 
@@ -691,21 +727,25 @@ class Pill(QWidget):
         self._mic = MicWaveButton(self._p, self._bar)
         self._mic.clicked.connect(self._mic_clicked)
         self._dot = StatusDot(self._p, self._bar)
-        self._status_label = QLabel("Ready", self._bar)
+        self._status_label = QLabel(strings.text(self._locale, "status_idle"), self._bar)
         self._status_label.setObjectName("status")
-        self._status_label.setAccessibleName("Session state")
-        self._status_label.setFixedWidth(64)
+        self._status_label.setAccessibleName(
+            strings.text(self._locale, "session_state_accessible")
+        )
+        self._status_label.setFixedWidth(STATUS_LABEL_MIN_WIDTH)
         self._transcript = ElidedLabel("", self._bar)
         self._transcript.setObjectName("transcript")
-        self._transcript.setAccessibleName("Live transcript")
+        self._transcript.setAccessibleName(
+            strings.text(self._locale, "live_transcript_accessible")
+        )
         self._transcript.setMinimumWidth(TRANSCRIPT_MIN_WIDTH)
         self._transcript.setMaximumWidth(170)
         self._transcript.setSizePolicy(QSizePolicy.Policy.Expanding, QSizePolicy.Policy.Preferred)
 
         self._field = CommandLineEdit(self._bar)
         self._field.setObjectName("message")
-        self._field.setPlaceholderText("Type a request")
-        self._field.setAccessibleName("Message localdive")
+        self._field.setPlaceholderText(strings.text(self._locale, "input_placeholder"))
+        self._field.setAccessibleName(strings.text(self._locale, "message_accessible"))
         self._field.setMinimumWidth(72)
         self._field.setMaximumWidth(270)
         self._field.setSizePolicy(QSizePolicy.Policy.Expanding, QSizePolicy.Policy.Fixed)
@@ -717,15 +757,15 @@ class Pill(QWidget):
         self._voice.setCheckable(True)
         self._voice.setChecked(True)
         self._voice.setFixedSize(36, 36)
-        self._voice.setAccessibleName("Reply voice")
-        self._voice.setToolTip("Reply voice")
+        self._voice.setAccessibleName(strings.text(self._locale, "reply_voice"))
+        self._voice.setToolTip(strings.text(self._locale, "reply_voice"))
         self._voice.clicked.connect(self._voice_clicked)
 
         self._close = QToolButton(self._bar)
         self._close.setObjectName("iconButton")
         self._close.setFixedSize(36, 36)
-        self._close.setAccessibleName("Close localdive")
-        self._close.setToolTip("Close")
+        self._close.setAccessibleName(strings.text(self._locale, "close_localdive"))
+        self._close.setToolTip(strings.text(self._locale, "close"))
         self._close.clicked.connect(self.close_requested)
         self._close.setIcon(
             tinted_standard_icon(self, QStyle.StandardPixmap.SP_DialogCloseButton, self._p.text)
@@ -776,29 +816,43 @@ class Pill(QWidget):
             self.set_state("idle")
 
     def set_locale(self, locale: str) -> None:
-        """Show the localized strings of a locale such as "tr" or "pt-BR".
-
-        The mic chip label is the only string the overlay ships in more than one language.
-        """
-        self._mic.set_label(strings.mic_label(locale))
+        """Show the localized UI strings for one supported system locale."""
+        self._locale = strings.resolve_locale(locale)
+        self._mic.set_label(strings.text(self._locale, "mic"))
         # The transcript elides, so it is the control that gives up width for a longer label.
         longer = self._mic.width() - self._mic.width_for(strings.mic_label(strings.DEFAULT_LOCALE))
         self._transcript.setMinimumWidth(max(0, TRANSCRIPT_MIN_WIDTH - longer))
+        status_width = max(
+            self._status_label.fontMetrics().horizontalAdvance(
+                strings.text(self._locale, f"status_{status.value}")
+            )
+            for status in Status
+        )
+        self._status_label.setFixedWidth(max(STATUS_LABEL_MIN_WIDTH, status_width + 4))
+        self._status_label.setAccessibleName(
+            strings.text(self._locale, "session_state_accessible")
+        )
+        self._transcript.setAccessibleName(
+            strings.text(self._locale, "live_transcript_accessible")
+        )
+        self._field.setPlaceholderText(strings.text(self._locale, "input_placeholder"))
+        self._field.setAccessibleName(strings.text(self._locale, "message_accessible"))
+        self._voice.setAccessibleName(strings.text(self._locale, "reply_voice"))
+        self._voice.setToolTip(strings.text(self._locale, "reply_voice"))
+        self._close.setAccessibleName(strings.text(self._locale, "close_localdive"))
+        self._close.setToolTip(strings.text(self._locale, "close"))
+        self._orb.setAccessibleName(strings.text(self._locale, "show_localdive"))
+        self._orb.setToolTip(strings.text(self._locale, "show_localdive"))
+        self.reply.set_locale(self._locale)
+        self._sync_mic_copy()
+        self.set_state(self._state)
 
     def set_state(self, state: str) -> None:
         if state not in {status.value for status in Status}:
             state = "thinking"
         self._state = state
         status = Status(state)
-        labels = {
-            Status.IDLE: "Ready",
-            Status.LISTENING: "Listening",
-            Status.THINKING: "Thinking",
-            Status.ACTING: "Acting",
-            Status.SPEAKING: "Speaking",
-            Status.ERROR: "Error",
-        }
-        self._status_label.setText(labels[status])
+        self._status_label.setText(strings.text(self._locale, f"status_{status.value}"))
         color = self._p.for_status(status)
         self._dot.set_color(color)
         self._orb.set_state_color(color)
@@ -993,9 +1047,14 @@ class Pill(QWidget):
         self.text_submitted.emit(text)
 
     def _mic_clicked(self, checked: bool) -> None:
-        self._mic.setAccessibleName("Unmute microphone" if checked else "Mute microphone")
-        self._mic.setToolTip("Unmute microphone" if checked else "Mute microphone")
+        self._sync_mic_copy()
         self.mic_muted_changed.emit(checked)
+
+    def _sync_mic_copy(self) -> None:
+        key = "unmute_microphone" if self._mic.isChecked() else "mute_microphone"
+        value = strings.text(self._locale, key)
+        self._mic.setAccessibleName(value)
+        self._mic.setToolTip(value)
 
     def _voice_clicked(self, checked: bool) -> None:
         self._update_voice_icon()

@@ -29,6 +29,19 @@ def test_inline_confirm_supports_arbitrary_options(qapp) -> None:
     assert answers == [("r1", "Documents")]
 
 
+def test_inline_confirm_localizes_standard_options_and_keeps_canonical_values(qapp) -> None:
+    widget = InlineConfirm("r1", "Gönderilsin mi?", ["Allow", "Deny"], locale="tr")
+    answers: list[tuple[str, str]] = []
+    widget.answered.connect(lambda response_id, choice: answers.append((response_id, choice)))
+
+    assert [button.text() for button in widget.buttons] == ["İzin ver", "Reddet"]
+    assert widget.accessibleName() == "Onay isteği"
+    assert widget.buttons[0].accessibleName() == "İzin ver"
+    widget.buttons[0].click()
+
+    assert answers == [("r1", "Allow")]
+
+
 def test_inline_confirm_keyboard_defaults_to_first_and_last_option(qapp) -> None:
     allowed = InlineConfirm("r1", "Send?", ["Allow", "Deny"])
     answers: list[tuple[str, str]] = []

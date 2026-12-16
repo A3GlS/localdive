@@ -1,7 +1,7 @@
 from PySide6.QtCore import QRect
 
 from localdive.events import EventBus as ApplicationEventBus
-from localdive.overlay import theme
+from localdive.overlay import strings, theme
 from localdive.overlay.app import FakeSession, OverlayApp
 from localdive.overlay.pill import ActionState, Pill
 from localdive.overlay.pointer import PointerOverlay
@@ -176,7 +176,7 @@ def test_tray_controls_resident_session_lifecycle(qapp, backdrop, pump) -> None:
     pump(0.05)
 
     assert hotkeys[0].started is True
-    assert app.tray.show_action.text() == "Show bar"
+    assert app.tray.show_action.text() == strings.text(app.locale, "show_bar")
     assert app.tray.mute_action.isCheckable()
     assert app.tray.voice_action.isChecked()
 
