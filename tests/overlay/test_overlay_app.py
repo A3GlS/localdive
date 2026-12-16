@@ -1,4 +1,4 @@
-from PySide6.QtCore import QRect
+from PySide6.QtCore import QRect, Qt
 
 from localdive.events import EventBus as ApplicationEventBus
 from localdive.overlay import strings, theme
@@ -204,6 +204,22 @@ def test_tray_controls_resident_session_lifecycle(qapp, backdrop, pump) -> None:
     app.tray.quit_action.trigger()
     assert session.stop_count == 1
     assert hotkeys[0].stopped is True
+
+
+def test_arabic_startup_applies_rtl_to_every_overlay_surface(
+    qapp, backdrop, monkeypatch
+) -> None:
+    monkeypatch.setattr(strings, "system_locale", lambda: "ar")
+    app, _session = make_app(backdrop)
+
+    assert app.pill.layoutDirection() is Qt.LayoutDirection.RightToLeft
+    assert app.tray.menu.layoutDirection() is Qt.LayoutDirection.RightToLeft
+    assert all(
+        layer.layoutDirection() is Qt.LayoutDirection.RightToLeft
+        for layer in app.pointer.layers
+    )
+
+    app.close()
 
 
 def test_idle_session_collapses_then_speech_expands(qapp, backdrop, pump) -> None:

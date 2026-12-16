@@ -4,6 +4,7 @@ import subprocess
 import sys
 
 import pytest
+from PySide6.QtCore import Qt
 
 from localdive.overlay import strings
 
@@ -58,6 +59,12 @@ def test_system_locale_names_resolve_to_a_shipped_locale(
     system_name: str, expected: str
 ) -> None:
     assert strings.resolve_locale(system_name) == expected
+
+
+def test_overlay_layout_direction_follows_the_resolved_locale() -> None:
+    assert strings.layout_direction("ar_SA") is Qt.LayoutDirection.RightToLeft
+    assert strings.layout_direction("en_US") is Qt.LayoutDirection.LeftToRight
+    assert strings.layout_direction("de_DE") is Qt.LayoutDirection.LeftToRight
 
 
 @pytest.mark.skipif(sys.platform != "linux", reason="LANG drives QLocale.system on Linux")

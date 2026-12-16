@@ -176,6 +176,8 @@ class IdleOrb(GlassPanel):
         for index, multiplier in enumerate((0.55, 1.0, 0.55)):
             height = 3 + 6 * level * multiplier
             x = center.x() - 15 + index * 4
+            if self.layoutDirection() is Qt.LayoutDirection.RightToLeft:
+                x = self.width() - 1 - x
             painter.drawLine(
                 int(x),
                 int(center.y() - height / 2),
@@ -203,9 +205,14 @@ class ElidedLabel(QLabel):
         self._refresh()
 
     def _refresh(self) -> None:
+        elide = (
+            Qt.TextElideMode.ElideLeft
+            if self.layoutDirection() is Qt.LayoutDirection.RightToLeft
+            else Qt.TextElideMode.ElideRight
+        )
         display = self.fontMetrics().elidedText(
             self._full_text,
-            Qt.TextElideMode.ElideRight,
+            elide,
             max(1, self.width() - 2),
         )
         QLabel.setText(self, display)
@@ -275,8 +282,19 @@ class MicWaveButton(QAbstractButton):
         return max(MIC_LABEL_MIN_WIDTH, math.ceil(text) + MIC_LABEL_SLACK) + MIC_CHIP_FRAME_WIDTH
 
     def label_rect(self) -> QRect:
-        """The box the label is painted in, left of the level bars."""
-        return QRect(MIC_LABEL_X, 0, self.width() - MIC_CHIP_FRAME_WIDTH, self.height())
+        """The visual box the label is painted in beside the level bars."""
+        logical = QRect(MIC_LABEL_X, 0, self.width() - MIC_CHIP_FRAME_WIDTH, self.height())
+        return QStyle.visualRect(self.layoutDirection(), self.rect(), logical)
+
+    def bars_rect(self) -> QRect:
+        """The visual box occupied by the five level bars."""
+        logical = QRect(
+            self.width() - MIC_TRAILING_PAD - MIC_BARS_WIDTH,
+            0,
+            MIC_BARS_WIDTH,
+            self.height(),
+        )
+        return QStyle.visualRect(self.layoutDirection(), self.rect(), logical)
 
     @property
     def level(self) -> float:
@@ -289,6 +307,7 @@ class MicWaveButton(QAbstractButton):
     def paintEvent(self, event) -> None:  # noqa: N802
         painter = QPainter(self)
         painter.setRenderHint(QPainter.RenderHint.Antialiasing)
+        painter.setLayoutDirection(self.layoutDirection())
         background = self._p.control_active if self.isChecked() else self._p.control
         painter.setBrush(background)
         painter.setPen(QPen(self._p.border_strong, 1.0))
@@ -303,9 +322,17 @@ class MicWaveButton(QAbstractButton):
         baseline = self.height() / 2
         pattern = (0.45, 0.75, 1.0, 0.7, 0.4)
         visible_level = 0.08 if self.isChecked() else max(0.12, self._level)
+        logical_label = QRect(
+            MIC_LABEL_X,
+            0,
+            self.width() - MIC_CHIP_FRAME_WIDTH,
+            self.height(),
+        )
         for index, multiplier in enumerate(pattern):
             height = 3.0 + 11.0 * visible_level * multiplier
-            x = label_rect.right() + 1 + MIC_BARS_GAP + index * 4.0
+            x = logical_label.right() + 1 + MIC_BARS_GAP + index * 4.0
+            if self.layoutDirection() is Qt.LayoutDirection.RightToLeft:
+                x = self.width() - 1 - x
             painter.drawLine(int(x), int(baseline - height / 2), int(x), int(baseline + height / 2))
 
 
@@ -352,19 +379,27 @@ class ActionChip(QWidget):
         self._phase = (self._phase + 24) % 360
         self.update()
 
+    def _visual_rect(self, logical: QRect) -> QRect:
+        return QStyle.visualRect(self.layoutDirection(), self.rect(), logical)
+
     def paintEvent(self, event) -> None:  # noqa: N802
         painter = QPainter(self)
         painter.setRenderHint(QPainter.RenderHint.Antialiasing)
+        painter.setLayoutDirection(self.layoutDirection())
         painter.setBrush(self._p.control)
         painter.setPen(QPen(self._p.border, 1.0))
         painter.drawRoundedRect(self.rect().adjusted(0, 0, -1, -1), 13, 13)
-        center = self.rect().adjusted(8, 8, -self.width() + 20, -8).center()
+        state_rect = self._visual_rect(
+            self.rect().adjusted(8, 8, -self.width() + 20, -8)
+        )
+        indicator_rect = self._visual_rect(QRect(8, 7, 14, 14))
+        center = state_rect.center()
         if self.state is ActionState.RUNNING:
             painter.setBrush(Qt.BrushStyle.NoBrush)
             painter.setPen(
                 QPen(self._p.acting, 2.0, Qt.PenStyle.SolidLine, Qt.PenCapStyle.RoundCap)
             )
-            painter.drawArc(QRectF(8, 7, 14, 14), self._phase * 16, 230 * 16)
+            painter.drawArc(QRectF(indicator_rect), self._phase * 16, 230 * 16)
         elif self.state is ActionState.DONE:
             painter.setPen(
                 QPen(
@@ -384,11 +419,16 @@ class ActionChip(QWidget):
             painter.drawLine(center.x() + 4, center.y() - 4, center.x() - 4, center.y() + 4)
         painter.setPen(self._p.text)
         painter.setFont(font(theme.FONT_SMALL_PX, theme.FONT_WEIGHT))
+        text_rect = self._visual_rect(self.rect().adjusted(28, 0, -10, 0))
+        rtl = self.layoutDirection() is Qt.LayoutDirection.RightToLeft
         painter.drawText(
-            self.rect().adjusted(28, 0, -10, 0),
-            Qt.AlignmentFlag.AlignVCenter | Qt.AlignmentFlag.AlignLeft,
+            text_rect,
+            Qt.AlignmentFlag.AlignVCenter
+            | Qt.AlignmentFlag.AlignLeading,
             self.fontMetrics().elidedText(
-                self.label, Qt.TextElideMode.ElideRight, max(1, self.width() - 38)
+                self.label,
+                Qt.TextElideMode.ElideLeft if rtl else Qt.TextElideMode.ElideRight,
+                max(1, self.width() - 38),
             ),
         )
 
@@ -551,6 +591,12 @@ class ReplyCard(GlassPanel):
 
     def set_locale(self, locale: str) -> None:
         self._locale = strings.resolve_locale(locale)
+        direction = strings.layout_direction(self._locale)
+        self.setLayoutDirection(direction)
+        start = Qt.AlignmentFlag.AlignLeading
+        self._title.setAlignment(start | Qt.AlignmentFlag.AlignVCenter)
+        self._route.setAlignment(start | Qt.AlignmentFlag.AlignVCenter)
+        self._text.setAlignment(start | Qt.AlignmentFlag.AlignVCenter)
         self.setAccessibleName(strings.text(self._locale, "reply_accessible"))
         if self.current_route:
             failed = bool(self.exchanges and self.exchanges[-1].status == "failed")
@@ -822,6 +868,12 @@ class Pill(QWidget):
     def set_locale(self, locale: str) -> None:
         """Show the localized UI strings for one supported system locale."""
         self._locale = strings.resolve_locale(locale)
+        direction = strings.layout_direction(self._locale)
+        self.setLayoutDirection(direction)
+        start = Qt.AlignmentFlag.AlignLeading
+        self._status_label.setAlignment(start | Qt.AlignmentFlag.AlignVCenter)
+        self._transcript.setAlignment(start | Qt.AlignmentFlag.AlignVCenter)
+        self._field.setAlignment(start)
         self._mic.set_label(strings.text(self._locale, "mic"))
         # The transcript elides, so it is the control that gives up width for a longer label.
         longer = self._mic.width() - self._mic.width_for(strings.mic_label(strings.DEFAULT_LOCALE))

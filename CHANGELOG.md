@@ -6,7 +6,7 @@ All notable changes to localdive are recorded here. The format follows [Keep a C
 
 ### Added
 
-- The desktop overlay follows the system language for controls, status text and confirmations.
+- The desktop overlay follows the system language for controls, status text and confirmations, and mirrors its layout for right-to-left languages.
 
 ### Fixed
 

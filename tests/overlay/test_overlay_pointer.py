@@ -75,6 +75,18 @@ def test_layer_is_click_through_and_paints_the_ring(qapp, backdrop, screens) -> 
     assert image.pixelColor(5, 200).alpha() == 0
 
 
+def test_pointer_callout_prefers_the_reading_start_side(qapp, backdrop, screens) -> None:
+    layer = PointerLayer(screens[0], parent=backdrop)
+    anchor = QPoint(200, 120)
+
+    ltr_box, _ = layer._callout_geometry(anchor, "Send")
+    layer.setLayoutDirection(Qt.LayoutDirection.RightToLeft)
+    rtl_box, _ = layer._callout_geometry(anchor, "إرسال")
+
+    assert ltr_box.left() > anchor.x()
+    assert rtl_box.right() < anchor.x()
+
+
 def test_hide_for_capture_restores_only_visible_layers(overlay: PointerOverlay) -> None:
     visible = overlay.show_point(800, 120)
     overlay.hide_for_capture(True)

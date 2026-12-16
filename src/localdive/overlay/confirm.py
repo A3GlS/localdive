@@ -50,6 +50,8 @@ class InlineConfirm(QWidget):
     ) -> None:
         super().__init__(parent)
         self._locale = strings.resolve_locale(locale)
+        direction = strings.layout_direction(self._locale)
+        self.setLayoutDirection(direction)
         self.response_id = response_id
         self.prompt = prompt
         self.options = options or ["Allow", "Deny"]
@@ -63,6 +65,9 @@ class InlineConfirm(QWidget):
         label.setObjectName("confirmPrompt")
         label.setWordWrap(True)
         label.setMaximumWidth(MAX_PROMPT_WIDTH)
+        label.setAlignment(
+            Qt.AlignmentFlag.AlignLeading | Qt.AlignmentFlag.AlignVCenter
+        )
         label.setAccessibleName(strings.text(self._locale, "confirm_prompt_accessible"))
 
         buttons = QHBoxLayout()
@@ -145,6 +150,7 @@ class ConfirmCard(QWidget):
         super().__init__(parent)
         self._p = palette or Palette.system()
         self._locale = strings.resolve_locale(locale or strings.system_locale())
+        self.setLayoutDirection(strings.layout_direction(self._locale))
         self.prompt = prompt
         self.timeout = timeout
         self.result: bool | None = None
@@ -254,7 +260,11 @@ class ConfirmCard(QWidget):
         theme.draw_glass(painter, body, CARD_RADIUS, self._p.panel, self._p.border)
         if self.timeout > 0:
             ratio = max(0.0, min(1.0, self._remaining / self.timeout))
-            bar = QRectF(body.left() + 8.0, body.bottom() - 5.0, (body.width() - 16.0) * ratio, 3.0)
+            width = (body.width() - 16.0) * ratio
+            x = body.left() + 8.0
+            if self.layoutDirection() is Qt.LayoutDirection.RightToLeft:
+                x = body.right() - 8.0 - width
+            bar = QRectF(x, body.bottom() - 5.0, width, 3.0)
             painter.setPen(Qt.PenStyle.NoPen)
             painter.setBrush(self._p.accent if ratio > 0.25 else self._p.error)
             painter.drawRoundedRect(bar, 1.5, 1.5)

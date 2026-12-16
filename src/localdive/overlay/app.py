@@ -135,6 +135,7 @@ class TrayController(QObject):
         self.locale = strings.resolve_locale(locale)
         self.icon: QSystemTrayIcon | None = None
         self.menu = QMenu()
+        self.menu.setLayoutDirection(strings.layout_direction(self.locale))
         self.show_action = self.menu.addAction(strings.text(self.locale, "show_bar"))
         self.mute_action = self.menu.addAction(
             strings.text(self.locale, "mute_microphone")
@@ -219,6 +220,7 @@ class OverlayApp(QObject):
         self.pill = pill or Pill(palette=palette)
         self.pill.set_locale(self.locale)
         self.pointer = pointer or PointerOverlay(palette=palette)
+        self.pointer.set_layout_direction(strings.layout_direction(self.locale))
         self._autostart = autostart
         self._application_bus = application_bus
         self._unsubscribers: list[Callable[[], None]] = []

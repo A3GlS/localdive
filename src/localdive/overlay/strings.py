@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from PySide6.QtCore import QLocale
+from PySide6.QtCore import QLocale, Qt
 
 DEFAULT_LOCALE = "en"
 PRODUCT_NAME = "localdive"
@@ -546,6 +546,11 @@ def resolve_locale(locale: str) -> str:
 def system_locale() -> str:
     """Resolve the locale Qt selected from the current operating system environment."""
     return resolve_locale(QLocale.system().name())
+
+
+def layout_direction(locale: str) -> Qt.LayoutDirection:
+    """Return the reading direction for one resolved overlay locale."""
+    return QLocale(resolve_locale(locale)).textDirection()
 
 
 def text(locale: str, key: str) -> str:
