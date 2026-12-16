@@ -17,9 +17,9 @@ DEFINITIONS = SimpleNamespace(
     UIA_IsEnabledPropertyId="enabled",
     UIA_HasKeyboardFocusPropertyId="focused",
     UIA_IsOffscreenPropertyId="offscreen",
-    UIA_ValuePatternId="value-pattern",
-    UIA_TogglePatternId="toggle-pattern",
-    UIA_SelectionItemPatternId="selection-pattern",
+    UIA_ValueValuePropertyId="value",
+    UIA_ToggleToggleStatePropertyId="toggle-state",
+    UIA_SelectionItemIsSelectedPropertyId="selected",
     TreeScope_Children="children",
 )
 
@@ -60,7 +60,7 @@ class FakeNode:
         focused: bool = False,
         offscreen: bool = False,
         children: list[FakeNode] | None = None,
-        patterns: dict[str, Any] | None = None,
+        cached: dict[str, Any] | None = None,
     ) -> None:
         self.CachedName = name
         self.CachedControlType = control_type
@@ -73,7 +73,7 @@ class FakeNode:
         self.CachedHasKeyboardFocus = focused
         self.CachedIsOffscreen = offscreen
         self.children = children or []
-        self.patterns = patterns or {}
+        self.cached = cached or {}
 
     def FindAllBuildCache(self, scope: str, condition: object, cache: FakeCache) -> FakeResult:
         assert scope == "children"
@@ -81,8 +81,8 @@ class FakeNode:
         assert isinstance(cache, FakeCache)
         return FakeResult(self.children)
 
-    def GetCachedPattern(self, pattern_id: str) -> Any:
-        return self.patterns.get(pattern_id)
+    def GetCachedPropertyValue(self, property_id: str) -> Any:
+        return self.cached.get(property_id)
 
 
 class FakeAutomation:
@@ -134,30 +134,30 @@ def test_uia_snapshot_uses_cached_control_view_and_maps_elements(
         control_type=50004,
         localized_type="Edit",
         box=(20, 100, 120, 40),
-        patterns={"value-pattern": SimpleNamespace(CachedValue="hello")},
+        cached={"value": "hello"},
     )
     checkbox = FakeNode(
         name="Enabled",
         control_type=50002,
         localized_type="CheckBox",
-        patterns={"toggle-pattern": SimpleNamespace(CachedToggleState=1)},
+        cached={"toggle-state": 1},
     )
     switch = FakeNode(
         name="Notifications",
         control_type=50025,
         localized_type="Switch",
-        patterns={"toggle-pattern": SimpleNamespace(CachedToggleState=0)},
+        cached={"toggle-state": 0},
     )
     focused_custom = FakeNode(name="Custom", focused=True)
-    skipped = [
-        FakeNode(control_type=50000, enabled=False),
-        FakeNode(control_type=50000, offscreen=True),
+    stateful = [
+        FakeNode(name="Sync now", control_type=50000, enabled=False),
+        FakeNode(name="Archive 35", control_type=50000, offscreen=True),
         FakeNode(control_type=50000, box=(0, 0, 0, 20)),
     ]
     root = FakeNode(
         name=" Main\n Window ",
         localized_type="Window",
-        children=[button, field, checkbox, switch, focused_custom, *skipped],
+        children=[button, field, checkbox, switch, focused_custom, *stateful],
     )
     source, automation = make_source(monkeypatch, root)
 
@@ -167,13 +167,15 @@ def test_uia_snapshot_uses_cached_control_view_and_maps_elements(
     assert snapshot.window == "Main Window"
     assert snapshot.source == "uia"
     assert snapshot.note == ""
-    assert [element.id for element in snapshot.elements] == list(range(5))
+    assert [element.id for element in snapshot.elements] == list(range(7))
     assert [element.role for element in snapshot.elements] == [
         "button",
         "textbox",
         "checkbox",
         "switch",
         "other",
+        "button",
+        "button",
     ]
     assert snapshot.elements[0].name == "Run now"
     assert snapshot.elements[0].box == (20, 40, 80, 30)
@@ -181,13 +183,15 @@ def test_uia_snapshot_uses_cached_control_view_and_maps_elements(
     assert snapshot.elements[2].checked is True
     assert snapshot.elements[3].checked is False
     assert snapshot.elements[4].focused is True
+    assert snapshot.elements[5].name == "Sync now"
+    assert snapshot.elements[5].enabled is False
+    assert snapshot.elements[6].name == "Archive 35"
+    assert snapshot.elements[6].visible is False
     assert automation.cache is not None
     assert set(automation.cache.properties) == {
         getattr(DEFINITIONS, name) for name in uia._CACHE_PROPERTIES
     }
-    assert set(automation.cache.patterns) == {
-        getattr(DEFINITIONS, name) for name in uia._CACHE_PATTERNS
-    }
+    assert automation.cache.patterns == []
 
 
 def test_uia_snapshot_enforces_depth_first_node_budget(
@@ -203,6 +207,23 @@ def test_uia_snapshot_enforces_depth_first_node_budget(
 
     assert [element.name for element in snapshot.elements] == ["First"]
     assert "3-node budget" in snapshot.note
+
+
+def test_uia_keeps_a_control_outside_its_scroll_area_as_hidden(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    visible = FakeNode(name="Archive 1", control_type=50000, box=(110, 110, 80, 30))
+    hidden = FakeNode(name="Archive 35", control_type=50000, box=(110, 300, 80, 30))
+    viewport = FakeNode(box=(100, 100, 200, 100), children=[visible, hidden])
+    root = FakeNode(box=(0, 0, 800, 600), children=[viewport])
+
+    source, _ = make_source(monkeypatch, root)
+    snapshot = source.snapshot()
+
+    assert [(element.name, element.visible) for element in snapshot.elements] == [
+        ("Archive 1", True),
+        ("Archive 35", False),
+    ]
 
 
 def test_uia_snapshot_stops_at_timeout(monkeypatch: pytest.MonkeyPatch) -> None:

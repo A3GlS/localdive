@@ -35,11 +35,12 @@ class X11Windows(DesktopWindows):
         with self._lock:
             active = self._active()
             desktop = self._number(self._root, "_NET_CURRENT_DESKTOP", 0)
+            screens = self._screens()
             found = []
             for identifier in reversed(self._stacking()):
                 # A window may close while the list is read.
                 with suppress(error.XError):
-                    entry = self._window(identifier, active, desktop)
+                    entry = self._window(identifier, active, desktop, screens)
                     if entry is not None:
                         found.append(entry)
             return found
@@ -81,7 +82,9 @@ class X11Windows(DesktopWindows):
         except OSError:
             return ""
 
-    def _window(self, identifier: int, active: int, desktop: int) -> tuple[Window, bool] | None:
+    def _window(
+        self, identifier: int, active: int, desktop: int, screens: list[tuple[int, int, int, int]]
+    ) -> tuple[Window, bool] | None:
         window = self._display.create_resource_object("window", identifier)
         states = self._atoms(window, "_NET_WM_STATE")
         place = self._number(window, "_NET_WM_DESKTOP", _ALL_DESKTOPS)
@@ -92,6 +95,9 @@ class X11Windows(DesktopWindows):
             or self._atoms(window, "_NET_WM_WINDOW_TYPE") & _NOT_APPS
         ):
             return None
+        box = self._box(window)
+        if not _seen(box, screens):
+            return None
         title = self._property(window, "_NET_WM_NAME") or window.get_wm_name() or ""
         names = window.get_wm_class() or ("", "")
         return (
@@ -100,7 +106,7 @@ class X11Windows(DesktopWindows):
                 title=title.decode("utf-8", "replace") if isinstance(title, bytes) else title,
                 app=names[1] or names[0],
                 pid=self._number(window, "_NET_WM_PID", 0),
-                box=self._box(window),
+                box=box,
                 focused=identifier == active,
             ),
             "_NET_WM_STATE_ABOVE" in states,
@@ -125,6 +131,18 @@ class X11Windows(DesktopWindows):
         if shadow is not None:
             left, right, top, bottom = (-value for value in shadow)
         return x - left, y - top, width + left + right, height + top + bottom
+
+    def _screens(self) -> list[tuple[int, int, int, int]]:
+        try:
+            resources = self._root.xrr_get_screen_resources()
+            found = [
+                self._root.xrr_get_crtc_info(crtc, resources.config_timestamp)
+                for crtc in resources.crtcs
+            ]
+            return [(screen.x, screen.y, screen.width, screen.height) for screen in found]
+        except Exception:
+            screen = self._display.screen()
+            return [(0, 0, screen.width_in_pixels, screen.height_in_pixels)]
 
     def _stacking(self) -> list[int]:
         listed = self._property(self._root, "_NET_CLIENT_LIST_STACKING")
@@ -156,3 +174,14 @@ class X11Windows(DesktopWindows):
 
     def _atoms(self, window: Any, name: str) -> set[str]:
         return {self._display.get_atom_name(atom) for atom in self._property(window, name) or ()}
+
+
+def _seen(box: tuple[int, int, int, int], screens: list[tuple[int, int, int, int]]) -> bool:
+    """Return whether at least two pixels of a window lie on a monitor."""
+    x, y, width, height = box
+    if width < 2 or height < 2:
+        return False
+    return any(
+        left < x + width and x < left + wide and top < y + height and y < top + high
+        for left, top, wide, high in screens
+    )
