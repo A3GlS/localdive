@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import os
+import platform
 import sys
 import time
 from collections.abc import Callable, Iterator
@@ -70,23 +71,29 @@ def _attempt(name: str, proof: Callable[[], Check]) -> Check:
 def _permissions() -> Iterator[Check]:
     if sys.platform != "darwin":
         return
-    import Quartz
     from ApplicationServices import AXIsProcessTrusted
 
     app = _responsible_app()
-    for name, granted in (
-        ("Accessibility", AXIsProcessTrusted()),
-        ("Screen Recording", Quartz.CGPreflightScreenCaptureAccess()),
-    ):
+    recording = "Screen & System Audio Recording"
+    if int(platform.mac_ver()[0].partition(".")[0]) < 14:
+        recording = "Screen Recording"
+    for name, granted in (("Accessibility", AXIsProcessTrusted()), (recording, _may_record())):
+        if granted:
+            yield Check(f"{name} permission", "ok", f"{app} has it")
+            continue
         yield Check(
             f"{name} permission",
-            "ok" if granted else "fix",
-            f"{app} has it" if granted else f"{app} does not have it, and it runs localdive",
-            ""
-            if granted
-            else f"Open System Settings > Privacy & Security > {name} and switch on {app}. "
+            "fix",
+            f"{app} runs localdive and does not have it",
+            f"Open System Settings > Privacy & Security > {name} and switch on {app}. "
             f"Then quit {app} and open it again.",
         )
+
+
+def _may_record() -> bool:
+    import Quartz
+
+    return bool(Quartz.CGPreflightScreenCaptureAccess())
 
 
 def _responsible_app() -> str:
@@ -95,15 +102,21 @@ def _responsible_app() -> str:
 
     from AppKit import NSRunningApplication
 
+    from localdive.perception.macos import MacWindows
+
     try:
-        find = ctypes.CDLL(None).responsibility_get_pid_responsible_for_pid
-        app = NSRunningApplication.runningApplicationWithProcessIdentifier_(find(os.getpid()))
-    except AttributeError:
-        app = None
-    return str(app.localizedName()) if app is not None else "The app that started localdive"
+        pid = ctypes.CDLL(None).responsibility_get_pid_responsible_for_pid(os.getpid())
+    except AttributeError:  # It is not documented, so it may go away.
+        return "The app that started localdive"
+    app = NSRunningApplication.runningApplicationWithProcessIdentifier_(pid)
+    name = app.localizedName() if app is not None else MacWindows().program(pid)
+    return str(name or "The app that started localdive")
 
 
 def _screenshot(runtime: Runtime) -> Check:
+    if sys.platform == "darwin" and not _may_record():
+        detail = "Without the permission, macOS gives a picture without the windows"
+        return Check("Screenshot", "not checked", detail)
     started = time.monotonic()
     image = runtime.screen.capture().image
     seconds = time.monotonic() - started

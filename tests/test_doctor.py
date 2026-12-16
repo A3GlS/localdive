@@ -105,6 +105,7 @@ def runtime(**parts: Any) -> Runtime:
 @pytest.fixture(autouse=True)
 def no_other_system(monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setattr(doctor, "_permissions", lambda: iter(()))
+    monkeypatch.setattr(doctor, "_may_record", lambda: True)
     monkeypatch.setattr(doctor, "_memory", lambda runtime: iter(()))
     monkeypatch.setattr(doctor.time, "sleep", lambda seconds: None)
 
@@ -175,6 +176,13 @@ def test_an_empty_desktop_of_one_color_is_not_called_broken() -> None:
 
     assert check.status == "not checked"
     assert "Open any app" in check.fix
+
+
+def test_macos_without_the_permission_is_not_called_ok(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setattr(doctor.sys, "platform", "darwin")
+    monkeypatch.setattr(doctor, "_may_record", lambda: False)
+
+    assert results(runtime())["Screenshot"].status == "not checked"
 
 
 def test_an_app_without_readable_controls_is_a_note_with_the_reason() -> None:
