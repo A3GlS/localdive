@@ -92,6 +92,15 @@ The older capture-and-tool-call loop remains available with `planner = "llm"` or
 
 Each grounding adapter parses its model's output, including missing-target and malformed responses. It then reverses image downscaling, adds the monitor origin and applies the display scale. This keeps model-specific formats out of the agent loop and actuators. Accessibility element boxes use the same global input coordinates as the actuators. The shared `Screen`, `Grounder`, `Brain`, `Actuator`, `STT`, `TTS` and `Overlay` protocols live in `src/localdive/interfaces.py`. Decision and accessibility protocols live in `src/localdive/decide/types.py` and `src/localdive/a11y/types.py`.
 
+For example, take a Retina shot of 2000 by 1000 physical pixels on a monitor whose origin is `(3840, 0)`, with a display scale of `2.0`. The image is downscaled by half before the model sees it, so the model answers in the 1000 by 500 image it saw: say `(250, 100)`. Model coordinates are always relative to that downscaled image, never to the full shot or the global desktop. The adapter first undoes the downscale, then adds the origin, then divides by the scale:
+
+```text
+x: round((3840 + 250 * 2000 / 1000) / 2.0) = round(4340 / 2.0) = 2170
+y: round((0 + 100 * 1000 / 500) / 2.0) = round(200 / 2.0) = 100
+```
+
+The actuator therefore receives the global input point `(2170, 100)`. [`tests/test_grounding.py`](../tests/test_grounding.py) is the reference implementation of this mapping, including the normalized-coordinate adapters that first rescale their 0-to-1000 answers into the downscaled image size.
+
 ## Providers and model profiles
 
 Provider discovery checks loopback services for Ollama, LM Studio, llama.cpp, vLLM and mlx-vlm. The decision runtime needs first-token logprobs and requires Ollama 0.12.11 or newer with the shipped Ollama configuration. The OpenAI-compatible provider handles language generation, image data and the older planner's tool schemas. Ollama model downloads happen only through the explicit model-pull command.
