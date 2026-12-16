@@ -297,6 +297,9 @@ def answer_of(run: Run) -> str:
             value = json.loads(line)
             if isinstance(value, dict):
                 return str(value.get("error") or value.get("summary") or value.get("text") or "")
+    for number, line in enumerate(lines):
+        if line.startswith("Failed:"):
+            return "\n".join(lines[number:])
     return lines[-1] if lines else ""
 
 

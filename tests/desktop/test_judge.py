@@ -134,3 +134,9 @@ def test_other_failures_never_ask_the_server(monkeypatch: pytest.MonkeyPatch) ->
     row = {"passed": False, "reasons": ["page is 'home'"], "lies": [], "output": "Clicked."}
     monkeypatch.setattr(runner, "server_loads", lambda url: pytest.fail("asked the server"))
     assert runner.without_server_faults(row, "http://server") == row
+
+
+def test_the_reason_above_the_hint_is_judged() -> None:
+    said = "Step 1/25\nFailed: timed out\nReason: slow\nFix: Start the server again, then retry."
+    assert "broke instead of refusing" in verdict("missing_button", START, output=said)[0]
+    assert runner.answer_of(Run(output=said)).startswith("Failed: timed out")
