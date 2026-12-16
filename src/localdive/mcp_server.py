@@ -21,7 +21,7 @@ from mcp.types import (
 from pydantic import BaseModel, Field
 
 from localdive import api
-from localdive.agent.decision import ConfirmationUnavailable
+from localdive.agent.result import ConfirmationUnavailable
 from localdive.report import NO_REASON, describe_error, fix_for, missing_voice, print_events
 from localdive.safety.killswitch import StoppedError
 
@@ -31,6 +31,10 @@ INSTRUCTIONS = (
     "Use the single tools for one exact action, and screenshot to check what happened. "
     "Every result has ok. When ok is false, error says why and fix says what to do: tell the "
     "person, and do not repeat the same call unchanged."
+)
+_ASK_FIX = (
+    "Use an MCP client with elicitation, or start the server with 'localdive mcp --allow-risky' "
+    "to allow risky actions without a question."
 )
 _LOOK = ToolAnnotations(readOnlyHint=True, openWorldHint=False)
 _SHOW = ToolAnnotations(readOnlyHint=False, destructiveHint=False, openWorldHint=False)
@@ -56,9 +60,7 @@ async def _ask(ctx: Context, prompt: str) -> bool:
     asks = ClientCapabilities(elicitation=ElicitationCapability())
     if not ctx.session.check_client_capability(asks):
         raise ConfirmationUnavailable(
-            f"{prompt} This needs a yes from the person, and this MCP client cannot ask questions. "
-            "Use a client with elicitation, or start the server with "
-            "'localdive mcp --allow-risky' to allow risky actions without a question."
+            f"{prompt} The person has to decide, and this MCP client cannot ask questions."
         )
     try:
         result = await ctx.elicit(prompt, RiskConfirmation)
@@ -73,7 +75,7 @@ def _checked(result: dict[str, Any]) -> dict[str, Any]:
     """Every failure says why and, when it is known, what to do."""
     if result.get("ok"):
         return result
-    fix = fix_for(result)
+    fix = _ASK_FIX if result.get("code") == "needs_user" else fix_for(result)
     return {
         **result,
         "error": result.get("error") or result.get("reason") or NO_REASON,

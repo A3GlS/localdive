@@ -280,8 +280,9 @@ def test_a_client_that_cannot_ask_gets_the_option(tmp_path: Path) -> None:
             return structured(await session.call_tool("click", {"target": "Send"}))
 
     refused = asyncio.run(scenario(False))
-    assert "cannot ask questions" in refused["error"]
-    assert "--allow-risky" in refused["error"]
+    assert refused["code"] == "needs_user"
+    assert "cannot ask questions" in refused["reason"]
+    assert "--allow-risky" in refused["fix"]
     assert actuator.clicks == []
     assert asyncio.run(scenario(True))["ok"]
     assert actuator.clicks == [(25, 50)]
