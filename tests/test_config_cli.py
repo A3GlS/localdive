@@ -27,6 +27,13 @@ from localdive.interfaces import Point
 from localdive.providers.detect import RuntimeInfo
 from localdive.session.events import Event
 from localdive.session.events import EventBus as SessionEventBus
+from localdive.session.instance import InstanceControl
+
+
+@pytest.fixture(autouse=True)
+def own_instance(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    """Do not meet a localdive that runs for this user, or another test run."""
+    monkeypatch.setattr(cli, "_instance_control", lambda: InstanceControl(tmp_path / "run"))
 
 
 @pytest.fixture(autouse=True)
@@ -886,7 +893,7 @@ def test_a_question_without_a_terminal_names_the_option(monkeypatch: pytest.Monk
     result = CliRunner().invoke(cli.app, ["do", "Click Send"], input="")
 
     assert result.exit_code == 5
-    assert "no terminal is connected: Allow click? This action may send data." in result.output
+    assert "No terminal is connected to answer this question: Allow click?" in result.output
     assert "--yolo" in result.output
 
 
@@ -997,3 +1004,19 @@ def test_missing_voice_says_what_is_missing(monkeypatch: pytest.MonkeyPatch) -> 
     text = report.missing_voice("listen", {})
     assert models.get(models.DEFAULT_STT).name in text
     assert "localdive models pull voice" in text
+
+
+def test_up_does_not_blame_qt_for_a_voice_problem(monkeypatch: pytest.MonkeyPatch) -> None:
+    def fail(config: dict[str, Any]) -> int:
+        raise RuntimeError("voice models are missing: vad-silero")
+
+    monkeypatch.setenv("QT_QPA_PLATFORM", "offscreen")
+    monkeypatch.setattr(cli, "_instance_control", FakeInstanceControl)
+    monkeypatch.setattr(cli, "_qt_application", lambda: None)
+    monkeypatch.setitem(sys.modules, "localdive.overlay.app", SimpleNamespace(run_up=fail))
+
+    result = CliRunner().invoke(cli.app, ["up", "--no-voice"])
+
+    assert result.exit_code == 1
+    assert "voice models are missing: vad-silero" in result.output
+    assert "Qt" not in result.output

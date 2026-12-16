@@ -18,7 +18,7 @@ import httpx
 import typer
 
 from localdive import __version__, api
-from localdive.agent.decision import ConfirmationUnavailable
+from localdive.agent.result import ConfirmationUnavailable
 from localdive.config import (
     available_profiles,
     config_path,
@@ -160,11 +160,7 @@ def up(
             _warn_qt(error)
             raise typer.Exit(1) from None
 
-        try:
-            run_up(config)
-        except Exception as error:
-            _warn_qt(error)
-            raise typer.Exit(1) from None
+        run_up(config)
     except typer.Exit:
         raise
     except Exception as error:
@@ -193,9 +189,15 @@ def root(
 
 @app.command("up")
 def up_command(
-    headless: bool = typer.Option(False, "--headless"),
-    listen: str | None = typer.Option(None, "--listen"),
-    voice: bool | None = typer.Option(None, "--voice/--no-voice"),
+    headless: bool = typer.Option(
+        False, "--headless", help="No overlay. Print every event as one JSON line."
+    ),
+    listen: str | None = typer.Option(
+        None, "--listen", help="Microphone: always, push_to_talk or off."
+    ),
+    voice: bool | None = typer.Option(
+        None, "--voice/--no-voice", help="Speak the replies aloud, or only show them."
+    ),
 ) -> None:
     """Start the overlay, voice input, and hotkeys."""
     up(headless=headless, listen=listen, voice=voice)
@@ -413,8 +415,7 @@ def _ask_terminal(prompt: str) -> bool:
     except (EOFError, RuntimeError, OSError):
         typer.echo()
         raise ConfirmationUnavailable(
-            f"localdive needs an answer and cannot ask, because no terminal is connected: {prompt} "
-            "Run it in a terminal, or add --yolo to allow risky actions without a question."
+            f"No terminal is connected to answer this question: {prompt}"
         ) from None
 
 
