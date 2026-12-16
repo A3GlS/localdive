@@ -245,3 +245,52 @@ def test_a_busy_server_is_still_found(monkeypatch: pytest.MonkeyPatch) -> None:
         server.shutdown()
 
     assert [runtime.models for runtime in found] == [["qwen3.5:4b"]]
+
+
+def lmstudio(*models: str) -> RuntimeInfo:
+    return RuntimeInfo("lmstudio", "http://127.0.0.1:1234/v1", list(models))
+
+
+def test_a_server_that_has_the_models_is_used_as_it_is(
+    pulled: list[str], monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """LM Studio has its own names, and it is better than an empty Ollama."""
+    names = ["qwen/qwen3.5-4b", "deixis-4b"]
+    monkeypatch.setattr(cli, "detect_runtimes", lambda: [ollama(), lmstudio(*names)])
+
+    result = runner.invoke(cli.app, ["setup", "--yes"])
+
+    assert result.exit_code == 0, result.output
+    assert pulled == []
+    now = load_config()
+    assert [now[role]["model"] for role in ("brain", "eyes")] == names
+    assert {now[role]["runtime"] for role in ("brain", "eyes")} == {"lmstudio"}
+
+
+def test_one_vision_model_serves_every_role(
+    pulled: list[str], monkeypatch: pytest.MonkeyPatch
+) -> None:
+    server = RuntimeInfo("llama.cpp", "http://127.0.0.1:8080/v1", ["Qwen3.5-4B-Q4_K_M.gguf"])
+    monkeypatch.setattr(cli, "detect_runtimes", lambda: [server])
+
+    result = runner.invoke(cli.app, ["setup", "--yes"])
+
+    assert result.exit_code == 0, result.output
+    now = load_config()
+    assert {now[role]["model"] for role in ("brain", "eyes")} == {"Qwen3.5-4B-Q4_K_M.gguf"}
+    assert now["eyes"]["adapter"] == "generic-json"
+
+
+@pytest.mark.parametrize("command", [["setup", "--yes"], ["models", "pull", "balanced"]])
+def test_models_that_localdive_cannot_download_are_named(
+    pulled: list[str], monkeypatch: pytest.MonkeyPatch, command: list[str]
+) -> None:
+    monkeypatch.setattr(cli, "detect_runtimes", lambda: [lmstudio("a-model", "another-model")])
+
+    result = runner.invoke(cli.app, command)
+
+    assert result.exit_code == 1
+    assert "lmstudio does not have every model of balanced" in result.output
+    assert "Download and load them in LM Studio: qwen3.5-4b, deixis-4b" in result.output
+    assert pulled == []
+    assert not config.config_path().exists()
