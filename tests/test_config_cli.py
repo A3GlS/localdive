@@ -979,18 +979,42 @@ def test_an_answer_is_printed_once(monkeypatch: pytest.MonkeyPatch) -> None:
 
 def test_models_pull_voice_installs_only_what_is_missing(monkeypatch: pytest.MonkeyPatch) -> None:
     from localdive.voice import models
+    from localdive.voice.setup import VoiceSetup
 
     pulled: list[str] = []
+
+    def ensure(key: str, progress: Any) -> None:
+        pulled.append(key)
+        for done in (0, 1_000_000, 2_000_000):
+            progress(key, done, 2_000_000)
+
     missing = [models.get(models.DEFAULT_VAD)]
-    monkeypatch.setattr(models, "missing", lambda keys: missing)
-    monkeypatch.setattr(models, "ensure_model", pulled.append)
+    monkeypatch.setattr(VoiceSetup, "missing", lambda self, parts: missing)
+    monkeypatch.setattr(models, "ensure_model", ensure)
     monkeypatch.setattr(cli, "save_config", lambda config: pytest.fail("the profile stays"))
 
     result = CliRunner().invoke(cli.app, ["models", "pull", "voice"])
 
     assert result.exit_code == 0
     assert pulled == [models.DEFAULT_VAD]
-    assert "Downloading" in result.output
+    assert result.output.count("Downloading") == 1
+    assert "50 %" in result.output and "100 %" in result.output
+
+
+def test_models_pull_voice_says_why_a_download_failed(monkeypatch: pytest.MonkeyPatch) -> None:
+    from localdive.voice import models
+    from localdive.voice.setup import VoiceSetup
+
+    def ensure(key: str, progress: Any) -> None:
+        raise OSError("No space left on device")
+
+    monkeypatch.setattr(VoiceSetup, "missing", lambda self, parts: [models.get(models.DEFAULT_VAD)])
+    monkeypatch.setattr(models, "ensure_model", ensure)
+
+    result = CliRunner().invoke(cli.app, ["models", "pull", "voice"])
+
+    assert result.exit_code == 1
+    assert "No space left on device" in result.output and "free disk space" in result.output
 
 
 def test_missing_voice_says_what_is_missing(monkeypatch: pytest.MonkeyPatch) -> None:

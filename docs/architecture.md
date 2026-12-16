@@ -1,14 +1,14 @@
 # Architecture
 
-localdive separates screen capture, accessibility snapshots, action decisions, visual grounding, language generation, policy and input. The Python API connects those parts to the CLI, MCP server and Hermes plugin.
+localdive separates screen capture, accessibility snapshots, action decisions, visual grounding, language generation, policy and input. The Python API connects those parts to the CLI and the MCP server.
 
 ```mermaid
 flowchart LR
     User[User] --> CLI[Typer CLI]
     User --> Desktop[Overlay and hotkeys]
     OtherAgent[MCP client] --> MCP[FastMCP server]
-    Hermes[Hermes Agent plugin] --> API[Python API]
-    CLI --> API
+    Hermes[Hermes Agent plugin] --> MCP
+    CLI --> API[Python API]
     Desktop --> API
     MCP --> API
     API --> Runtime[Shared runtime]
@@ -42,7 +42,7 @@ flowchart LR
 
 | Path | Responsibility |
 |---|---|
-| `src/localdive/api.py` | Shared Python facade for the CLI, MCP server and Hermes plugin |
+| `src/localdive/api.py` | Shared Python facade for the CLI and the MCP server |
 | `src/localdive/agent/` | Decision-loop orchestration and the older language-model planner |
 | `src/localdive/decide/` | Labeled option decisions, first-token probabilities and calibration |
 | `src/localdive/a11y/` | UI Automation, AX and AT-SPI element snapshots |
@@ -59,7 +59,7 @@ flowchart LR
 
 ## Request path
 
-1. The CLI, overlay, MCP server or Hermes plugin calls the Python API with a goal. The runtime creates the screen, accessibility source, decider, language client, grounder, actuator and policy from the effective configuration.
+1. The CLI, overlay or MCP server calls the Python API with a goal. The runtime creates the screen, accessibility source, decider, language client, grounder, actuator and policy from the effective configuration.
 2. The agent captures a monitor and takes an accessibility snapshot of the active window. The snapshot contains element names, roles, values and boxes from UI Automation, AX or AT-SPI. Screenshots are downscaled to `max_side`, whose default longest side is 1280 pixels.
 3. The goal, short history, active window and current elements become a short list of labeled options.
 4. The decision model scores the options in one forward pass. localdive reads the probabilities from the first answer token's logprobs and selects an option. A fitted temperature is applied when calibration is configured.
@@ -127,7 +127,7 @@ Dry-run mode draws proposed actions without sending input. Escape twice, the Sto
 
 ## Integration boundary
 
-The MCP server and Hermes plugin call the same API as the CLI. Risk checks are shared across those entry points. MCP adds client elicitation when no overlay is available and refuses risky actions when the client cannot confirm them, unless the server has an explicit risky-action override. Hermes forwards validated arguments to the API. [MCP](mcp.md) documents the exposed tools and transports.
+The MCP server calls the same API as the CLI. Risk checks are shared across those entry points. MCP adds client elicitation when no overlay is available and refuses risky actions when the client cannot confirm them, unless the server has an explicit risky-action override. The Hermes plugin starts the MCP server. [MCP](mcp.md) documents the exposed tools and transports.
 
 ## Platform constraints
 
