@@ -125,6 +125,8 @@ def test_make_windows_never_raises(monkeypatch: pytest.MonkeyPatch) -> None:
     assert source.windows() == []
     assert source.target() is None
     assert source.activate(window(1, 1)) is False
+    assert source.close(window(1, 1)) is False
+    assert source.minimize(window(1, 1)) is False
 
 
 def test_x11_ignores_helper_windows_outside_the_screens() -> None:

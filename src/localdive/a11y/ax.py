@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import re
 import time
 from collections.abc import Callable
 from typing import Any
@@ -204,9 +205,7 @@ class AxSource:
             focused=focused,
         ):
             return None
-        name = clean_name(self._attribute(node, "AXTitle"))
-        if not name:
-            name = clean_name(self._attribute(node, "AXDescription"))
+        name = self._name(node)
         raw_value = self._attribute(node, "AXValue")
         value = str(raw_value) if role in _VALUE_ROLES and raw_value is not None else None
         checked = self._checked(raw_value) if role in _CHECKED_ROLES else None
@@ -221,6 +220,28 @@ class AxSource:
             checked=checked,
             visible=shown,
         )
+
+    def _name(self, node: Any) -> str:
+        title = clean_name(self._attribute(node, "AXTitle"))
+        title_element = self._attribute(node, "AXTitleUIElement")
+        label = ""
+        if title_element is not None:
+            label = clean_name(
+                self._attribute(title_element, "AXValue")
+                or self._attribute(title_element, "AXTitle")
+            )
+        for value in (
+            title,
+            label,
+            clean_name(self._attribute(node, "AXDescription")),
+            clean_name(self._attribute(node, "AXHelp")),
+            clean_name(self._attribute(node, "AXPlaceholderValue")),
+        ):
+            if value:
+                return value
+        subrole = clean_name(self._attribute(node, "AXSubrole"))
+        words = re.sub(r"(?<=[a-z0-9])(?=[A-Z])", " ", subrole.removeprefix("AX"))
+        return words.lower()
 
     def _value_ref(self, value: Any, value_type: str) -> tuple[float, float] | None:
         if value is None:

@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import ctypes
 import time
+from collections.abc import Callable
 from ctypes import POINTER, byref, c_void_p, sizeof
 from ctypes.wintypes import (
     BOOL,
@@ -73,10 +74,12 @@ for _library, _name, _result, *_arguments in (
     (_user32, "EnumWindows", BOOL, _EnumProc, LPARAM),
     (_user32, "FindWindowExW", HWND, HWND, HWND, LPCWSTR, LPCWSTR),
     (_user32, "GetForegroundWindow", HWND),
+    (_user32, "IsWindow", BOOL, HWND),
     (_user32, "SetForegroundWindow", BOOL, HWND),
     (_user32, "GetLastActivePopup", HWND, HWND),
     (_user32, "GetAncestor", HWND, HWND, UINT),
     (_user32, "ShowWindow", BOOL, HWND, INT),
+    (_user32, "PostMessageW", BOOL, HWND, UINT, ctypes.c_size_t, ctypes.c_ssize_t),
     (_user32, "IsWindowVisible", BOOL, HWND),
     (_user32, "IsIconic", BOOL, HWND),
     (_user32, "GetWindowLongW", LONG, HWND, INT),
@@ -160,6 +163,24 @@ class Win32Windows(DesktopWindows):
 
     def parent(self, pid: int) -> int:
         return self._parents.get(pid, 0)
+
+    def close(self, window: Window) -> bool:
+        if not _user32.PostMessageW(window.id, 0x0010, 0, 0):
+            return False
+        return self._wait(window.id, lambda handle: not _user32.IsWindow(handle))
+
+    def minimize(self, window: Window) -> bool:
+        _user32.ShowWindow(window.id, 6)
+        return self._wait(window.id, _user32.IsIconic)
+
+    @staticmethod
+    def _wait(handle: int, done: Callable[[int], bool]) -> bool:
+        deadline = time.monotonic() + 1
+        while time.monotonic() < deadline:
+            if done(handle):
+                return True
+            time.sleep(0.02)
+        return bool(done(handle))
 
     def program(self, pid: int) -> str:
         return PureWindowsPath(_image(pid)).name.lower()

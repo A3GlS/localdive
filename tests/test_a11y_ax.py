@@ -140,6 +140,34 @@ def test_ax_snapshot_reports_missing_permission(monkeypatch: pytest.MonkeyPatch)
     assert "System Settings > Privacy & Security > Accessibility" in snapshot.note
 
 
+def test_ax_names_controls_from_every_readable_fallback(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    label = FakeElement(AXValue="From title element")
+    controls = [
+        FakeElement(AXRole="AXButton", AXTitle="From title"),
+        FakeElement(AXRole="AXButton", AXTitleUIElement=label),
+        FakeElement(AXRole="AXButton", AXDescription="From description"),
+        FakeElement(AXRole="AXButton", AXHelp="From help"),
+        FakeElement(AXRole="AXTextField", AXPlaceholderValue="From placeholder"),
+        FakeElement(AXRole="AXButton", AXSubrole="AXCloseButton"),
+    ]
+    window = FakeElement(
+        AXRole="AXWindow", AXSize=FakeValueRef((800, 600)), AXChildren=controls
+    )
+
+    snapshot = make_source(monkeypatch, window).snapshot()
+
+    assert [element.name for element in snapshot.elements] == [
+        "From title",
+        "From title element",
+        "From description",
+        "From help",
+        "From placeholder",
+        "close button",
+    ]
+
+
 def test_ax_snapshot_enforces_depth_first_node_budget(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:

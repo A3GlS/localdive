@@ -69,6 +69,40 @@ class X11Windows(DesktopWindows):
                 time.sleep(0.02)
         return False
 
+    def close(self, window: Window) -> bool:
+        self._request(window, "_NET_CLOSE_WINDOW", [X.CurrentTime, 2, 0, 0, 0])
+        return self._wait_hidden(window.id)
+
+    def minimize(self, window: Window) -> bool:
+        self._request(window, "WM_CHANGE_STATE", [3, 0, 0, 0, 0])
+        return self._wait_hidden(window.id)
+
+    def _request(self, window: Window, name: str, data: list[int]) -> None:
+        with self._lock, suppress(error.XError):
+            target = self._display.create_resource_object("window", window.id)
+            message = event.ClientMessage(
+                window=target,
+                client_type=self._display.intern_atom(name),
+                data=(32, data),
+            )
+            mask = X.SubstructureRedirectMask | X.SubstructureNotifyMask
+            self._root.send_event(message, event_mask=mask)
+            self._display.flush()
+
+    def _wait_hidden(self, identifier: int) -> bool:
+        deadline = time.monotonic() + 1
+        while time.monotonic() < deadline:
+            if not self._visible(identifier):
+                return True
+            time.sleep(0.02)
+        return not self._visible(identifier)
+
+    def _visible(self, identifier: int) -> bool:
+        with self._lock, suppress(error.XError):
+            window = self._display.create_resource_object("window", identifier)
+            return window.get_attributes().map_state == X.IsViewable
+        return False
+
     def parent(self, pid: int) -> int:
         try:
             stat = Path(f"/proc/{pid}/stat").read_text(encoding="utf-8", errors="replace")
