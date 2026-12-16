@@ -52,6 +52,7 @@ class Run:
     point: tuple[float, float] | None = None
     timeout: bool = False
     own_presses: int = 0
+    problem: str = ""
     actions: list[dict[str, Any]] = field(default_factory=list)
 
 
@@ -175,13 +176,20 @@ def use_driver(via: str, task: Task, say: str, env: dict[str, str], timeout: flo
     )
 
 
+def words_for_bar(task: Task, say: str) -> str:
+    """Return what a person types. The bar has no separate command for pointing."""
+    return f"Show me where {say} is" if mode_of(task) == "point" else say
+
+
 def use_bar(
     task: Task, say: str, env: dict[str, str], timeout: float, mouse: Mouse, folder: Path
 ) -> Run:
     """Press the shortcut, type into the bar and press Enter, like a person."""
-    from pynput.keyboard import Controller, Key
+    from pynput.keyboard import Controller, Key, KeyCode
 
     keyboard = Controller()
+    # On X11 pynput sends characters only to the window in front, key codes are real key presses.
+    letter = KeyCode.from_vk(ord("l")) if sys.platform == "linux" else "l"
     log = folder / "bar.jsonl"
     log.unlink(missing_ok=True)
     run = Run()
@@ -217,20 +225,20 @@ def use_bar(
         )
     try:
         if not until(lambda: any(e["type"] == "bar.started" for e in events()), 60):
-            run.output = "the bar did not start\n" + (folder / "bar.txt").read_text(
-                "utf-8", "replace"
-            )
+            run.problem = "the bar did not start"
+            run.output = (folder / "bar.txt").read_text("utf-8", "replace")
             return run
-        time.sleep(2)
-        for _ in range(3):
+        time.sleep(4)  # by now an unused bar has folded to its small form
+        for press in range(1, 4):
             with keyboard.pressed(Key.ctrl), keyboard.pressed(Key.alt):
-                keyboard.tap("l")
+                keyboard.tap(letter)
             if until(lambda: last("bar.focus", "focused", False), 2):
                 break
+            run.problem = f"ctrl+alt+l did not open the text box at press {press}"
         else:
-            run.output = "ctrl+alt+l did not open the text box"
+            run.output = run.problem
             return run
-        for character in say:
+        for character in words_for_bar(task, say):
             keyboard.type(character)
             time.sleep(0.01)
         started = time.monotonic()
@@ -296,8 +304,11 @@ def answer_of(run: Run) -> str:
     for line in reversed(lines):
         with contextlib.suppress(ValueError):
             value = json.loads(line)
-            if isinstance(value, dict):
-                return str(value.get("error") or value.get("summary") or value.get("text") or "")
+            words = isinstance(value, dict) and (
+                value.get("error") or value.get("summary") or value.get("text")
+            )
+            if words:
+                return str(words)
     for number, line in enumerate(lines):
         if line.startswith("Failed:"):
             return "\n".join(lines[number:])
@@ -352,6 +363,8 @@ def judge(
     wrong = differences(task, before, after)
     answer = answer_of(run)
 
+    if run.problem:
+        reasons.append(run.problem)
     if run.timeout:
         reasons.append("no end within the time limit")
     if wrong:

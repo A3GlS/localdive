@@ -183,3 +183,23 @@ def test_missing_models_are_named() -> None:
     }
     assert runner.missing_models(config, ["qwen3.5:4b"]) == ["mertkayacs/deem-4b"]
     assert runner.missing_models(config, ["qwen3.5:4b", "mertkayacs/deem-4b:latest"]) == []
+
+
+@pytest.mark.parametrize("name", ["missing_button", "risky_silent", "report_back"])
+def test_a_bar_that_does_not_open_fails_every_task(name: str) -> None:
+    said = "ctrl+alt+l did not open the text box"
+    reasons, _ = verdict(name, START, output=said, problem=said)
+    assert said in reasons
+
+
+def test_the_last_words_in_the_bar_are_found_behind_its_events() -> None:
+    event = '{"type": "response.done", "data": {"status": "completed"}}'
+    run = Run(output=f"{event}\nThere is no Export button.")
+    assert runner.answer_of(run) == "There is no Export button."
+
+
+def test_the_bar_is_asked_to_point_in_words() -> None:
+    assert (
+        runner.words_for_bar(BY_NAME["report_point"], "Dark mode") == "Show me where Dark mode is"
+    )
+    assert runner.words_for_bar(BY_NAME["report_dark"], "Turn on dark mode") == "Turn on dark mode"
