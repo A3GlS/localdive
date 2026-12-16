@@ -428,6 +428,41 @@ def test_stop_word_cancels_the_active_task() -> None:
         log.close()
 
 
+def test_clear_removes_the_drawings_and_leaves_the_task_alone() -> None:
+    backend = FakeBackend(route="act", block_run=True)
+    session = DuplexSession(backend=backend, listen_mode="off", reply_voice=False)
+    log = EventLog(session)
+    session.start()
+    try:
+        session.submit_text("Open the browser")
+        assert backend.run_started.wait(1)
+        session.submit_text("Clear the screen drawings")
+        assert wait_for(lambda: len(log.of("drawings.clear")) == 1)
+        assert not backend.cancelled.is_set()
+        assert backend.requests == ["Open the browser"]
+    finally:
+        session.stop()
+        log.close()
+
+
+def test_start_over_empties_the_conversation() -> None:
+    backend = FakeBackend()
+    session = DuplexSession(backend=backend, listen_mode="off", reply_voice=False)
+    log = EventLog(session)
+    session.start()
+    try:
+        session.submit_text("First question")
+        assert wait_for(lambda: len(log.of("response.done")) == 1)
+        session.submit_text("Baştan başla")
+        session.submit_text("Second question")
+        assert wait_for(lambda: len(log.of("response.done")) == 2)
+        assert backend.requests == ["First question", "Second question"]
+        assert backend.contexts[-1] == ()
+    finally:
+        session.stop()
+        log.close()
+
+
 def test_correction_cancels_and_restarts_with_previous_context() -> None:
     backend = FakeBackend(route="act", block_run=True)
     recorder = FakeRecorder()
@@ -470,9 +505,8 @@ def test_screen_sampler_returns_latest_frame_and_tracks_change() -> None:
     sampler.touch()
     sampler.start()
     try:
-        assert wait_for(lambda: screen.captures >= 2)
+        assert wait_for(lambda: sampler.changed)
         assert sampler.capture().image.getpixel((0, 0)) == (0, 0, 0)
-        assert sampler.changed is True
     finally:
         sampler.stop()
 
