@@ -243,7 +243,7 @@ class OverlayApp(QObject):
         self._idle_timer = QTimer(self)
         self._idle_timer.setSingleShot(True)
         self._idle_timer.setInterval(IDLE_COLLAPSE_MS)
-        self._idle_timer.timeout.connect(self.pill.collapse_to_orb)
+        self._idle_timer.timeout.connect(self._fold_when_unused)
         self.tray = TrayController(
             self.pill._p,
             locale=self.locale,
@@ -264,6 +264,7 @@ class OverlayApp(QObject):
 
     def _connect_controls(self) -> None:
         self.pill.text_submitted.connect(self._submit_text)
+        self.pill.text_edited.connect(self._schedule_idle)
         self.pill.cancel_requested.connect(self.session.cancel)
         self.pill.mic_muted_changed.connect(self._set_mic_muted)
         self.pill.reply_voice_changed.connect(self._set_reply_voice)
@@ -432,6 +433,12 @@ class OverlayApp(QObject):
     def _schedule_idle(self) -> None:
         if self.pill.isVisible():
             self._idle_timer.start()
+
+    def _fold_when_unused(self) -> None:
+        if self.pill.in_use:
+            self._idle_timer.start()
+        else:
+            self.pill.collapse_to_orb()
 
     @Slot()
     def _drain_events(self) -> None:
