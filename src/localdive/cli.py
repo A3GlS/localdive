@@ -197,7 +197,7 @@ def root(
     ),
 ) -> None:
     if show_version:
-        typer.echo(__version__)
+        version()
         raise typer.Exit
     if ctx.invoked_subcommand is None:
         up()
@@ -997,7 +997,7 @@ def config_edit() -> None:
 @app.command()
 def version() -> None:
     """Print the localdive version."""
-    typer.echo(__version__)
+    typer.echo(f"localdive {__version__}")
 
 
 def main() -> None:

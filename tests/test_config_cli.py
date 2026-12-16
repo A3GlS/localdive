@@ -717,10 +717,12 @@ def test_config_path_show_and_version(monkeypatch: pytest.MonkeyPatch, tmp_path:
     path_result = runner.invoke(cli.app, ["config", "path"])
     show_result = runner.invoke(cli.app, ["config", "show"])
     version_result = runner.invoke(cli.app, ["version"])
+    flag_result = runner.invoke(cli.app, ["--version"])
 
     assert str(tmp_path / "settings.toml") in path_result.stdout
     assert 'model = "qwen3.5:2b"' in show_result.stdout
-    assert version_result.stdout.strip() == "0.1.0"
+    assert version_result.stdout == f"localdive {cli.__version__}\n"
+    assert flag_result.stdout == version_result.stdout
 
 
 def fake_task(
