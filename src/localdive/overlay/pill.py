@@ -10,7 +10,6 @@ from enum import Enum
 from PySide6.QtCore import (
     QEasingCurve,
     QEvent,
-    QObject,
     QRect,
     QRectF,
     QSize,
@@ -289,7 +288,11 @@ class FadingLabel(QLabel):
 
     def paintEvent(self, event) -> None:  # noqa: N802
         super().paintEvent(event)
-        if not self.fade_enabled or self.heightForWidth(self.width()) <= self.height():
+        # heightForWidth() lays the text out again, which would ask for the next paint.
+        wrapped = self.fontMetrics().boundingRect(
+            QRect(0, 0, self.width(), 0), Qt.TextFlag.TextWordWrap, self.text()
+        )
+        if not self.fade_enabled or wrapped.height() <= self.height():
             return
         fade_height = min(18, self.height())
         gradient = QLinearGradient(0, self.height() - fade_height, 0, self.height())
@@ -826,7 +829,6 @@ class Pill(QWidget):
 
     def _build(self) -> None:
         self.reply = ReplyCard(self._p, self)
-        self.reply.installEventFilter(self)
         self.reply.confirm_answered.connect(self.confirm_answered)
         self._bar = GlassPanel(self._p, theme.PILL_RADIUS, self)
         self._bar.setFixedHeight(theme.PILL_HEIGHT + theme.PANEL_MARGIN * 2)
@@ -1040,6 +1042,7 @@ class Pill(QWidget):
     def _arrange(self) -> None:
         """Put the card, the bar and the orb at their places in the window."""
         width, bar = self.width(), self._bar.height()
+        self.reply.layout().activate()
         card = self.reply.heightForWidth(width)
         if card < 0:  # nothing wraps while the card has no text
             card = self.reply.sizeHint().height()
@@ -1062,19 +1065,14 @@ class Pill(QWidget):
             self.setMask(self.mask() + self._shape)
 
     def event(self, event: QEvent) -> bool:
-        if event.type() == QEvent.Type.LayoutRequest:  # a part was shown or hidden
+        paints = event.type() == QEvent.Type.UpdateRequest
+        if paints or event.type() == QEvent.Type.LayoutRequest:
+            # Qt can ask for a paint before it reports a change of the content.
             self._arrange()
         handled = super().event(event)
-        if event.type() == QEvent.Type.UpdateRequest and self._needs_mask:  # painted
+        if paints and self._needs_mask:
             self.setMask(self._shape)
         return handled
-
-    def eventFilter(self, watched: QObject, event: QEvent) -> bool:  # noqa: N802
-        # The content of the card changed. Qt would tell this window one round of events later,
-        # and paint the new content in the old size in between.
-        if watched is self.reply and event.type() == QEvent.Type.LayoutRequest:
-            self._arrange()
-        return super().eventFilter(watched, event)
 
     def collapse_to_orb(self) -> None:
         if self._is_collapsed or not self.isVisible():

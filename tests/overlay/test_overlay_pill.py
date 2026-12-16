@@ -187,6 +187,16 @@ def test_confirm_is_inline_and_returns_the_selected_option(pill: Pill, qapp) -> 
     assert question.isHidden()
 
 
+def test_the_bar_paints_nothing_while_nothing_changes(pill: Pill) -> None:
+    pill.begin_response("r1", "answer")
+    pill.finish_response_text("Ankara is the capital of Turkey. " * 40)
+    QTest.qWait(60)
+    watch = Watch(pill)
+    QTest.qWait(60)
+
+    assert watch.painted == {}
+
+
 def test_new_actions_take_the_place_of_the_old_ones_at_once(pill: Pill) -> None:
     pill.set_actions([{"id": "c1", "kind": "click", "label": "Click Send"}])
     old = pill.reply.action_chips["c1"]
