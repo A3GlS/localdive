@@ -13,6 +13,7 @@ import Quartz
 from localdive.actions.macos import MacBackend
 
 COMMAND, SHIFT = Quartz.kCGEventFlagMaskCommand, Quartz.kCGEventFlagMaskShift
+FN = Quartz.kCGEventFlagMaskSecondaryFn
 
 
 @pytest.fixture
@@ -60,6 +61,16 @@ def test_shortcut_carries_its_modifiers(sent: list[Any]) -> None:
 
     held = [bool(Quartz.CGEventGetFlags(event) & COMMAND) for event in sent]
     assert held == [True, True, True, False]
+
+
+@pytest.mark.parametrize("key", ["f9", "down", "page_down", "home", "delete"])
+def test_special_key_release_clears_the_system_fn_flag(sent: list[Any], key: str) -> None:
+    backend = MacBackend()
+
+    backend.key_down(key)
+    backend.key_up(key)
+
+    assert Quartz.CGEventGetFlags(sent[-1]) & FN == 0
 
 
 def test_typed_text_is_the_character_itself(sent: list[Any]) -> None:

@@ -7,7 +7,21 @@ from localdive.safety.killswitch import StoppedError
 
 
 class ConfirmationUnavailable(RuntimeError):
-    """The user has to decide, and nobody can be asked."""
+    """The user has to decide, and nobody can be asked. fix says how to make it possible."""
+
+    def __init__(self, message: str, fix: str = "") -> None:
+        super().__init__(message)
+        self.fix = fix
+
+
+class CommandFailed(RuntimeError):
+    """A command could not be done: what happened, a code, why, and what the user can do."""
+
+    def __init__(self, error: str, code: str, reason: str = "", fix: str = "") -> None:
+        super().__init__(error)
+        self.code = code
+        self.reason = reason
+        self.fix = fix
 
 
 @dataclass(frozen=True)
@@ -34,9 +48,13 @@ def failure(error: Exception, steps: int = 0) -> AgentResult:
     text = str(error) or type(error).__name__
     if isinstance(error, StoppedError):
         return AgentResult(False, "Task stopped", steps, code="stopped")
+    if isinstance(error, CommandFailed):
+        return AgentResult(False, text, steps, error.reason, error.code, error.fix)
     if isinstance(error, ConfirmationUnavailable):
         summary = "localdive needs your answer to go on, and nothing more was done."
-        return AgentResult(False, summary, steps, str(error), "needs_user")
+        return AgentResult(False, summary, steps, str(error), "needs_user", error.fix)
     if isinstance(error, ModelError):
         return AgentResult(False, text, steps, code="model_error", fix=error.fix)
-    return AgentResult(False, text, steps, code="error")
+    # Without the permission of the system there is no mouse, no keyboard and no picture.
+    code = "needs_user" if isinstance(error, PermissionError) else "error"
+    return AgentResult(False, text, steps, code=code)

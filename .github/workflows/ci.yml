@@ -21,6 +21,10 @@ jobs:
       matrix:
         os: [ubuntu-latest, windows-latest, macos-latest]
         python: ["3.11", "3.13"]
+        exclude:
+          - { os: macos-latest, python: "3.11" }
+        include:
+          - { os: macos-15-intel, python: "3.11" }
     steps:
       - uses: actions/checkout@v7
       - name: Install Linux desktop dependencies
@@ -111,7 +115,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        os: [ubuntu-latest, windows-latest, macos-latest]
+        os: [ubuntu-latest, windows-latest, macos-15-intel]
     steps:
       - uses: actions/checkout@v7
       - uses: actions/setup-node@v7

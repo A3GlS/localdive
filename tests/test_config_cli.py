@@ -19,6 +19,7 @@ from localdive.agent.result import AgentResult
 from localdive.config import (
     available_deciders,
     available_profiles,
+    config_path,
     load_config,
     profile_config,
     resolve_decider,
@@ -120,6 +121,31 @@ def test_config_round_trip_and_deep_merge(tmp_path: Path) -> None:
         "partial_interval": 0.6,
     }
     assert loaded["reply"]["voice"] is True
+
+
+def test_voice_doctor_marks_default_microphone(monkeypatch: pytest.MonkeyPatch) -> None:
+    from localdive.voice.audio import Device
+
+    monkeypatch.setattr(cli.importlib.util, "find_spec", lambda name: object())
+    monkeypatch.setattr(
+        "localdive.voice.audio.list_devices",
+        lambda: [
+            Device(0, "USB Mic", 1, 0, 48_000, "Core Audio"),
+            Device(1, "Built-in Mic", 1, 0, 48_000, "Core Audio", True),
+        ],
+    )
+    measured: list[int] = []
+    monkeypatch.setattr(
+        "localdive.voice.audio.measure_latency",
+        lambda device: measured.append(device) or 4.0,
+    )
+
+    checks = list(cli._voice_checks({}))
+
+    microphone = next(check for check in checks if check.name == "Microphone")
+    assert "USB Mic (Core Audio)" in microphone.detail
+    assert "Built-in Mic (Core Audio) [default]" in microphone.detail
+    assert measured == [1]
 
 
 def test_missing_optional_extras_link_the_source_install(
@@ -1008,3 +1034,19 @@ def test_up_does_not_blame_qt_for_a_voice_problem(monkeypatch: pytest.MonkeyPatc
     assert result.exit_code == 1
     assert "voice models are missing: vad-silero" in result.output
     assert "Qt" not in result.output
+
+
+def test_config_path_is_absolute_and_does_not_create_files(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path,
+) -> None:
+    monkeypatch.setattr("localdive.config.user_config_dir", lambda app: str(tmp_path / app))
+
+    result = CliRunner().invoke(cli.app, ["config", "path"])
+
+    assert result.exit_code == 0
+    printed = Path("".join(result.stdout.splitlines()).strip())
+    assert printed.is_absolute()
+    assert printed.name == "config.toml"
+    assert printed == config_path()
+    assert printed.is_relative_to(tmp_path)
+    assert not printed.exists()

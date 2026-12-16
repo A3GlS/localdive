@@ -85,16 +85,19 @@ def wait_until_still(
     deadline = time.monotonic() + timeout_s
     reference = shot = capture()
     since = time.monotonic()
+    samples = 0
     while True:
         if check is not None:
             check()
         now = time.monotonic()
-        if now - since >= still_s or now >= deadline:
+        if now >= deadline or samples >= 2 and now - since >= still_s:
             return shot
         time.sleep(min(0.05, still_s))
         shot = capture()
+        samples += 1
         if difference(reference, shot, box):
             reference, since = shot, time.monotonic()
+            samples = 0
 
 
 def _pixels(box: tuple[int, int, int, int], shot: Shot) -> tuple[int, int, int, int]:

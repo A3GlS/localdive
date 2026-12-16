@@ -1,5 +1,6 @@
 import base64
 import json
+import threading
 from io import BytesIO
 from pathlib import Path
 from typing import Any
@@ -7,6 +8,7 @@ from typing import Any
 import pytest
 from PIL import Image
 
+from localdive.agent.executor import StepResult
 from localdive.agent.loop import AgentLoop, parse_json_calls
 from localdive.agent.tools import tool_names, tool_schemas
 from localdive.events import EventBus
@@ -213,6 +215,40 @@ def test_text_brain_receives_action_results_and_grounder_notes() -> None:
     assert "Grounder notes:\nOK: OK at (10, 20)" in second
 
 
+def test_executor_receives_tolerant_arguments_and_its_result_reaches_history() -> None:
+    class RecordingExecutor:
+        step = 0
+
+        def __init__(self) -> None:
+            self.clicks: list[tuple[str, str, bool]] = []
+
+        def click_on(
+            self, target: str, button: str = "left", double: bool = False
+        ) -> StepResult:
+            self.clicks.append((target, button, double))
+            return StepResult(True, "Clicked the verified Save control.", changed=True)
+
+    brain = FakeBrain(
+        [
+            native(
+                "click",
+                {"target": "Save", "button": None, "double": "false", "extra": "ignored"},
+            ),
+            native("done", {"summary": "Saved"}),
+        ]
+    )
+    brain.vision = False
+    executor = RecordingExecutor()
+    loop, _, _ = make_loop(brain)
+    loop.executor = executor  # type: ignore[assignment]
+
+    result = loop.run("Save the document")
+
+    assert result.ok
+    assert executor.clicks == [("Save", "left", False)]
+    assert "Clicked the verified Save control." in brain.calls[1][0][-1]["content"]
+
+
 def test_a_no_ends_the_task_without_clicking() -> None:
     brain = FakeBrain(
         [
@@ -255,6 +291,30 @@ def test_stop_event_mid_task() -> None:
     assert result.summary == "Task stopped"
     assert result.steps == 1
     assert len(actuator.events) == 1
+
+
+def test_stop_discards_a_late_language_model_answer() -> None:
+    returned = threading.Event()
+    release = threading.Event()
+
+    class BlockingBrain:
+        vision = False
+
+        def step(self, messages: list[dict], tools: list[dict]) -> BrainReply:
+            release.wait(1)
+            returned.set()
+            return native("done", {"summary": "Late"})
+
+    switch = KillSwitch()
+    loop, actuator, _ = make_loop(BlockingBrain(), stop=switch)
+    threading.Timer(0.05, switch.stop).start()
+
+    result = loop.run("Get the document ready")
+
+    assert (result.ok, result.code) == (False, "stopped")
+    assert actuator.events == []
+    assert not returned.is_set()
+    release.set()
 
 
 @pytest.mark.parametrize("target", ["", "   ", None])

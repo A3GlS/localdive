@@ -52,6 +52,7 @@ Click "Save as..."                                   => click Save as...
 Click the "Sign in" link                             => click Sign in link
 click the 'OK' button                                => click OK button
 click Sync now                                       => click Sync now
+Click the Back button at (75, 137)                   => click Back button
 Click Terms and Conditions                           => click Terms and Conditions
 click the second Delete button                       => click second Delete button
 Click the Save button in the toolbar                 => click Save button in the toolbar
@@ -226,6 +227,14 @@ click accept all                                     => click accept all
 scroll down until you see Reviews                    => scroll to Reviews
 open settings, then privacy                          => open settings | click privacy
 open settings, dark mode                             => open settings | click dark mode
+click About                                          => click About
+click the Name field and type Ada into it            => click Name field | type "Ada"
+click the Name field and type "Ada" into it          => click Name field | type "Ada"
+open the editor and write hello in it                => open editor | type "hello"
+Open the calculator and press 7 on it                => open calculator | press 7
+open the File menu and click Save in it              => open File menu | click Save
+click What's new                                     => click What's new
+click What is Python                                 => click What is Python
 """
 
 ENGLISH_NONE = """
@@ -305,6 +314,14 @@ turn up the volume
 choose the second one
 open spotify, play some music
 open the calculator, add 5 and 7
+type hello into it
+type "hello" into it
+type hello there
+click the button in it
+now press the button in it
+click the icon next to it
+click Save in it
+click what is marked
 """
 
 TURKISH = """
@@ -411,6 +428,8 @@ yazı boyutunu nereden değiştiririm                   => point at yazı boyutu
 bana kaydet düğmesini göster                         => point at kaydet düğmesi
 rapor.txt'yi Arşiv'e taşı                            => drag rapor.txt to Arşiv
 Ctrl ve S'ye bas                                     => press ctrl+s
+Arama kutusuna tıkla ve içine kedi yaz               => click Arama kutusu | type "kedi"
+Photo.png'nin yanındaki Aç düğmesine tıkla           => click Photo.png'nin yanındaki Aç düğmesi
 """
 
 TURKISH_NONE = """
@@ -436,6 +455,9 @@ bilgisayarı kapat
 Kaydet ve kapat düğmesine tıkla
 mesajı gönder
 silme
+oraya merhaba yaz
+içindeki düğmeye tıkla
+yanındaki düğmeye tıkla
 """
 
 GERMAN = """
@@ -515,6 +537,7 @@ Scrolle drei Seiten nach unten                       => scroll down 30
 Warte 5 Sekunden und klicke dann auf Weiter          => wait 5 seconds | click Weiter
 Wo kann ich die Sprache ändern?                      => point at Sprache
 Verschiebe bericht.txt in den Ordner Archiv          => drag bericht.txt to Ordner Archiv
+Klicke auf das Namensfeld und tippe Ada hinein       => click Namensfeld | type "Ada"
 """
 
 GERMAN_NONE = """
@@ -533,6 +556,9 @@ Schreibe Hallo an Anna
 Wähle im Menü Datei Speichern
 Schließe alle Fenster
 Lösche die Datei
+Tippe hallo hinein
+Klicke auf den Knopf daneben
+Klicke auf was markiert ist
 """
 
 SPANISH = """
@@ -575,6 +601,7 @@ Selecciona Español en la lista Idioma                => set lista Idioma to "Es
 Pon el volumen al 50 por ciento                      => set volumen to "50"
 ¿Dónde puedo cambiar el idioma?                      => point at idioma
 Mueve informe.txt a la carpeta Archivo               => drag informe.txt to carpeta Archivo
+Haz clic en el campo Nombre y escribe Ada dentro     => click campo Nombre | type "Ada"
 """
 
 SPANISH_NONE = """
@@ -587,6 +614,8 @@ Escribe un correo a Anna
 Abre mi correo
 Envía el mensaje
 Apaga el ordenador
+Escribe hola ahí
+Haz clic en el botón de al lado
 """
 
 FRENCH = """
@@ -629,6 +658,7 @@ Active le Wi-Fi et le Bluetooth                      => turn on Wi-Fi | turn on 
 Mets le volume à 50 %                                => set volume to "50"
 Va en bas de la page                                 => scroll to the bottom
 Ouvre un nouvel onglet                               => press mod+t
+Clique sur le champ Nom et écris Ada dedans          => click champ Nom | type "Ada"
 """
 
 FRENCH_NONE = """
@@ -640,6 +670,8 @@ Bonjour
 Écris un e-mail à Anna
 Ouvre mes téléchargements
 Éteins l'ordinateur
+Écris bonjour dedans
+Clique sur le bouton à côté
 """
 
 ITALIAN = """
@@ -677,6 +709,7 @@ Imposta il volume al 50%                             => set volume to "50"
 Scorri un po' verso il basso                         => scroll down 3
 Dove posso cambiare la lingua?                       => point at lingua
 Sposta rapporto.txt nella cartella Archivio          => drag rapporto.txt to cartella Archivio
+Fai clic sul campo Nome e scrivi Ada dentro          => click campo Nome | type "Ada"
 """
 
 ITALIAN_NONE = """
@@ -687,6 +720,8 @@ Cliccaci sopra
 Ciao
 Seleziona Italiano dall'elenco Lingua
 Spegni il computer
+Scrivi ciao dentro
+Clicca sul pulsante accanto
 """
 
 PORTUGUESE = """
@@ -722,6 +757,7 @@ Selecione Português na lista Idioma                  => set lista Idioma to "Po
 Defina o volume para 50%                             => set volume to "50"
 Role um pouco para baixo                             => scroll down 3
 Onde posso mudar o idioma?                           => point at idioma
+Clique no campo Nome e escreva Ada nele              => click campo Nome | type "Ada"
 """
 
 PORTUGUESE_NONE = """
@@ -732,6 +768,8 @@ Clique nisso
 Olá
 Escreva um e-mail para Anna
 Desligue o computador
+Escreva olá aqui
+Clique no botão ao lado
 """
 
 TABLES = (ENGLISH, TURKISH, GERMAN, SPANISH, FRENCH, ITALIAN, PORTUGUESE)

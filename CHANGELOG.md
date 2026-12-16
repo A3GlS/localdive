@@ -12,6 +12,15 @@ All notable changes to localdive are recorded here. The format follows [Keep a C
 - `--verbose` shows every decision, how a control was found and the seconds per model call. `localdive logs` prints the last run for a bug report.
 - MCP tools describe every argument, report progress, can be cancelled, and answer errors with a reason and a fix.
 - The desktop overlay follows the system language for controls, status text and confirmations, and mirrors its layout for right-to-left languages.
+- `localdive doctor --voice` marks the default microphone (#73, thanks @luckey8031).
+- The install guide explains how to uninstall localdive and which files stay behind (#65, thanks @luckey8031).
+- The architecture guide has a worked example of grounding coordinates (#64, thanks @kanalia7355).
+
+### Changed
+
+- `localdive up --no-voice` also leaves the microphone off unless `--listen` is given, so it starts without the speech models (#74, thanks @luckey8031).
+- The error for an unknown scroll direction names the four that work (#68, thanks @luckey8031).
+- The Japanese README explains the voice controls and local audio privacy more clearly (#53, thanks @suirindo).
 
 ### Changed
 
@@ -31,6 +40,10 @@ All notable changes to localdive are recorded here. The format follows [Keep a C
 - The npm launcher runs on systems with an older Python, names the command that installs uv on your system, and passes Ctrl+C on only once.
 - A `click` with an empty or missing target now returns a tool error before grounding or input (#51, thanks @Pybsama).
 - The language-model planner takes a fresh screenshot after each typing attempt, so a repeated `type_text` no longer enters the text twice (#40, thanks @Erfouni).
+
+### Tests
+
+- New tests cover provider deduplication on a shared port, vLLM discovery, incomplete grounding JSON and Holo box mapping (#52, #54, thanks @Pybsama), and the HTTP server's loopback check, the card checksum boundary, event unsubscribe and the config path (#66, #67, #70, #71, thanks @luckey8031).
 
 ## [0.1.0] - 2026-12-15
 
