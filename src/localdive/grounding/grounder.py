@@ -16,6 +16,7 @@ from localdive.perception.windows import Window
 from localdive.providers.openai_compat import vision_message
 
 ANSWER_TOKENS = 128
+MAX_SIDE = 1920  # small controls get lost at 1280: 80 % hits instead of 88 % with deixis-4b
 _COORDINATES = re.compile(
     r"[\s,]*(?:\b(?:located\s+)?(?:at|near|around)\s+)?(?:\b(?:coordinates?|position|point|pixels?)\s*:?\s*)?"
     r"(?:[(\[]\s*(?:x\s*[=:]\s*)?\d+(?:\.\d+)?\s*,\s*(?:y\s*[=:]\s*)?\d+(?:\.\d+)?"
@@ -69,7 +70,7 @@ def close_up(shot: Shot, box: tuple[int, int, int, int]) -> Shot | None:
 
 
 class VLMLocator:
-    def __init__(self, brain: Brain, adapter: Adapter, max_side: int = 1280) -> None:
+    def __init__(self, brain: Brain, adapter: Adapter, max_side: int = MAX_SIDE) -> None:
         self.brain = brain
         self.adapter = adapter
         self.max_side = max_side
