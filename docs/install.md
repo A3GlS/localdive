@@ -44,6 +44,16 @@ The npm launcher runs the pinned GitHub release wheel with the `all` extra.
 
 The `all` extra includes the PySide6 overlay, sherpa-onnx voice support, sounddevice and the platform frameworks. The base package includes the CLI, MCP server, local runtime clients, screen capture, actions and agent loop.
 
+## Uninstall
+
+If you installed localdive with uv, remove the tool with:
+
+```sh
+uv tool uninstall localdive
+```
+
+Uninstalling the tool may leave your local files behind. If you want to remove them too, check the user config directory for `config.toml`, the user data directory for `actions.jsonl` (the default action log), and the platformdirs cache under `localdive/models` for downloaded voice models. Run `localdive config path` **before uninstalling** to find the exact config location on your system. See [Local files](architecture.md#local-files) for what each directory contains. Delete only the files you no longer need.
+
 ## Set up models
 
 Start Ollama before using a default profile. Review the profile and exact `ollama pull` commands that localdive recommends:

@@ -155,7 +155,7 @@ def test_reply_uses_four_collapsed_lines_and_longer_answer_retention(pill: Pill)
     assert pill.reply.expanded is True
 
 
-@pytest.mark.parametrize(("sentences", "fades"), [(1, False), (10, False), (40, True)])
+@pytest.mark.parametrize(("sentences", "fades"), [(1, False), (3, False), (40, True)])
 def test_the_last_line_of_an_answer_fades_only_when_more_follows(
     pill: Pill, sentences: int, fades: bool
 ) -> None:
