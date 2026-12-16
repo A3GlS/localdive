@@ -192,13 +192,41 @@ def test_escape_stops_only_when_it_is_pressed_twice(user: User) -> None:
     assert user.press("esc", times=2) == ["released", "released"]
 
 
+class Events:
+    """What the session published so far, by kind."""
+
+    def __init__(self, session: Any) -> None:
+        from localdive.session.events import Event
+
+        self._queue: queue.SimpleQueue[Event] = session.bus.subscribe()
+        self._got: list[Event] = []
+
+    def of(self, kind: str) -> list[dict[str, Any]]:
+        with contextlib.suppress(queue.Empty):
+            while True:
+                self._got.append(self._queue.get_nowait())
+        return [event.data for event in self._got if event.type == kind]
+
+
+def another_program(user: User) -> GlobalHotkeys:
+    """Holds the two default shortcuts, like any other program could."""
+    other = GlobalHotkeys(on_ptt_press=user.hears("first"), on_textbox=user.hears("first"))
+    assert other.start() == []
+    return other
+
+
+MOVED = {
+    "push_to_talk": "ctrl+alt+shift+space",
+    "text_box": "ctrl+shift+space",
+    "stop": "escape",
+}
+
+
 def test_the_session_tells_which_keys_work_once_the_defaults_are_taken(user: User) -> None:
     """The tray shows what the session publishes: the keys that work and what was replaced."""
     from localdive.session.duplex import DuplexSession
-    from localdive.session.events import Event
 
-    first = GlobalHotkeys(on_ptt_press=user.hears("first"), on_textbox=user.hears("first"))
-    assert first.start() == []
+    first = another_program(user)
     session = DuplexSession(
         backend=IdleBackend(), voice=SilentVoice(), listen_mode="push_to_talk", reply_voice=False
     )
@@ -208,45 +236,75 @@ def test_the_session_tells_which_keys_work_once_the_defaults_are_taken(user: Use
         on_textbox=user.hears("bar"),
         on_stop=user.hears("stop"),
     )
-    seen: queue.SimpleQueue[Event] = session.bus.subscribe()
+    seen = Events(session)
     session.start()
-    news = keys.start()
-    session.set_shortcuts(keys.active, news)  # the bar does this after start()
-    got: list[Event] = []
-
-    def of(kind: str) -> list[dict[str, Any]]:
-        with contextlib.suppress(queue.Empty):
-            while True:
-                got.append(seen.get_nowait())
-        return [event.data for event in got if event.type == kind]
+    session.set_shortcuts(keys.active, keys.start())  # the bar does this after start()
 
     def settled() -> bool:
-        return bool(of("shortcuts")) and of("session.state")[-1]["voice"] == "ready"
+        return bool(seen.of("shortcuts")) and seen.of("session.state")[-1]["voice"] == "ready"
+
+    def listened() -> bool:
+        return [state["listening"] for state in seen.of("session.state")][-2:] == [True, False]
 
     try:
         assert user.until(settled)
-        assert of("shortcuts") == [
-            {
-                "push_to_talk": "ctrl+alt+shift+space",
-                "text_box": "ctrl+shift+space",
-                "stop": "escape",
-            }
-        ]
-        assert [(notice["code"], notice["values"]["new"]) for notice in of("notice")] == [
+        assert seen.of("shortcuts") == [MOVED]
+        assert [(notice["code"], notice["values"]["new"]) for notice in seen.of("notice")] == [
             ("hotkey_replaced", "ctrl+alt+shift+space"),
             ("hotkey_replaced", "ctrl+shift+space"),
         ]
         # The keys that took the place of the taken ones reach the session.
-        assert user.press(keys.active["push_to_talk"]) == ["released"]
-
-        def listened() -> bool:
-            return [state["listening"] for state in of("session.state")][-2:] == [True, False]
-
-        assert user.until(listened)
-        assert user.press(keys.active["text_box"]) == ["bar", "released"]
-        assert user.press("esc", times=2) == ["released", "stop", "released"]
         assert user.press("ctrl+alt+space") == ["first", "released"]  # still the first program's
+        assert user.press(MOVED["push_to_talk"]) == ["released"]
+        assert user.until(listened)
+        assert user.press(MOVED["text_box"]) == ["bar", "released"]
+        assert user.press("esc", times=2) == ["released", "stop", "released"]
     finally:
         keys.stop()
         session.stop()
+        first.stop()
+
+
+def test_localdive_up_opens_its_bar_with_the_key_it_moved_to(
+    user: User, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """The real bar of localdive up: another program has both default keys."""
+    from localdive.actions.input import PynputActuator
+    from localdive.config import load_config
+    from localdive.overlay import app as overlay_app
+    from localdive.session import duplex
+
+    first = another_program(user)
+    session = duplex.create_local_session(
+        load_config(), listen_mode="off", reply_voice=False, can_ask=False
+    )
+    seen = Events(session)
+    start = GlobalHotkeys.start
+
+    def start_and_tell(keys: GlobalHotkeys) -> list[Any]:
+        news = start(keys)
+        session.set_shortcuts(keys.active, news)  # the bar does this after start()
+        return news
+
+    monkeypatch.setattr(GlobalHotkeys, "start", start_and_tell)
+    bar = overlay_app.OverlayApp(session, hotkey_settings={})
+    try:
+        bar.start()
+        assert user.until(lambda: seen.of("shortcuts") == [MOVED])
+        assert user.until(lambda: bar.pill.is_collapsed)  # nobody used it yet
+        # The key that another program has does not open this bar.
+        assert user.press("ctrl+alt+l") == ["first", "released"]
+        assert bar.pill.is_collapsed
+        presses = 0
+        while bar.pill.is_collapsed and presses < 2:  # today a folded bar is hidden first
+            presses += 1
+            assert user.press(MOVED["text_box"]) == ["released"]
+        print("presses on the key of the bar:", presses)
+        assert not bar.pill.is_collapsed
+        keyboard = PynputActuator()
+        keyboard.type_text("hello")
+        keyboard.press_keys(["enter"])
+        assert user.until(lambda: [text["text"] for text in seen.of("input_text")] == ["hello"])
+    finally:
+        bar.close()
         first.stop()
