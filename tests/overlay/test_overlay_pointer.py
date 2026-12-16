@@ -1,9 +1,12 @@
+import sys
+from types import SimpleNamespace
+
 import pytest
 from PySide6.QtCore import QPoint, QRect, Qt
 from PySide6.QtGui import QGuiApplication
 
 from localdive.overlay import theme
-from localdive.overlay.pointer import PointerLayer, PointerOverlay
+from localdive.overlay.pointer import PointerLayer, PointerOverlay, exclude_from_capture
 
 
 class FakeScreen:
@@ -96,6 +99,8 @@ def test_every_mark_comes_to_the_front_on_x11_only(
 ) -> None:
     """Nothing else keeps an unmanaged window on top. On macOS raising would take the focus."""
     monkeypatch.setattr(QGuiApplication, "platformName", staticmethod(lambda: platform))
+    # The window is offscreen whatever the name says, so it has no native window to protect.
+    monkeypatch.setattr("localdive.overlay.pointer.exclude_from_capture", lambda widget: False)
     raised: list[bool] = []
     monkeypatch.setattr(PointerLayer, "raise_", lambda self: raised.append(self.isVisible()))
     layer = PointerLayer(screens[0])
@@ -125,3 +130,15 @@ def test_hide_for_capture_restores_only_visible_layers(overlay: PointerOverlay) 
 
     assert visible is not None and visible.isVisible()
     assert not overlay.layers[0].isVisible()
+
+
+def test_without_native_windows_no_number_is_used_as_an_address(qapp, monkeypatch) -> None:
+    used = []
+    monkeypatch.setattr(sys, "platform", "darwin")
+    fake = SimpleNamespace(objc_object=lambda c_void_p: used.append(c_void_p))
+    monkeypatch.setitem(sys.modules, "objc", fake)
+    monkeypatch.setitem(sys.modules, "AppKit", SimpleNamespace(NSWindowSharingNone=0))
+    monkeypatch.setattr(QGuiApplication, "platformName", lambda: "offscreen")
+
+    assert exclude_from_capture(SimpleNamespace(winId=lambda: 7)) is False
+    assert used == []
