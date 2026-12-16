@@ -1,9 +1,17 @@
 from typing import Any
 
+import httpx
+
+from localdive.config import CONTEXTS
 from localdive.interfaces import Brain
 from localdive.providers.detect import RuntimeInfo, detect_runtimes
 from localdive.providers.ollama import OllamaBrain, OllamaClient
-from localdive.providers.openai_compat import ModelEvent, OpenAICompatBrain, ProviderError
+from localdive.providers.openai_compat import (
+    ModelEvent,
+    OpenAICompatBrain,
+    ProviderError,
+    vision_message,
+)
 
 RUNTIME_URLS = {
     "ollama": "http://127.0.0.1:11434",
@@ -15,7 +23,11 @@ RUNTIME_URLS = {
 
 
 def make_brain(
-    settings: dict[str, Any], *, role: str = "brain", on_event: ModelEvent | None = None
+    settings: dict[str, Any],
+    *,
+    role: str = "brain",
+    on_event: ModelEvent | None = None,
+    transport: httpx.BaseTransport | None = None,
 ) -> Brain:
     """Build the client for one configured model. role is brain, eyes or decider."""
     model = settings.get("model")
@@ -34,10 +46,11 @@ def make_brain(
     options: dict[str, Any] = {
         "role": role,
         "vision": bool(settings.get("vision", True)),
-        "context": int(settings.get("context", 4096 if role == "eyes" else 8192)),
+        "context": int(settings.get("context", CONTEXTS[role])),
         "timeout": float(settings.get("timeout", 60.0)),
         "load_timeout": float(settings.get("load_timeout", 600.0)),
         "on_event": on_event,
+        "transport": transport,
     }
     if runtime == "ollama":
         return OllamaBrain(base_url, str(model), **options)
@@ -54,4 +67,5 @@ __all__ = [
     "RuntimeInfo",
     "detect_runtimes",
     "make_brain",
+    "vision_message",
 ]

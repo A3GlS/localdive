@@ -16,6 +16,7 @@ from localdive.providers.openai_compat import (
     parse_tool_call,
     request_errors,
     strip_reasoning,
+    token_table,
 )
 
 ProgressCallback = Callable[[dict[str, Any]], None]
@@ -124,6 +125,25 @@ class OllamaBrain:
         return BrainReply(
             content=content or None, tool_calls=message.get("tool_calls") or [], raw=data
         )
+
+    def first_token(self, prompt: list[dict] | str) -> dict[str, float]:
+        """Log probabilities of the 20 likeliest first tokens. A string is sent as it is."""
+        self.load()
+        payload = self._payload([], 1)
+        if isinstance(prompt, str):
+            del payload["messages"]
+            payload.update(prompt=prompt, raw=True)
+        else:
+            payload["messages"] = _native_messages(prompt)
+        path = "generate" if isinstance(prompt, str) else "chat"
+        payload.update(logprobs=True, top_logprobs=20)
+        started = time.monotonic()
+        with self._errors(f"waiting for {self.model} to answer", self.timeout):
+            response = self._client.post(f"{self.base_url}/api/{path}", json=payload)
+            response.raise_for_status()
+            table = token_table(response.json().get("logprobs"))
+        self._emit("call", time.monotonic() - started)
+        return table
 
     def stream(self, messages: list[dict], tools: list[dict]) -> Iterator[str]:
         """Yield the text of the answer while it is written."""

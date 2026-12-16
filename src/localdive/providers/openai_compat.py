@@ -34,6 +34,16 @@ def json_text(text: str) -> str:
     return text[start : start + length]
 
 
+def token_table(logprobs: Any) -> dict[str, float]:
+    """The first token's alternatives from any server's logprobs, empty when there are none."""
+    if isinstance(logprobs, dict):
+        logprobs = logprobs.get("content") or logprobs.get("top_logprobs")
+    first = logprobs[0] if isinstance(logprobs, list) and logprobs else {}
+    if "top_logprobs" not in first:  # The older completions format maps token to value.
+        return {token: value for token, value in first.items() if isinstance(value, float)}
+    return {entry["token"]: entry["logprob"] for entry in first["top_logprobs"] or []}
+
+
 def _ask_for_json(messages: list[dict], response_format: dict[str, Any]) -> list[dict]:
     """Replace a schema the server does not know with an instruction."""
     schema = json.dumps(response_format["json_schema"]["schema"])
@@ -235,6 +245,24 @@ class OpenAICompatBrain:
         self._emit("call", time.monotonic() - started)
         return BrainReply(content=content or None, tool_calls=tool_calls, raw=data)
 
+    def first_token(self, prompt: list[dict] | str) -> dict[str, float]:
+        """Log probabilities of the likeliest first tokens, empty when the server has none.
+
+        A string is sent as it is, without the chat template of the model.
+        """
+        self.load()
+        started = time.monotonic()
+        with self._errors(f"waiting for {self.model} to answer", self.timeout):
+            if isinstance(prompt, str):
+                body = {"model": self.model, "prompt": prompt, "temperature": 0}
+                data = self._post({**body, "max_tokens": 1, "logprobs": 20}, path="completions")
+            else:
+                body = {"logprobs": True, "top_logprobs": 20}
+                data = self._post({**self._payload(prompt, 1), **body})
+            table = token_table(data["choices"][0].get("logprobs"))
+        self._emit("call", time.monotonic() - started)
+        return table
+
     def stream(self, messages: list[dict], tools: list[dict]) -> Iterator[str]:
         """Yield the text of the answer while it is written."""
         self.load()
@@ -245,7 +273,9 @@ class OpenAICompatBrain:
         started = time.monotonic()
         with (
             self._errors(f"waiting for {self.model} to answer", self.timeout),
-            self._client.stream("POST", self._chat_url, json=payload) as response,
+            self._client.stream(
+                "POST", f"{self.base_url}/chat/completions", json=payload
+            ) as response,
         ):
             if response.is_error:
                 response.read()
@@ -259,10 +289,6 @@ class OpenAICompatBrain:
                     yield content
         self._emit("call", time.monotonic() - started)
 
-    @property
-    def _chat_url(self) -> str:
-        return f"{self.base_url}/chat/completions"
-
     def _payload(self, messages: list[dict], max_tokens: int | None) -> dict[str, Any]:
         optional = {k: v for k, v in _NO_REASONING.items() if k not in self._rejected}
         return {
@@ -273,7 +299,12 @@ class OpenAICompatBrain:
             **optional,
         }
 
-    def _post(self, payload: dict[str, Any], timeout: httpx.Timeout | None = None) -> Any:
+    def _post(
+        self,
+        payload: dict[str, Any],
+        timeout: httpx.Timeout | None = None,
+        path: str = "chat/completions",
+    ) -> Any:
         """Send a request. A field the server names as unknown is left out from then on."""
         while True:
             for name in self._rejected & payload.keys():
@@ -281,7 +312,7 @@ class OpenAICompatBrain:
                     payload["messages"] = _ask_for_json(payload["messages"], payload[name])
                 del payload[name]
             response = self._client.post(
-                self._chat_url, json=payload, timeout=timeout or self._client.timeout
+                f"{self.base_url}/{path}", json=payload, timeout=timeout or self._client.timeout
             )
             if response.status_code in (400, 422):
                 refused = [k for k in _OPTIONAL if k in payload and k in response.text]
