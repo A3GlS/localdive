@@ -80,12 +80,15 @@ class VoiceSetup:
     ) -> None:
         """Get the missing models. on_model reports the bytes of each one."""
         for info in self.missing(parts):
-            event = {"role": "reply" if info.kind == "tts" else "listen", "model": info.name}
+            role = "listen" if info.kind in {"stt", "vad"} else "reply"
+            event = {"role": role, "model": info.name}
 
             def progress(
                 key: str, done: int, total: int | None, event: dict[str, Any] = event
             ) -> None:
                 on_model({**event, "phase": "download", "done": done, "total": total})
+                if done == total:
+                    on_model({**event, "phase": "unpacking"})
 
             try:
                 models.ensure_model(info.key, progress=progress)

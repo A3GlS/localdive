@@ -594,6 +594,8 @@ def test_a_confirmation_can_be_clicked_and_a_cancel_closes_it() -> None:
         session.cancel()
         assert wait_for(lambda: log.statuses() == ["completed", "cancelled"])
         assert wait_for(lambda: backend.choices == ["Allow", ""])
+        assert wait_for(lambda: len(log.of("confirm.closed")) == 2)
+        assert [data["choice"] for data in log.of("confirm.closed")] == ["Allow", ""]
 
 
 def test_a_yes_from_before_the_question_does_not_confirm_anything() -> None:

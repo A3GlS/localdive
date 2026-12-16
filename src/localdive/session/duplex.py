@@ -683,6 +683,7 @@ class DuplexSession:
     def _drop_question(self, question: _Question) -> None:
         if question in self._questions:
             self._questions.remove(question)
+            self._publish("confirm.closed", response_id=question.id, choice=question.choice)
 
     def _open_question(self, began: float) -> _Question | None:
         """The question that text can answer. What was said before it appeared does not count."""
@@ -779,10 +780,11 @@ def create_local_session(
     from localdive import api
     from localdive.session.backend import LocalBackend
 
+    runtime = api._get_runtime()
     listen, reply = config.get("listen", {}), config.get("reply", {})
     return DuplexSession(
-        backend=LocalBackend(api._get_runtime()),
-        voice=VoiceSetup(config),
+        backend=LocalBackend(runtime),
+        voice=runtime.get_voice(),
         listen_mode=listen_mode or str(listen.get("mode", "always")),
         barge_in=str(listen.get("barge_in", "auto")),
         reply_voice=bool(reply.get("voice", True)) if reply_voice is None else reply_voice,
