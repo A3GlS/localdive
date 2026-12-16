@@ -14,6 +14,7 @@ from contextlib import contextmanager
 from dataclasses import dataclass
 from typing import Any, TextIO
 
+import httpx
 import typer
 
 from localdive import __version__, api
@@ -28,10 +29,10 @@ from localdive.config import (
 from localdive.interfaces import Point
 from localdive.providers.detect import detect_runtimes
 from localdive.report import (
-    RunLog,
     describe_error,
     failure,
     log_path,
+    logged_run,
     print_events,
     use_safe_output,
 )
@@ -255,13 +256,11 @@ EXIT_CODES = {
 }
 
 
-def _exit_with_error(result: dict[str, Any], log: RunLog | None = None) -> None:
+def _exit_with_error(result: dict[str, Any]) -> None:
     if result.get("ok"):
         return
     for line in failure(result):
         typer.echo(line, err=True)
-        if log is not None:
-            log.write(line)
     raise typer.Exit(EXIT_CODES.get(str(result.get("code")), 1))
 
 
@@ -408,19 +407,6 @@ def _echo_target_box(box: Any) -> None:
         typer.echo(f"Target box: {tuple(box)}")
 
 
-def _start_report(
-    runtime: api.Runtime, config: dict[str, Any], request: str, verbose: bool
-) -> RunLog | None:
-    print_events(runtime.bus, typer.echo, verbose=verbose)
-    try:
-        log = RunLog(log_path(), request, config)
-    except OSError as error:
-        typer.echo(f"This run is not logged: {describe_error(error)}", err=True)
-        return None
-    log.attach(runtime.bus)
-    return log
-
-
 def _ask_terminal(prompt: str) -> bool:
     try:
         return input(f"{prompt} [y/N]: ").strip().lower() in {"y", "yes"}
@@ -458,16 +444,20 @@ def _run_task(
     """Run one request with live output. Returns whether a pointer could be drawn."""
     api.configure(config)
     runtime = api._get_runtime()
-    log = _start_report(runtime, config, request, verbose)
+    print_events(runtime.bus, typer.echo, verbose=verbose)
     said: list[str] = []
     runtime.bus.on("say", lambda **data: said.append(str(data.get("text"))))
     had_overlay = runtime.overlay is not None
     temporary = None if had_overlay else _attach_temporary_overlay(runtime)
     finished = False
     try:
-        with _stop_on_interrupt(), api._with_task_confirmer(_terminal_confirm):
+        with (
+            _stop_on_interrupt(),
+            api._with_task_confirmer(_terminal_confirm),
+            logged_run(runtime.bus, request, config),
+        ):
             result = api.run_task(request, mode=mode, max_steps=int(config.get("max_steps", 25)))
-        _exit_with_error(result, log)
+        _exit_with_error(result)
         summary = str(result.get("summary") or "Done")
         if summary not in said:
             typer.echo(summary)
@@ -539,15 +529,15 @@ def point(
     config = _task_config(profile, None, dry_run, yolo)
     api.configure(config)
     runtime = api._get_runtime()
-    log = _start_report(runtime, config, f"point at {what}", verbose)
+    print_events(runtime.bus, typer.echo, verbose=verbose)
     had_overlay = runtime.overlay is not None
     temporary = _attach_temporary_overlay(runtime) if not had_overlay else None
     finished = False
     try:
         typer.echo(f"Locating {what}")
-        with _stop_on_interrupt():
+        with _stop_on_interrupt(), logged_run(runtime.bus, f"point at {what}", config):
             result = api.locate(what)
-        _exit_with_error(result, log)
+        _exit_with_error(result)
         box = result.get("box")
         located = Point(
             int(result["x"]),
@@ -579,13 +569,22 @@ def logs() -> None:
 
 @app.command()
 def mcp(
-    http: str | None = typer.Option(None, "--http"),
-    allow_risky: bool = typer.Option(False, "--allow-risky"),
+    http: str | None = typer.Option(
+        None, "--http", help="Serve HTTP on this loopback address, for example 127.0.0.1:8765."
+    ),
+    allow_risky: bool = typer.Option(
+        False, "--allow-risky", help="Do risky actions without asking."
+    ),
 ) -> None:
     """Run the MCP server on stdio or loopback HTTP."""
     from localdive.mcp_server import main
 
-    main(http, allow_risky)
+    try:
+        main(http, allow_risky)
+    except ValueError as error:
+        raise typer.BadParameter(str(error), param_hint="--http") from None
+    except KeyboardInterrupt:
+        raise typer.Exit(EXIT_CODES["stopped"]) from None
 
 
 def system_ram_gb() -> float:
@@ -915,9 +914,36 @@ def models_list() -> None:
         typer.echo(f"Installed at {runtime.runtime}: {', '.join(runtime.models) or 'no models'}")
 
 
+def _pull_voice(config: dict[str, Any]) -> None:
+    from localdive.voice import models
+
+    listen, reply = config.get("listen", {}), config.get("reply", {})
+    keys = [
+        str(listen.get("model") or models.DEFAULT_STT),
+        models.DEFAULT_VAD,
+        str(reply.get("model") or models.DEFAULT_TTS),
+    ]
+    for info in models.missing(keys):
+        typer.echo(f"Downloading {info.name} ({models.format_size(info.size)})")
+        try:
+            models.ensure_model(info.key)
+        except (models.ModelError, OSError, httpx.HTTPError) as error:
+            typer.echo(f"Failed: {info.name}: {describe_error(error)}", err=True)
+            typer.echo(
+                "Fix: Check the connection and the free disk space, then try again.", err=True
+            )
+            raise typer.Exit(1) from None
+    typer.echo("The speech models are installed.")
+
+
 @models_app.command("pull")
-def models_pull(profile: str) -> None:
-    """Install and select every model in a profile."""
+def models_pull(
+    profile: str = typer.Argument(help="A profile name, or voice for the speech models."),
+) -> None:
+    """Install and select every model in a profile, or install the speech models."""
+    if profile == "voice":
+        _pull_voice(load_config())
+        return
     _pull_models(profile)
     save_config(profile_config(profile))
     typer.echo(f"Installed and selected {profile}")

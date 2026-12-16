@@ -13,7 +13,7 @@ import pytest
 from click import unstyle
 from typer.testing import CliRunner
 
-from localdive import api, cli
+from localdive import api, cli, report
 from localdive.config import (
     available_deciders,
     available_profiles,
@@ -33,6 +33,7 @@ from localdive.session.events import EventBus as SessionEventBus
 def run_log(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Path:
     path = tmp_path / "last-run.log"
     monkeypatch.setattr(cli, "log_path", lambda: path)
+    monkeypatch.setattr(report, "log_path", lambda: path)
     return path
 
 
@@ -967,3 +968,32 @@ def test_an_answer_is_printed_once(monkeypatch: pytest.MonkeyPatch) -> None:
     fake_task(monkeypatch, answer)
 
     assert CliRunner().invoke(cli.app, ["run", "What is open?"]).output.count("Mousepad") == 1
+
+
+def test_models_pull_voice_installs_only_what_is_missing(monkeypatch: pytest.MonkeyPatch) -> None:
+    from localdive.voice import models
+
+    pulled: list[str] = []
+    missing = [models.get(models.DEFAULT_VAD)]
+    monkeypatch.setattr(models, "missing", lambda keys: missing)
+    monkeypatch.setattr(models, "ensure_model", pulled.append)
+    monkeypatch.setattr(cli, "save_config", lambda config: pytest.fail("the profile stays"))
+
+    result = CliRunner().invoke(cli.app, ["models", "pull", "voice"])
+
+    assert result.exit_code == 0
+    assert pulled == [models.DEFAULT_VAD]
+    assert "Downloading" in result.output
+
+
+def test_missing_voice_says_what_is_missing(monkeypatch: pytest.MonkeyPatch) -> None:
+    from localdive.voice import models
+
+    monkeypatch.setattr(report.importlib.util, "find_spec", lambda name: None)
+    assert "voice extra" in report.missing_voice("reply", {})
+
+    monkeypatch.setattr(report.importlib.util, "find_spec", lambda name: object())
+    monkeypatch.setattr(models, "missing", lambda keys: [models.get(key) for key in keys])
+    text = report.missing_voice("listen", {})
+    assert models.get(models.DEFAULT_STT).name in text
+    assert "localdive models pull voice" in text
