@@ -1,5 +1,4 @@
 import base64
-import subprocess
 from io import BytesIO
 
 import pytest
@@ -7,6 +6,7 @@ from PIL import Image
 
 from localdive.perception import screen
 from localdive.perception.screen import MSSScreen, downscale, png_base64
+from localdive.perception.windows import NoWindows, Window
 
 
 class FakeCapture:
@@ -67,26 +67,25 @@ def test_png_base64_round_trip() -> None:
     assert decoded.format == "PNG"
 
 
-def test_linux_active_window(monkeypatch: pytest.MonkeyPatch) -> None:
-    monkeypatch.setattr(screen.sys, "platform", "linux")
-    monkeypatch.setattr(screen.shutil, "which", lambda name: "/usr/bin/xprop")
-    outputs = iter(
-        [
-            subprocess.CompletedProcess(
-                [],
-                0,
-                stdout="_NET_ACTIVE_WINDOW(WINDOW): window id # 0x1200007\n",
-            ),
-            subprocess.CompletedProcess(
-                [],
-                0,
-                stdout='WM_NAME(STRING) = "Editor"\nWM_CLASS(STRING) = "editor", "Code"\n',
-            ),
-        ]
-    )
-    monkeypatch.setattr(screen.subprocess, "run", lambda *args, **kwargs: next(outputs))
+def test_active_window_is_the_window_to_work_in(monkeypatch: pytest.MonkeyPatch) -> None:
+    class FakeWindows:
+        def target(self) -> Window | None:
+            return Window(7, "Letter", "Editor", 12)
 
-    info = screen.active_window()
+    monkeypatch.setattr(screen, "make_windows", FakeWindows)
 
-    assert info.title == "Editor"
-    assert info.app == "Code"
+    assert screen.active_window() == screen.WindowInfo(title="Letter", app="Editor")
+
+
+def test_active_window_is_empty_when_no_window_can_be_read(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    class LostDisplay:
+        def target(self) -> Window | None:
+            raise OSError("the connection was lost")
+
+    monkeypatch.setattr(screen, "make_windows", lambda: NoWindows("no display"))
+    assert screen.active_window() == screen.WindowInfo()
+
+    monkeypatch.setattr(screen, "make_windows", LostDisplay)
+    assert screen.active_window() == screen.WindowInfo()

@@ -2,10 +2,10 @@
 
 from __future__ import annotations
 
-import ctypes
+import sys
 import time
 from collections.abc import Callable
-from pathlib import PureWindowsPath
+from concurrent.futures import ThreadPoolExecutor
 from typing import Any
 
 from localdive.a11y.base import (
@@ -13,10 +13,10 @@ from localdive.a11y.base import (
     TraversalBudget,
     clean_name,
     keep_element,
-    map_box,
     normalize_role,
 )
 from localdive.a11y.types import Element, Snapshot
+from localdive.perception.windows import Window, WindowSource, make_windows
 
 _CHECKED_ROLES = {"checkbox", "radio", "switch"}
 _VALUE_ROLES = {"combobox", "slider", "textbox"}
@@ -37,71 +37,64 @@ _CACHE_PATTERNS = (
 
 
 def _load_uia() -> tuple[Any, Any]:
+    sys.coinit_flags = 0  # type: ignore[attr-defined]  # comtypes reads it when it is imported
+    import comtypes
     from comtypes import client
 
+    comtypes.CoInitializeEx(comtypes.COINIT_MULTITHREADED)
     definitions = client.GetModule("UIAutomationCore.dll")
-    automation = client.CreateObject("CUIAutomation", interface=definitions.IUIAutomation)
+    automation = client.CreateObject(
+        definitions.CUIAutomation8, interface=definitions.IUIAutomation2
+    )
+    # A program that hangs may hold up one call, never the whole snapshot.
+    automation.ConnectionTimeout = automation.TransactionTimeout = 1000
     return automation, definitions
 
 
-def _load_user32() -> Any:
-    user32 = ctypes.windll.user32
-    user32.GetForegroundWindow.restype = ctypes.c_void_p
-    return user32
-
-
 class UiaSource:
-    """Read the foreground window's cached UI Automation control view."""
+    """Read a window's cached UI Automation control view."""
 
     def __init__(
         self,
-        automation: Any | None = None,
-        definitions: Any | None = None,
-        user32: Any | None = None,
+        windows: WindowSource | None = None,
         *,
-        origin: tuple[int, int] = (0, 0),
-        scale: float = 1.0,
         clock: Callable[[], float] | None = None,
     ) -> None:
-        if automation is None or definitions is None:
-            automation, definitions = _load_uia()
-        self._automation = automation
-        self._definitions = definitions
-        self._user32 = _load_user32() if user32 is None else user32
-        self._origin = origin
-        self._scale = scale
+        self._windows = windows or make_windows()
         self._clock = clock or time.monotonic
+        # UI Automation must not be called from a thread that owns windows, so it gets its own.
+        self._worker = ThreadPoolExecutor(1, "uia")
+        self._automation, self._definitions = self._worker.submit(_load_uia).result()
 
-    def snapshot(self, max_elements: int = 200, timeout_s: float = 1.5) -> Snapshot:
+    def snapshot(
+        self,
+        max_elements: int = 200,
+        timeout_s: float = 1.5,
+        window: Window | None = None,
+    ) -> Snapshot:
+        window = window or self._windows.target()
+        if window is None:
+            return Snapshot(app="", window="", elements=(), source="uia", note="no window is open")
         try:
-            hwnd = self._user32.GetForegroundWindow()
-            if not hwnd:
-                return Snapshot(
-                    app="", window="", elements=(), source="uia", note="no foreground window"
-                )
-            cache = self._cache_request()
-            root = self._automation.ElementFromHandleBuildCache(hwnd, cache)
-            window_name = clean_name(root.CachedName)
-            app_name = self._app_name(hwnd)
-            budget = TraversalBudget(max_elements, timeout_s, self._clock)
-            elements, note = self._walk(root, cache, budget)
+            elements, note = self._worker.submit(
+                self._read, window, TraversalBudget(max_elements, timeout_s, self._clock)
+            ).result()
         except Exception as exc:
-            return Snapshot(
-                app="",
-                window="",
-                elements=(),
-                source="uia",
-                note=f"UI Automation snapshot failed: {exc}",
-            )
+            elements, note = [], f"UI Automation snapshot failed: {exc}"
         if not elements and not note:
             note = "no actionable elements"
         return Snapshot(
-            app=app_name,
-            window=window_name,
+            app=window.app,
+            window=clean_name(window.title),
             elements=tuple(elements),
             source="uia",
             note=note,
         )
+
+    def _read(self, window: Window, budget: TraversalBudget) -> tuple[list[Element], str]:
+        cache = self._cache_request()
+        root = self._automation.ElementFromHandleBuildCache(window.id, cache)
+        return self._walk(root, cache, budget)
 
     def _cache_request(self) -> Any:
         cache = self._automation.CreateCacheRequest()
@@ -152,15 +145,11 @@ class UiaSource:
         enabled = bool(node.CachedIsEnabled)
         focused = bool(node.CachedHasKeyboardFocus)
         rectangle = node.CachedBoundingRectangle
-        box = map_box(
-            (
-                rectangle.left,
-                rectangle.top,
-                rectangle.right - rectangle.left,
-                rectangle.bottom - rectangle.top,
-            ),
-            self._origin,
-            self._scale,
+        box = (
+            rectangle.left,
+            rectangle.top,
+            rectangle.right - rectangle.left,
+            rectangle.bottom - rectangle.top,
         )
         if not keep_element(
             role,
@@ -210,11 +199,3 @@ class UiaSource:
             if selected is not None:
                 return bool(selected)
         return None
-
-    def _app_name(self, hwnd: int) -> str:
-        try:
-            buffer = ctypes.create_unicode_buffer(1024)
-            length = self._user32.GetWindowModuleFileNameW(hwnd, buffer, len(buffer))
-        except Exception:
-            return ""
-        return PureWindowsPath(buffer.value).stem if length else ""

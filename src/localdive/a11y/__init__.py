@@ -11,7 +11,7 @@ __all__ = ["Element", "ElementSource", "NullSource", "Snapshot", "make_source"]
 
 
 def make_source() -> ElementSource:
-    """Create the platform source, or explain a missing optional backend."""
+    """Create the platform source. Never raises: without one, the snapshot note says why."""
     try:
         if sys.platform == "win32":
             from localdive.a11y.uia import UiaSource
@@ -25,6 +25,6 @@ def make_source() -> ElementSource:
             from localdive.a11y.atspi import AtspiSource
 
             return AtspiSource()
-    except (ImportError, ValueError) as exc:
+    except Exception as exc:
         return NullSource(f"Accessibility backend is unavailable: {exc}")
     return NullSource(f"No accessibility backend is available for {sys.platform}")
