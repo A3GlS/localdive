@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import threading
+from collections.abc import Iterable
 from pathlib import Path
 
 import httpx
@@ -110,62 +111,86 @@ def build_tts(
         raise TTSError(f"cannot load the TTS model {info.key}: {exc}") from exc
 
 
-class SherpaTTS:
-    """Implements the TTS protocol.
+class Speaker:
+    """Implements the TTS protocol on top of a player. A subclass turns one sentence into audio.
 
-    ``speak`` synthesizes on a worker thread and plays each chunk as it arrives, so playback
-    starts before the whole sentence is generated. ``stop`` silences it at once, the rest of the
-    synthesis ends in the background.
+    Synthesis runs on a worker thread, so a sentence starts to play before it is finished and the
+    next one is prepared meanwhile. ``stop`` silences the voice at once, the rest of the synthesis
+    ends in the background.
     """
 
-    def __init__(
-        self, tts: object, *, player: AudioPlayer, sid: int = 0, speed: float = 1.0
-    ) -> None:
-        self._tts = tts
+    def __init__(self, player: AudioPlayer) -> None:
         self._player = player
-        self.sid = sid
-        self.speed = speed
         self._stop = threading.Event()
         self._worker: threading.Thread | None = None
         self._error: BaseException | None = None
 
-    @property
-    def sample_rate(self) -> int:
-        return int(self._tts.sample_rate)  # type: ignore[attr-defined]
+    def _synthesize(self, sentence: str) -> None:
+        """Hand the audio of one sentence to the player. Return early once _stop is set."""
+        raise NotImplementedError
 
     @property
     def level(self) -> float:
         """How loud the voice is right now."""
         return self._player.level
 
-    def speak(self, text: str) -> None:
-        """Block until the sentence has played or stop() was called."""
-        text = (text or "").strip()
-        if not text:
-            return
+    def speak(self, text: str | Iterable[str]) -> None:
+        """Block until everything has played or stop() was called.
+
+        An iterator of sentences can be given while they are still being written.
+        """
+        sentences = [text] if isinstance(text, str) else text
         if self._worker is not None:
             self._worker.join()
         self._stop.clear()
         self._error = None
         self._player.begin()
         self._worker = threading.Thread(
-            target=self._synthesize, args=(text,), name="localdive-tts", daemon=True
+            target=self._work, args=(sentences,), name="localdive-tts", daemon=True
         )
         self._worker.start()
         self._player.drain()
         if self._error is not None:
             raise TTSError(f"speech synthesis failed: {self._error}") from self._error
 
-    def _synthesize(self, text: str) -> None:
+    def _work(self, sentences: Iterable[str]) -> None:
         try:
-            self._tts.generate(  # type: ignore[attr-defined]
-                text, sid=self.sid, speed=self.speed, callback=self._on_chunk
-            )
+            for sentence in sentences:
+                if self._stop.is_set():
+                    break
+                if sentence.strip():
+                    self._synthesize(sentence.strip())
         except Exception as exc:
             # speak() raises it on the caller's thread.
             self._error = exc
         finally:
             self._player.end()
+
+    def stop(self) -> None:
+        """Silence the voice. Safe from any thread."""
+        self._stop.set()
+        self._player.stop()
+
+
+class SherpaTTS(Speaker):
+    """Speaks with a sherpa-onnx model."""
+
+    def __init__(
+        self, tts: object, *, player: AudioPlayer, sid: int = 0, speed: float = 1.0
+    ) -> None:
+        super().__init__(player)
+        self._tts = tts
+        self.sid = sid
+        self.speed = speed
+
+    @property
+    def sample_rate(self) -> int:
+        return int(self._tts.sample_rate)  # type: ignore[attr-defined]
+
+    def _synthesize(self, sentence: str) -> None:
+        self._tts.generate(  # type: ignore[attr-defined]
+            sentence, sid=self.sid, speed=self.speed, callback=self._on_chunk
+        )
 
     def _on_chunk(self, samples: np.ndarray, progress: float) -> int:
         if self._stop.is_set():
@@ -173,11 +198,6 @@ class SherpaTTS:
         # The array belongs to sherpa-onnx and changes after the callback.
         self._player.enqueue(np.array(samples, dtype=np.float32), self.sample_rate)
         return _CONTINUE
-
-    def stop(self) -> None:
-        """Stop the sentence that is playing. Safe from any thread."""
-        self._stop.set()
-        self._player.stop()
 
 
 def load_tts(
@@ -221,7 +241,7 @@ def make_tts(
     voice: str | None = None,
     player: AudioPlayer | None = None,
     num_threads: int = 1,
-) -> object:
+) -> Speaker:
     """Select the configured TTS engine, keeping sherpa-onnx as the default."""
     if settings.get("engine") == "voxcpm":
         from localdive.voice.voxcpm import VoxCPMTTS
