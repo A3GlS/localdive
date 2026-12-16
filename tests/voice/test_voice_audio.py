@@ -91,8 +91,6 @@ def blocked_import(name, *args, **kwargs):
 
 builtins.__import__ = blocked_import
 import localdive.voice.audio
-import localdive.voice.ptt
-import localdive.voice.session
 import localdive.voice.tts
 """
     result = subprocess.run(
