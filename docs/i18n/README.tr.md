@@ -7,7 +7,7 @@
 
 <h1 align="center">localdive</h1>
 
-<p align="center"><strong>OpenAI Skydive'ın açık kaynak alternatifi.</strong></p>
+<p align="center"><strong>OpenAI Skydive'ın tamamen yerel, ücretsiz ve açık kaynak alternatifi.</strong></p>
 
 <p align="center">Bilgisayarınızla konuşun. Kendi makinenizde çalışan yerel modellerle sizi dinler, yanıtlar ve işi yapar.</p>
 

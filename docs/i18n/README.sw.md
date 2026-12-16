@@ -7,7 +7,7 @@
 
 <h1 align="center">localdive</h1>
 
-<p align="center"><strong>Mbadala wa chanzo huria wa OpenAI Skydive.</strong></p>
+<p align="center"><strong>Mbadala wa ndani kabisa, bila malipo na wa chanzo huria wa OpenAI Skydive.</strong></p>
 
 <p align="center">Zungumza na kompyuta yako. Inasikiliza, inajibu na kutekeleza kazi kwa kutumia modeli za ndani kwenye kifaa chako.</p>
 

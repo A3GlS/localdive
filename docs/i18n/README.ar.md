@@ -9,7 +9,7 @@
 
 <h1 align="center">localdive</h1>
 
-<p align="center"><strong>البديل مفتوح المصدر لـ OpenAI Skydive.</strong></p>
+<p align="center"><strong>البديل المحلي بالكامل والمجاني ومفتوح المصدر لـ OpenAI Skydive.</strong></p>
 
 <p align="center">تحدّث إلى حاسوبك. يستمع ويجيب وينفّذ المهمة باستخدام نماذج محلية على جهازك.</p>
 

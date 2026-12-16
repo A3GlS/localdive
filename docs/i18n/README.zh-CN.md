@@ -7,7 +7,7 @@
 
 <h1 align="center">localdive</h1>
 
-<p align="center"><strong>OpenAI Skydive 的开源替代方案。</strong></p>
+<p align="center"><strong>OpenAI Skydive 的完全本地、免费开源替代方案。</strong></p>
 
 <p align="center">和电脑说话。它会用本机运行的模型倾听、回答并完成任务。</p>
 

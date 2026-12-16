@@ -5,7 +5,7 @@ build-backend = "hatchling.build"
 [project]
 name = "localdive"
 version = "0.1.0"
-description = "The open source alternative to OpenAI Skydive: audio computer use for Mac, Windows and Linux with local voice, Deixis, decision and language models."
+description = "The fully local, free and open source alternative to OpenAI Skydive: audio computer use for Mac, Windows and Linux with local voice, Deixis, decision and language models."
 dynamic = ["readme"]
 license = "Apache-2.0"
 requires-python = ">=3.11"

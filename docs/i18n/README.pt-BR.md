@@ -7,7 +7,7 @@
 
 <h1 align="center">localdive</h1>
 
-<p align="center"><strong>A alternativa de código aberto ao OpenAI Skydive.</strong></p>
+<p align="center"><strong>A alternativa totalmente local, gratuita e de código aberto ao OpenAI Skydive.</strong></p>
 
 <p align="center">Fale com seu computador. Ele ouve, responde e executa a tarefa com modelos locais na sua própria máquina.</p>
 

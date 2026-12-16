@@ -4,7 +4,7 @@
 [project]
 name = "hermes-localdive"
 version = "0.1.0"
-description = "The open source alternative to OpenAI Skydive as a Hermes toolset."
+description = "The fully local, free and open source alternative to OpenAI Skydive as a Hermes toolset."
 readme = "README.md"
 license = "Apache-2.0"
 requires-python = ">=3.10"

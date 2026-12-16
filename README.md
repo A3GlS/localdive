@@ -7,7 +7,7 @@
 
 <h1 align="center">localdive</h1>
 
-<p align="center"><strong>. The fully local, free and open source alternative to OpenAI Skydive:    </strong></p>
+<p align="center"><strong>The fully local, free and open source alternative to OpenAI Skydive.</strong></p>
 
 <p align="center">Talk to your computer. It listens, answers and does the task, with local models on your own machine.</p>
 

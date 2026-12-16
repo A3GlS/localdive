@@ -7,7 +7,7 @@
 
 <h1 align="center">localdive</h1>
 
-<p align="center"><strong>OpenAI Skydiveに代わるオープンソースの選択肢です。</strong></p>
+<p align="center"><strong>OpenAI Skydiveに代わる、完全ローカルで無料のオープンソースの選択肢です。</strong></p>
 
 <p align="center">コンピューターに話しかけると、手元のマシンで動くローカルモデルが聞き取り、応答し、タスクを実行します。</p>
 

@@ -7,7 +7,7 @@
 
 <h1 align="center">localdive</h1>
 
-<p align="center"><strong>OpenAI Skydive-এর ওপেন সোর্স বিকল্প।</strong></p>
+<p align="center"><strong>OpenAI Skydive-এর সম্পূর্ণ লোকাল, ফ্রি ও ওপেন সোর্স বিকল্প।</strong></p>
 
 <p align="center">আপনার কম্পিউটারের সঙ্গে কথা বলুন। নিজের মেশিনে চলা স্থানীয় মডেল দিয়ে এটি শোনে, উত্তর দেয় এবং কাজটি সম্পন্ন করে।</p>
 

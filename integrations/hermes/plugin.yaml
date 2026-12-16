@@ -2,7 +2,7 @@ name: localdive
 version: "0.1.0"
 manifest_version: 2
 api_version: 1
-description: "The open source alternative to OpenAI Skydive as a Hermes toolset: audio computer use for Mac, Windows and Linux. A local decision model picks each action, Deixis points and clicks, and local voice and language models listen and answer. No telemetry, no account, works offline."
+description: "The fully local, free and open source alternative to OpenAI Skydive as a Hermes toolset: audio computer use for Mac, Windows and Linux. A local decision model picks each action, Deixis points and clicks, and local voice and language models listen and answer. No telemetry, no account, works offline."
 author: Mert Kaya
 license: Apache-2.0
 homepage: https://github.com/EschatiaLabs/localdive

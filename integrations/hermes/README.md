@@ -1,6 +1,6 @@
 # localdive for Hermes Agent
 
-localdive is the open source alternative to OpenAI Skydive. This plugin gives Hermes Agent the localdive
+localdive is the fully local, free and open source alternative to OpenAI Skydive. This plugin gives Hermes Agent the localdive
 tools: see the screen, find an element, click, type, press keys, scroll, open apps, point, speak and listen.
 Every model runs on the user's own machine. No telemetry, no account, works offline. Windows, macOS and Linux.
 
