@@ -22,7 +22,7 @@ from pydantic import BaseModel, Field
 from localdive import api
 from localdive.agent.result import ConfirmationUnavailable
 from localdive.linux_session import NO_DESKTOP, adopt_desktop
-from localdive.report import NO_REASON, describe_error, fix_for, missing_voice, print_events
+from localdive.report import NO_REASON, describe_error, fix_for, print_events
 from localdive.safety.killswitch import StoppedError
 
 INSTRUCTIONS = (
@@ -254,9 +254,6 @@ def create_server(
         ctx: Context, text: Annotated[str, Field(description="What to say.")]
     ) -> dict[str, Any]:
         """Speak a text aloud with the local voice."""
-        runtime = api._get_runtime()
-        if runtime.tts is None and runtime.overlay is None:
-            return {"ok": False, "error": missing_voice("reply", runtime.config)}
         return await use_desktop(ctx, lambda: api.say(text))
 
     @server.tool(annotations=_LOOK)
@@ -265,9 +262,6 @@ def create_server(
         seconds: Annotated[float, Field(description="How long to record.", ge=0.5, le=120)] = 8.0,
     ) -> dict[str, Any]:
         """Record the microphone and return what was said."""
-        runtime = api._get_runtime()
-        if runtime.stt is None or runtime.listener is None:
-            return {"ok": False, "error": missing_voice("listen", runtime.config)}
         return await use_desktop(ctx, lambda: api.listen(seconds))
 
     @server.tool(annotations=_ACT)
