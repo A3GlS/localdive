@@ -11,7 +11,7 @@ import pytest
 
 from fake_desktop import Clock, Control, Desktop, Pane
 from localdive.agent.commands import parse
-from localdive.agent.executor import Executor, StepResult
+from localdive.agent.executor import _FIELD, _SWITCH, _VALUE, Executor, StepResult
 from localdive.agent.instant import carry_out
 from localdive.agent.result import AgentResult, ConfirmationUnavailable
 from localdive.interfaces import BrainReply, ModelError
@@ -666,6 +666,79 @@ def test_text_goes_into_the_field(bench: Any) -> None:
 
     assert (result.ok, result.summary) == (True, 'Typed "Ada Lovelace" into City.')
     assert pane.controls[1].value == "Ada Lovelace"
+
+
+def labelled(desk: Bench, pane: Pane, label: str, control: Control) -> None:
+    """Without a control tree: the bare name is the text beside the control, as on most pages."""
+    x, y, width, height = control.box
+    pane.controls.append(Control("text", label, (x - 110, y, 100, height)))
+    pane.controls.append(control)
+    left, top = pane.box[:2]
+    desk.desktop.sees[label.casefold()] = (left + x - 60, top + y + 15)
+    middle = (left + x + width // 2, top + y + 15)
+    for wording in (_SWITCH, _VALUE, _FIELD):
+        desk.desktop.sees[wording.format(label.casefold())] = middle
+
+
+def test_the_eyes_are_asked_for_the_control_beside_the_label(bench: Any) -> None:
+    pane = Pane(1, "Settings")
+    desk = bench(pane, tree=False)
+    size = Control("combobox", "", (140, 40, 120, 30), value="Small")
+    labelled(desk, pane, "Text size", size)
+    other = len(pane.controls)
+
+    def choose() -> None:
+        size.value = "Large"
+        del pane.controls[other:]
+
+    entry = Control("listitem", "Large", (140, 72, 120, 28), choose)
+    size.act = lambda: pane.controls.append(entry)
+    desk.brain = Seer("yes")
+
+    result = desk.say("Set the text size to Large")
+
+    assert (result.ok, result.summary) == (True, "text size is Large now.")
+    assert size.value == "Large"
+    assert not any(event[0] in {"type", "keys"} for event in desk.desktop.events)
+
+
+def test_nothing_is_typed_after_a_click_that_did_nothing(bench: Any) -> None:
+    pane = Pane(1, "Settings")
+    pane.controls.append(Control("text", "Text size", (20, 40, 100, 30)))
+    desk = bench(pane, tree=False)
+    desk.brain = Seer("no")
+
+    result = desk.say("Set the text size to Large")
+
+    assert (result.ok, result.code) == (False, "unverified")
+    assert "nothing changed" in result.summary
+    assert desk.desktop.input() == [("left", "Text size")]
+
+
+def test_a_field_without_a_control_tree_is_replaced(bench: Any) -> None:
+    pane = Pane(1, "Profile")
+    desk = bench(pane, tree=False)
+    name = Control("textbox", "", (140, 40, 120, 30), value="old")
+    labelled(desk, pane, "Name", name)
+    desk.brain = Seer("yes", "yes")  # it is a text field, and it shows the new text
+
+    assert desk.say("Set the name to Grace").ok
+    assert name.value == "Grace"
+
+
+def test_text_that_lands_in_another_field_is_no_success(bench: Any) -> None:
+    pane = Pane(1, "Form")
+    desk = bench(pane, tree=False)
+    pane.controls.append(Control("text", "Subject", (20, 40, 100, 30)))
+    other = Control("textbox", "", (20, 200, 200, 30), value="")
+    pane.controls.append(other)
+    pane.focused = other
+    desk.brain = Seer("no")
+
+    result = desk.say("Type Hello into the Subject field")
+
+    assert (result.ok, result.code) == (False, "unverified")
+    assert "did not arrive" in result.summary
 
 
 def test_text_that_does_not_arrive_is_no_success(bench: Any) -> None:

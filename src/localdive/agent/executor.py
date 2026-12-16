@@ -51,8 +51,9 @@ from localdive.agent.targets import (
     window_named,
 )
 from localdive.events import EventBus
-from localdive.interfaces import Actuator, Brain, Grounder, Overlay, Point, Screen
+from localdive.interfaces import Actuator, Brain, Grounder, Overlay, Point, Screen, Shot
 from localdive.perception.change import difference, wait_until_still
+from localdive.perception.screen import downscale
 from localdive.perception.windows import Window, WindowSource
 from localdive.providers.openai_compat import vision_message
 from localdive.safety.killswitch import KillSwitch, PausedError, StoppedError
@@ -68,6 +69,11 @@ _FILE = re.compile(r"\.[a-z]\w{1,4}$", re.IGNORECASE)
 _BROWSER = re.compile(
     r"firefox|chrom|\bedge\b|safari|brave|opera|vivaldi|epiphany|konqueror|librewolf", re.I
 )
+#: How the eyes are asked for a control that holds a state, a value or a text. Measured on settings
+#: pages of three systems: with the bare name Deixis finds 14 of 28 such controls, with these 27.
+_SWITCH = "the checkbox or switch for {}"
+_VALUE = "the value box for {}"
+_FIELD = "the text field for {}"
 #: Shortcuts that work without a window.
 _GLOBAL_KEYS = {"win", "cmd", "alt", "mod", "print_screen"}
 _YES_NO = {
@@ -293,13 +299,13 @@ class Executor:
                 raise _for_the_user(scene.window, judged.reason)
         return scene
 
-    def _sees(self, scene: Scene, spot: Spot, question: str) -> bool | None:
-        """Ask the language model about the picture of one control and what is beside it."""
+    def _sees(self, picture: Image.Image, question: str) -> bool | None:
+        """Ask the language model something about a picture that has the answer yes or no."""
         brain = self.brain
         if brain is None or not getattr(brain, "vision", False):
             return None
         text = f'{question} Reply with JSON: {{"answer": "yes"}}, "no" or "unclear".'
-        message = vision_message(text, _row(scene, spot), image_first=True)
+        message = vision_message(text, picture, image_first=True)
         reply = self.stop.during(lambda: brain.step([message], [], schema=_YES_NO, max_tokens=24))
         with suppress(ValueError, AttributeError):
             return {"yes": True, "no": False}.get(json.loads(reply.content or "{}").get("answer"))
@@ -376,16 +382,7 @@ class Executor:
                 return StepResult(True, f"{spot.name} is selected.", how=spot.how, point=point)
             after = self._hit(scene, spot)
         if after is None:
-            by_eye = spot.how == "eyes"
-            where = f" at {spot.place[0]},{spot.place[1]}" if by_eye else ""
-            raise _unproven(
-                f"I {verb.lower()}ed {spot.name}{where} in {title(scene.window)}, "
-                "but nothing changed on the screen.",
-                "I know the place only from the picture, so it can be the wrong one."
-                if by_eye
-                else "The control may do nothing right now, or it works without showing it.",
-                f'Say "show me {spot.name}" to see where I clicked.' if by_eye else "",
-            )
+            raise _no_effect(verb, spot, scene)
         return StepResult(True, f"{verb}ed {spot.name}.", changed=True, how=spot.how, point=point)
 
     def _again(self, spot: Spot, scene: Scene) -> Spot | None:
@@ -419,7 +416,7 @@ class Executor:
         return self._press(*self.finder.find(command.target, self._look()), button="right")
 
     def _do_toggle(self, command: Command) -> StepResult:
-        scene, spot = self.finder.find(command.target, self._look())
+        scene, spot = self.finder.find(command.target, self._look(), _SWITCH)
         state = self._state(spot, scene)
         if command.on is not None and state is command.on:
             return StepResult(True, f"{spot.name} was already {_on(state)}.", how=spot.how)
@@ -454,10 +451,10 @@ class Executor:
             f'The picture shows a control named "{spot.name}". '
             "Is it switched on, checked or selected?"
         )
-        return self._sees(scene, spot, question)
+        return self._sees(_row(scene, spot), question)
 
     def _do_set(self, command: Command) -> StepResult:
-        scene, spot = self.finder.find(command.target, self._look())
+        scene, spot = self.finder.find(command.target, self._look(), _VALUE)
         wanted, value = command.text, spot.element.value if spot.element else None
         if value is not None and _shows(value, wanted):
             return StepResult(True, f"{spot.name} was already {wanted or 'empty'}.", how=spot.how)
@@ -478,14 +475,21 @@ class Executor:
 
     def _choose(self, scene: Scene, spot: Spot, option: str) -> StepResult:
         """Open a list and choose one entry."""
-        opened = self._hit(scene, spot) or self.finder.now()
+        after = self._hit(scene, spot)
+        opened = after or self.finder.now()
         known = {(e.role, e.name) for e in scene.elements}
         entries = [e for e in opened.elements if (e.role, e.name) not in known]
         named = exact(Reading(option), entries)
-        entry = spot_of(named[0]) if named else self.finder.seen(f"{option} in the list", opened)[0]
+        entry = spot_of(named[0]) if named else None
+        if entry is None and (after or spot.element):
+            entry = self.finder.seen(f"{option} in the list", opened)[0]
         if entry is None and spot.element is None:
-            # What was clicked is no list. The caret is in a text field now.
-            return self._fill(spot, option)
+            question = f'Is the control named "{spot.name}" a text field that one can write into?'
+            field = self._sees(_row(scene, spot), question)
+            if field or (field is None and after):
+                return self._fill(spot, option)
+            if after is None:
+                raise _no_effect("Click", spot, scene)
         if entry is None:
             self.hands.press_keys(["esc"])
             shown = ", ".join(nearest_names(option, entries))
@@ -521,7 +525,7 @@ class Executor:
             if text
             else f'Is the field named "{spot.name}" empty?'
         )
-        right = self._sees(scene, spot, question) if value is None else _shows(value, text)
+        right = self._sees(_row(scene, spot), question) if value is None else _shows(value, text)
         if right is None:
             raise _unproven(
                 f"I set {spot.name} to {wanted}, but I cannot read whether it worked.",
@@ -565,7 +569,7 @@ class Executor:
             self.windows.activate(window)
             scene = self._look()
         elif command.target:
-            scene, spot = self.finder.find(command.target, scene)
+            scene, spot = self.finder.find(command.target, scene, _FIELD)
         spot = spot or _field(scene)
         if scene.window is None and spot is None:
             raise _no_window("type anything", "The text")
@@ -578,9 +582,9 @@ class Executor:
             return StepResult(True, f"Would type into {where}.", how=how, point=point)
         if spot is not None and not (spot.element and spot.element.focused):
             self._hit(scene, spot)
-        after = self._write(_in_front(self.finder.now()), text)
-        value = self._value(spot, after) if spot and after else None
-        if after is None or (value is not None and not _contains(value, text)):
+        ready = _in_front(self.finder.now())
+        after = self._write(ready, text)
+        if after is None or (spot is not None and not self._arrived(ready, after, spot, text)):
             raise _unproven(
                 f"I typed into {where}, but the text did not arrive there.",
                 "The field may not take text right now, or it changes what is typed.",
@@ -588,6 +592,19 @@ class Executor:
         return StepResult(
             True, f"Typed {_quoted(text)} into {where}.", changed=True, how=how, point=point
         )
+
+    def _arrived(self, before: Scene, after: Scene, spot: Spot, text: str) -> bool:
+        """Whether a text is in its field now. It can also land in the field that had the caret."""
+        value = self._value(spot, after)
+        if value is not None:
+            return _contains(value, text)
+        left, _, width, _ = after.box or desktop_box(after.shot)
+        line = spot.box or (left, spot.place[1] - 14, width, 28)
+        if difference(before.shot, after.shot, line):
+            return True
+        # An empty document takes a text at its top, wherever the click was.
+        question = f"Does the picture show the text {_quoted(text)} in a field or a document?"
+        return bool(self._sees(_whole(after), question))
 
     def _write(self, scene: Scene, text: str) -> Scene | None:
         """Type a text once. It does not start again when the user takes over in the middle."""
@@ -951,6 +968,19 @@ def _unproven(error: str, reason: str = "", fix: str = "") -> CommandFailed:
     )
 
 
+def _no_effect(verb: str, spot: Spot, scene: Scene) -> CommandFailed:
+    by_eye = spot.how == "eyes"
+    where = f" at {spot.place[0]},{spot.place[1]}" if by_eye else ""
+    return _unproven(
+        f"I {verb.lower()}ed {spot.name}{where} in {title(scene.window)}, "
+        "but nothing changed on the screen.",
+        "I know the place only from the picture, so it can be the wrong one."
+        if by_eye
+        else "The control may do nothing right now, or it works without showing it.",
+        f'Say "show me {spot.name}" to see where I clicked.' if by_eye else "",
+    )
+
+
 def _in_front(scene: Scene) -> Scene:
     """Text goes to the window with the focus, so that has to be the right one."""
     if scene.window is not None and not scene.window.focused:
@@ -990,13 +1020,25 @@ def _field(scene: Scene) -> Spot | None:
 
 def _row(scene: Scene, spot: Spot) -> Image.Image:
     """The picture of a control with what is left and right of it, twice as large."""
-    shot, (x, y) = scene.shot, spot.place
-    left, _, width, _ = scene.box or desktop_box(shot)
+    x, y = spot.place
+    left, _, width, _ = scene.box or desktop_box(scene.shot)
     half = max(22, spot.element.box[3] // 2 + 6 if spot.element else 0)
-    area = (max(left, x - 320), y - half, min(left + width, x + 320), y + half)
-    corners = [round(side * shot.scale) - shot.origin[i % 2] for i, side in enumerate(area)]
-    picture = shot.image.crop((corners[0], corners[1], corners[2], corners[3]))
+    picture = _cut(scene.shot, (max(left, x - 320), y - half, min(left + width, x + 320), y + half))
     return picture.resize((picture.width * 2, picture.height * 2), Image.Resampling.LANCZOS)
+
+
+def _whole(scene: Scene) -> Image.Image:
+    """The picture of the window."""
+    x, y, width, height = scene.box or desktop_box(scene.shot)
+    return downscale(_cut(scene.shot, (x, y, x + width, y + height)), 1280)[0]
+
+
+def _cut(shot: Shot, area: tuple[int, int, int, int]) -> Image.Image:
+    """The part of a picture between two corners of the desktop."""
+    left, top, right, bottom = (
+        round(side * shot.scale) - shot.origin[index % 2] for index, side in enumerate(area)
+    )
+    return shot.image.crop((left, top, right, bottom))
 
 
 def _open_windows(windows: list[Window] | tuple[Window, ...]) -> str:

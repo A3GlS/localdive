@@ -186,14 +186,18 @@ class Finder:
 
     # Finding
 
-    def find(self, description: str, scene: Scene) -> tuple[Scene, Spot]:
-        """Find one control, with a second look when the screen is still changing."""
+    def find(self, description: str, scene: Scene, wording: str = "{}") -> tuple[Scene, Spot]:
+        """Find one control, with a second look when the screen is still changing.
+
+        wording asks the eyes for the kind of control that is needed. With the bare name they point
+        at the label, and a click there does nothing.
+        """
         scene, target = self._in_its_window(clean(description), scene)
         for _ in range(_LOOKS):
             spot, elsewhere = self.named(target, scene), ""
             if spot is None:
                 try:
-                    spot, elsewhere = self.seen(target, scene)
+                    spot, elsewhere = self.seen(target, scene, wording)
                 except ModelError:
                     # Without the eyes a close name is better than nothing.
                     spot = self._similar(target, scene)
@@ -218,21 +222,23 @@ class Finder:
                 return self._chosen(found, reading, target, scene)
         return None
 
-    def seen(self, target: str, scene: Scene) -> tuple[Spot | None, str]:
+    def seen(self, target: str, scene: Scene, wording: str = "{}") -> tuple[Spot | None, str]:
         """Ask the eyes. The second value is the title of another window where they saw it."""
+        kind = split_kind(readings(target)[0].name)[1]
+        question = target if kind else wording.format(target)
         if self._last_seen is not None:
             asked, before, spot = self._last_seen
             # The same question about the same picture has the same answer.
-            if asked == target and same_view(before, scene):
+            if asked == question and same_view(before, scene):
                 return spot, ""
-        point = self.stop.during(lambda: self.eyes.locate(scene.shot, target, scene.window))
+        point = self.stop.during(lambda: self.eyes.locate(scene.shot, question, scene.window))
         place = (point.x, point.y)
         top = self.window_at(place) if point.found else None
         if point.found and (top is None or same_app(top, scene.window)):
             element = control_at(place, scene.elements)
             name = element.name if element and element.name else short(target)
             spot = Spot(place, name, "eyes", element)
-            self._last_seen = target, scene, spot
+            self._last_seen = question, scene, spot
             return spot, ""
         self.bus.emit("point", point=replace(point, found=False), target=target, note=point.note)
         return None, title(top) if top and not top.own else ""
