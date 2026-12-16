@@ -2,10 +2,14 @@
 
 const { spawn } = require("node:child_process");
 const os = require("node:os");
+const path = require("node:path");
 const { localdiveVersion } = require("../package.json");
 
 // localdive needs Python 3.11. uv uses an installed one or downloads it, whatever the system has.
 const PYTHON = ["--python", ">=3.11"];
+
+// Leaves out a package that Intel Macs would have to compile. The file says why.
+const MAC_OVERRIDES = ["--overrides", path.join(__dirname, "overrides.txt")];
 
 function installHelp(platform) {
   const command =
@@ -20,20 +24,21 @@ function installHelp(platform) {
   );
 }
 
-function buildCommand(tool, version, args) {
+function buildCommand(tool, version, args, platform = process.platform) {
   const wheelUrl = `https://github.com/EschatiaLabs/localdive/releases/download/v${version}/localdive-${version}-py3-none-any.whl`;
   const requirement = `localdive[all] @ ${wheelUrl}`;
+  const options = platform === "darwin" ? [...PYTHON, ...MAC_OVERRIDES] : PYTHON;
 
   switch (tool) {
     case "uvx":
       return {
         command: "uvx",
-        args: [...PYTHON, "--from", requirement, "localdive", ...args],
+        args: [...options, "--from", requirement, "localdive", ...args],
       };
     case "uv":
       return {
         command: "uv",
-        args: ["tool", "run", ...PYTHON, "--from", requirement, "localdive", ...args],
+        args: ["tool", "run", ...options, "--from", requirement, "localdive", ...args],
       };
     case "pipx":
       return {
