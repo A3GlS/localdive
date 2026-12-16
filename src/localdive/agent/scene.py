@@ -11,6 +11,8 @@ from localdive.perception.windows import Window
 
 Box = tuple[int, int, int, int]
 Place = tuple[int, int]
+#: The focus on one of these means that it is the chosen one.
+ENTRIES = {"listitem", "treeitem"}
 
 
 @dataclass(frozen=True)
@@ -75,6 +77,8 @@ def changed(before: Scene, after: Scene, place: Place | None = None) -> bool:
         first, second = (_states(tree, before.moving) for tree in trees)
         if first != second:
             return True
+    if place is not None and _in_use(place, after) and not _in_use(place, before):
+        return True
     outside = before.box is not None and place is not None and not holds(before.box, place)
     pictures = (_without(scene.shot, before.moving) for scene in (before, after))
     return difference(*pictures, None if outside else before.box) > 0
@@ -102,6 +106,13 @@ def moving_area(first: Shot, second: Shot, known: Box | None = None) -> Box | No
         left, top = min(left, known[0]), min(top, known[1])
         right, bottom = max(right, known[0] + known[2]), max(bottom, known[1] + known[3])
     return left, top, right - left, bottom - top
+
+
+def _in_use(place: Place, scene: Scene) -> bool:
+    """Whether the entry of a list at a place has the focus. Some lists show that with a line as
+    thin as a caret only."""
+    entry = control_at(place, scene.elements)
+    return entry is not None and entry.role in ENTRIES and entry.focused
 
 
 def _open_windows(scene: Scene) -> tuple[object, ...]:

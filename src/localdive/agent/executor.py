@@ -33,7 +33,16 @@ from localdive.agent.finder import (
 )
 from localdive.agent.phrases import SITES, WEB_SEARCH
 from localdive.agent.result import CommandFailed, failure
-from localdive.agent.scene import Place, Scene, center, changed, control_at, desktop_box, distance
+from localdive.agent.scene import (
+    ENTRIES,
+    Place,
+    Scene,
+    center,
+    changed,
+    control_at,
+    desktop_box,
+    distance,
+)
 from localdive.agent.targets import (
     BACK,
     CONTROLS,
@@ -377,7 +386,8 @@ class Executor:
             scene = self._look()
             spot = self._again(spot, scene) or spot
             if spot.element and (
-                spot.element.selected or (spot.role == "textbox" and spot.element.focused)
+                spot.element.selected
+                or (spot.role in {"textbox", *ENTRIES} and spot.element.focused)
             ):
                 return StepResult(True, f"{spot.name} is selected.", how=spot.how, point=point)
             after = self._hit(scene, spot)
@@ -734,7 +744,7 @@ class Executor:
             # The names in this window are unknown, so a control can be missed.
             spot, elsewhere = self.finder.seen(target, scene)
         if spot is not None:
-            double = spot.role in {"listitem", "treeitem"} or bool(_FILE.search(spot.name))
+            double = spot.role in ENTRIES or bool(_FILE.search(spot.name))
             return self._press(scene, usable(spot), double=double)
         self._permit("open", scene, f"Open {name}", name=name)
         if self.policy.dry_run:

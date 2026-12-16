@@ -348,6 +348,20 @@ def test_a_checkbox_that_is_right_already_is_not_touched(bench: Any) -> None:
     assert desk.desktop.input() == []
 
 
+def test_an_entry_that_shows_its_selection_with_a_thin_line(bench: Any) -> None:
+    """Windows draws a line of 2 x 18 pixels, as small as a caret. The focus tells it as well."""
+    pane = Pane(1, "Practice App")
+    chosen = pane.button("Budget.xlsx", lambda: setattr(pane, "focused", chosen), "listitem")
+    pane.button("Report.txt", role="listitem")
+    desk = bench(pane)
+
+    assert desk.one("Select Budget.xlsx").summary == "Clicked Budget.xlsx."
+    assert desk.desktop.presses("Budget.xlsx") == 1
+
+    assert desk.one("Select Budget.xlsx").summary == "Budget.xlsx is selected."
+    assert desk.one("Select Report.txt").code == "unverified"
+
+
 def test_no_effect_is_no_success(bench: Any) -> None:
     desk = bench(practice("settings"))
 
