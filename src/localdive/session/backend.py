@@ -4,10 +4,10 @@ from __future__ import annotations
 
 import itertools
 import threading
-from collections.abc import Callable, Iterator, Sequence
+from collections.abc import Iterator, Sequence
 from typing import TYPE_CHECKING, Any
 
-from localdive.interfaces import Brain, Point
+from localdive.interfaces import Brain, ModelError, Point
 
 if TYPE_CHECKING:
     from localdive.session.duplex import Confirm, Emit, OnModel, Turn
@@ -28,21 +28,22 @@ class LocalBackend:
         self.runtime = runtime
 
     def preload(self, on_model: OnModel) -> None:
-        self.runtime.bus.on("model", lambda **event: on_model(event))
-        for load in self._loaders():
-            load()
-
-    def _loaders(self) -> Iterator[Callable[[], object]]:
         """Load what the first request needs, in that order. One server can hold all of them."""
-        grounder = self.runtime.get_grounder()
-        for owner in (
-            self.runtime.get_decider(),
-            getattr(grounder, "brain", None),
-            self.runtime.get_optional_brain(),
+        runtime = self.runtime
+        runtime.bus.on("model", lambda **event: on_model(event))
+        for model in (
+            getattr(runtime.get_decider(), "client", None),
+            getattr(runtime.get_grounder(), "brain", None),
+            runtime.get_optional_brain(),
         ):
-            load = getattr(owner, "load", None)
-            if callable(load):
-                yield load
+            if not hasattr(model, "load"):
+                continue
+            try:
+                model.load()
+            except ModelError as error:
+                # The bar needs both to say it in the language of the user.
+                vars(error)["values"] = {"model": model.model, "url": model.base_url}
+                raise
 
     def route(self, text: str, turns: Sequence[Turn]) -> str:
         from localdive import api

@@ -57,6 +57,8 @@ class FakeBackend:
         self.next_route = route
         self.answer_chunks: tuple[str, ...] = tuple(answer)
         self.calls: list[tuple[str, str, tuple[dict[str, str], ...]]] = []
+        self.routing = threading.Event()
+        self.routing.set()
         self.block = threading.Event()
         self.block.set()
         self.ignore_cancel = False
@@ -73,6 +75,7 @@ class FakeBackend:
         self.on_model = on_model
 
     def route(self, text: str, turns: tuple[dict[str, str], ...]) -> str:
+        self.routing.wait(2)
         return self.next_route
 
     def run(
@@ -183,9 +186,7 @@ class FakeVoice:
         if self.models:
             raise VoiceUnavailable("voice_models", "The speech models are missing: X. Run Y.")
 
-    def download(
-        self, parts: tuple[str, ...], on_model: Callable[[dict[str, Any]], None]
-    ) -> None:
+    def download(self, parts: tuple[str, ...], on_model: Callable[[dict[str, Any]], None]) -> None:
         self.downloads.append(parts)
         on_model({"role": "listen", "model": "X", "phase": "download", "done": 1, "total": 2})
         self.models = []
@@ -330,14 +331,35 @@ def test_broken_speaker_keeps_listening() -> None:
         assert log.state()["reply_voice"] is False
 
 
+def test_a_model_that_does_not_load_is_one_notice_with_its_kind() -> None:
+    class Broken(FakeBackend):
+        def preload(self, on_model: Callable[[dict[str, Any]], None]) -> None:
+            error = ModelError("X is not installed.", "missing", "Run Y.")
+            vars(error)["values"] = {"model": "X", "url": "http://z"}
+            raise error
+
+    with live(Broken()) as (session, log, _):
+        assert wait_for(lambda: bool(log.of("notice")))
+        assert log.of("notice") == [
+            {
+                "code": "model",
+                "message": "X is not installed. Run Y.",
+                "values": {"kind": "missing", "model": "X", "url": "http://z"},
+            }
+        ]
+        session.submit_text("Hello")
+        assert wait_for(lambda: log.statuses() == ["completed"])
+
+
 def test_model_events_of_the_agent_reach_the_session() -> None:
     with live() as (_, log, backend):
         assert wait_for(lambda: backend.on_model is not None)
         assert backend.on_model is not None
         backend.on_model({"role": "brain", "model": "qwen3.5:4b", "phase": "loading"})
         assert wait_for(
-            lambda: log.of("model")
-            == [{"role": "brain", "model": "qwen3.5:4b", "phase": "loading"}]
+            lambda: (
+                log.of("model") == [{"role": "brain", "model": "qwen3.5:4b", "phase": "loading"}]
+            )
         )
 
 
@@ -354,6 +376,46 @@ def test_typed_request_shows_its_commands_and_summary() -> None:
         assert log.of("pointer.show") == [{"x": 4, "y": 5, "label": "Click Compose"}]
         assert log.of("computer.command.results")[0]["results"] == [{"id": "c1", "ok": True}]
         assert log.replies() == ["Clicked Compose"]
+
+
+@pytest.mark.parametrize("route", ["answer", "act"])
+def test_the_state_tells_a_request_that_is_worked_on_from_a_fixed_phrase(route: str) -> None:
+    backend = FakeBackend(route)
+    backend.routing.clear()
+    with live(backend) as (session, log, _):
+        session.submit_text("clear")
+        assert wait_for(lambda: log.of("drawings.clear") != [])
+        assert log.state()["thinking"] is False
+        session.submit_text("Open the settings")
+        assert wait_for(lambda: log.state()["thinking"])
+        backend.routing.set()
+        assert wait_for(lambda: log.statuses() == ["completed"])
+        order = [
+            event.data["thinking"] if event.type == "session.state" else event.type
+            for event in log.events
+            if event.type in {"session.state", "response.text.delta", "computer.commands"}
+        ]
+        # It ends with the first word, or before the first action.
+        ends = [False, "computer.commands"] if route == "act" else ["response.text.delta", False]
+        first = order.index(True)
+        assert order[first + 1 : first + 3] == ends
+        assert True not in order[first + 1 :]
+
+
+def test_a_request_that_waits_for_a_stopped_task_counts_as_worked_on() -> None:
+    backend = FakeBackend("act")
+    backend.block.clear()
+    backend.ignore_cancel = True
+    with live(backend) as (session, log, _):
+        session.submit_text("Open the mail")
+        assert wait_for(lambda: log.state()["acting"])
+        session.submit_text("Open the calendar")
+        assert wait_for(lambda: log.state()["thinking"])
+        assert log.state()["acting"] is False
+        session.submit_text("stop")
+        assert wait_for(lambda: not log.state()["thinking"])
+        assert backend.running == 1
+        backend.block.set()
 
 
 def test_the_agent_gets_the_request_as_it_was_said_and_the_context_apart() -> None:

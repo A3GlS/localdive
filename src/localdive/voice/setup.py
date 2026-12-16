@@ -30,8 +30,8 @@ PULL = "Run 'localdive models pull voice' to get them."
 class VoiceUnavailable(RuntimeError):
     """A voice part cannot work. The message says why and what the user can do.
 
-    code is voice_package, voice_models, microphone or speaker. values holds the parts of the
-    message that a translation needs.
+    code is voice_package, voice_models (missing), voice_download (failed), voice_broken,
+    microphone or speaker. values holds the parts of the message that a translation needs.
     """
 
     def __init__(self, code: str, message: str, **values: object) -> None:
@@ -97,7 +97,7 @@ class VoiceSetup:
             except (models.ModelError, OSError) as error:
                 on_model({**event, "phase": "failed"})
                 raise VoiceUnavailable(
-                    "voice_models",
+                    "voice_download",
                     f"{info.name} could not be downloaded: {describe_error(error)}. Check the "
                     "connection and the free disk space, then try again.",
                     models=info.name,
@@ -187,12 +187,13 @@ class VoiceSetup:
                 except Exception as error:
                     on_model({**event, "phase": "failed"})
                     raise VoiceUnavailable(
-                        "voice_models",
+                        "voice_broken",
                         f"{event['model']} does not load: {describe_error(error)}. Delete "
                         f"{models.cache_root()} and get the speech models again with "
                         "'localdive models pull voice'.",
                         models=event["model"],
                         reason=describe_error(error),
+                        folder=str(models.cache_root()),
                     ) from error
                 seconds = round(time.monotonic() - started, 1)
                 on_model({**event, "phase": "ready", "seconds": seconds})

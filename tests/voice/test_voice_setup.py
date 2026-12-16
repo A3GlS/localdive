@@ -96,7 +96,11 @@ def test_a_failed_download_says_why(installed: set[str], monkeypatch: pytest.Mon
     monkeypatch.setattr(models, "ensure_model", ensure_model)
     with pytest.raises(VoiceUnavailable, match="connection reset.*Check the connection") as info:
         VoiceSetup({}).download()
-    assert info.value.code == "voice_models"
+    assert info.value.code == "voice_download"
+    assert info.value.values == {
+        "models": "Moonshine tiny, English, quantized",
+        "reason": "connection reset",
+    }
 
 
 def fake_modules(monkeypatch: pytest.MonkeyPatch, **tts: Any) -> None:
@@ -141,6 +145,12 @@ def test_a_damaged_model_says_what_to_delete(
     with pytest.raises(VoiceUnavailable, match="protobuf parsing failed") as info:
         VoiceSetup({}).speaker(events.append)
     assert str(models.cache_root()) in str(info.value)
+    assert info.value.code == "voice_broken"
+    assert info.value.values == {
+        "models": "Kokoro v0.19, English, int8, 11 voices",
+        "reason": "protobuf parsing failed",
+        "folder": str(models.cache_root()),
+    }
     assert events[-1]["phase"] == "failed"
 
 

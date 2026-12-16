@@ -263,10 +263,14 @@ class DuplexSession:
         if self.listen_mode == "push_to_talk":
             listening = listening and self._key_down
         request = self._active
+        if request is None or request.done:
+            request = self._waiting[0] if self._waiting else None
+        acting = request is not None and request.route in {"act", "show"}
         state = {
             "listening": listening,
             "speaking": self._speaking is not None,
-            "acting": request is not None and not request.done and request.route in {"act", "show"},
+            "thinking": request is not None and not acting and not request.response,
+            "acting": acting,
             "mic_muted": self._muted,
             "reply_voice": self.reply_voice,
             "voice": self._voice_state,
@@ -277,11 +281,14 @@ class DuplexSession:
 
     def _notice(self, error: Exception, code: str) -> None:
         """Tell the user one thing that does not work, with the way out."""
+        values = getattr(error, "values", {})
+        if isinstance(error, ModelError):
+            values = {"kind": error.kind, **values}
         self._publish(
             "notice",
             code=getattr(error, "code", code),
             message=_explain(error),
-            values=getattr(error, "values", {}),
+            values=values,
         )
 
     def _on_model(self, event: dict[str, Any]) -> None:
@@ -510,10 +517,13 @@ class DuplexSession:
             self._active = self._waiting.popleft()
             self._active.turns = tuple(self._turns)
             self._in_background(self._work, self._active)
+        self._publish_state()
 
     def _cancel(self) -> None:
         """End what runs and drop what waits. Both stay in the conversation."""
         self._hush()
+        dropped = list(self._waiting)
+        self._waiting.clear()
         request = self._active
         if request is not None and not request.done:
             request.cancelled.set()
@@ -523,8 +533,9 @@ class DuplexSession:
                     question.answered.set()
             self._remember(request, f"(Stopped before it was finished.) {request.response}".strip())
             self._finish(request, "cancelled")
-        while self._waiting:
-            self._remember(self._waiting.popleft(), "(Stopped before it was started.)")
+        for request in dropped:
+            self._remember(request, "(Stopped before it was started.)")
+        self._publish_state()
 
     def _work(self, request: _Request) -> None:
         """Carry out one request on its own thread."""
@@ -560,7 +571,6 @@ class DuplexSession:
 
     def _ended(self) -> None:
         self._active = None
-        self._publish_state()
         self._next_request()
 
     def _routed(self, request: _Request, route: str) -> None:
@@ -613,6 +623,7 @@ class DuplexSession:
     def _show(self, request: _Request, text: str) -> None:
         request.response += text
         self._publish("response.text.delta", response_id=request.response_id, delta=text)
+        self._publish_state()
 
     def _answered(self, request: _Request) -> None:
         self._complete(request, "asked" if request.route == "ask" else "completed")
