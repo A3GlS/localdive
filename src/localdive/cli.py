@@ -987,7 +987,12 @@ def config_edit() -> None:
     """Open the configuration file in your editor."""
     path = config_path()
     if not path.exists():
-        save_config(load_config(), path)
+        config = load_config()
+        save_config(config, path)
+        typer.echo(
+            f"{path} holds only what differs from the {config['profile']} profile. "
+            "'localdive config show' prints every setting."
+        )
     editor = shlex.split(os.environ.get("EDITOR", "vi"))
     result = subprocess.run([*editor, str(path)], check=False)
     if result.returncode:

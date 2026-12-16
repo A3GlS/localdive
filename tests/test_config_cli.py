@@ -725,6 +725,25 @@ def test_config_path_show_and_version(monkeypatch: pytest.MonkeyPatch, tmp_path:
     assert flag_result.stdout == version_result.stdout
 
 
+def test_config_edit_opens_only_the_differences_and_says_so(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    path = tmp_path / "config.toml"
+    monkeypatch.setattr(cli, "config_path", lambda: path)
+    monkeypatch.setattr(cli, "load_config", lambda: profile_config("tiny"))
+    monkeypatch.setenv("EDITOR", "true")
+
+    first = CliRunner().invoke(cli.app, ["config", "edit"])
+    again = CliRunner().invoke(cli.app, ["config", "edit"])
+
+    assert first.exit_code == 0, first.output
+    assert path.read_text() == 'profile = "tiny"\n'
+    assert "holds only what differs from the tiny profile" in first.output
+    assert "localdive config show" in first.output
+    assert again.exit_code == 0, again.output
+    assert "holds only" not in again.output
+
+
 def fake_task(
     monkeypatch: pytest.MonkeyPatch, work: Callable[[EventBus], dict[str, Any]]
 ) -> SimpleNamespace:
