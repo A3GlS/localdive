@@ -660,6 +660,9 @@ def _install(profile: str, *, whole: bool) -> None:
     except NoRuntime as error:
         typer.echo(f"{error}\n  Fix: {error.fix}", err=True)
         raise typer.Exit(1) from None
+    if chosen.loading:
+        typer.echo(chosen.loading, err=True)
+        raise typer.Exit(1)
     if chosen.missing and not chosen.pulls:
         typer.echo(
             f"{chosen.server.runtime} does not have every model of {profile}.\n  Fix: {chosen.fix}",
@@ -731,6 +734,8 @@ def setup(
         if not missing:
             names = ", ".join(models_of(chosen.config))
             typer.echo(f"It uses {names} on {chosen.server.runtime}. Nothing has to be downloaded.")
+        elif chosen.loading:
+            typer.echo(chosen.loading)
         elif not pulls:
             typer.echo(f"Missing on {chosen.server.runtime}. {chosen.fix}")
     if pulls:

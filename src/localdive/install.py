@@ -51,6 +51,13 @@ class Plan:
         how = _LOAD.get(self.server.runtime, "Install them")
         return f"{how}: {', '.join(self.missing)}. Then run this command again."
 
+    @property
+    def loading(self) -> str:
+        """Why nothing can be said about the models yet, or an empty text."""
+        if self.server.runtime == "llama.cpp" and not self.server.models:
+            return "llama.cpp is still loading its model. Run this command again in a moment."
+        return ""
+
 
 def plan(profile: str, servers: list[RuntimeInfo]) -> Plan:
     """Use the server that has all models of the profile, else Ollama, else the first one."""

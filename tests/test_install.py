@@ -283,6 +283,26 @@ def test_one_vision_model_serves_every_role(
     assert now["eyes"]["adapter"] == "generic-json"
 
 
+def test_a_llama_cpp_that_still_loads_its_model_says_so(
+    pulled: list[str], monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """llama.cpp answers with an error and no model until it has loaded one."""
+    server = RuntimeInfo("llama.cpp", "http://127.0.0.1:8080/v1", [])
+    monkeypatch.setattr(cli, "detect_runtimes", lambda: [server])
+
+    preview = runner.invoke(cli.app, ["setup"])
+    result = runner.invoke(cli.app, ["models", "pull", "balanced"])
+
+    assert "llama.cpp is still loading its model. Run this command again in a moment." in (
+        preview.stdout
+    )
+    assert result.exit_code == 1
+    assert "llama.cpp is still loading its model" in result.output
+    assert "Start llama-server" not in result.output
+    assert pulled == []
+    assert not config.config_path().exists()
+
+
 @pytest.mark.parametrize("command", [["setup", "--yes"], ["models", "pull", "balanced"]])
 def test_models_that_localdive_cannot_download_are_named(
     pulled: list[str], monkeypatch: pytest.MonkeyPatch, command: list[str]
