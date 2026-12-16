@@ -61,7 +61,7 @@ dependencies = [
 ]
 
 [project.optional-dependencies]
-voice = ["sherpa-onnx>=1.11", "sounddevice>=0.5"]
+voice = ["sherpa-onnx>=2.0.4", "sounddevice>=0.5"]
 voxcpm = ["voxcpm>=2.0.3"]
 ui = ["PySide6>=6.7"]
 a11y = [
@@ -75,7 +75,7 @@ macos = [
 ]
 windows = ["uiautomation>=2.0; sys_platform == 'win32'"]
 all = [
-  "sherpa-onnx>=1.11",
+  "sherpa-onnx>=2.0.4",
   "sounddevice>=0.5",
   "PySide6>=6.7",
   "pyobjc-framework-Cocoa>=10.0; sys_platform == 'darwin'",
