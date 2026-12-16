@@ -60,7 +60,8 @@ class PracticeWindow:
     def open(self, *options: str) -> None:
         self.file.unlink(missing_ok=True)
         self.process = spawn(
-            [sys.executable, str(HERE / "practice_app.py"), str(self.file), *options]
+            [sys.executable, str(HERE / "practice_app.py"), str(self.file), "--follow", *options],
+            stdin=subprocess.PIPE,
         )
         wait_for(self.file.exists, 40, "the practice app did not start")
 
