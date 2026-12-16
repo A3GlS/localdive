@@ -40,12 +40,13 @@ def _models(runtime: str, data: dict[str, Any]) -> list[str]:
 
 
 def detect_runtimes(
-    timeout: float = 0.25,
+    timeout: float = 5.0,
     transport: httpx.BaseTransport | None = None,
 ) -> list[RuntimeInfo]:
+    """Ask every known port. timeout is for the answer: a server that loads a model is slow."""
     found: list[RuntimeInfo] = []
     seen_urls: set[str] = set()
-    with httpx.Client(timeout=timeout, transport=transport) as client:
+    with httpx.Client(timeout=httpx.Timeout(timeout, connect=0.25), transport=transport) as client:
         for spec in _RUNTIMES:
             root = f"http://127.0.0.1:{spec.port}"
             if root in seen_urls:

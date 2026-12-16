@@ -693,7 +693,8 @@ def _show_download(model: str) -> Callable[[dict[str, Any]], None]:
         if not part or total < 50_000_000:  # Small parts are there at once.
             return
         if part not in shown:
-            typer.echo(f"Downloading {model} ({total / 1e9:.1f} GB)")
+            number = f", part {len(shown) + 1}" if shown else ""
+            typer.echo(f"Downloading {model}{number} ({total / 1e9:.1f} GB)")
             shown[part] = 0
         tenth = 10 * update.get("completed", 0) // total
         if tenth > shown[part]:

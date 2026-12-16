@@ -3,6 +3,9 @@
 from __future__ import annotations
 
 import json
+import threading
+import time
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 
 import httpx
@@ -12,7 +15,7 @@ from typer.testing import CliRunner
 from localdive import cli, config, install
 from localdive.config import load_config, profile_config, save_config
 from localdive.doctor import Check
-from localdive.providers import OllamaClient, RuntimeInfo
+from localdive.providers import OllamaClient, RuntimeInfo, detect
 
 BALANCED = ["qwen3.5:4b", "mertkayacs/deixis-4b:q4_k_m"]
 runner = CliRunner()
@@ -215,3 +218,30 @@ def test_an_unknown_profile_names_the_known_ones(pulled: list[str]) -> None:
     assert result.exit_code == 2
     assert "Unknown profile huge" in result.output
     assert "balanced" in result.output
+
+
+def test_a_busy_server_is_still_found(monkeypatch: pytest.MonkeyPatch) -> None:
+    """Ollama answers late while it checks a download. That must not read as "no server"."""
+
+    class Slow(BaseHTTPRequestHandler):
+        def do_GET(self) -> None:
+            time.sleep(0.6)
+            body = b'{"models": [{"name": "qwen3.5:4b"}]}'
+            self.send_response(200)
+            self.send_header("Content-Length", str(len(body)))
+            self.end_headers()
+            self.wfile.write(body)
+
+        def log_message(self, *args: object) -> None:
+            pass
+
+    with ThreadingHTTPServer(("127.0.0.1", 0), Slow) as server:
+        threading.Thread(target=server.serve_forever, daemon=True).start()
+        port = server.server_port
+        monkeypatch.setattr(
+            detect, "_RUNTIMES", (detect._RuntimeSpec("ollama", port, "/api/tags"),)
+        )
+        found = detect.detect_runtimes()
+        server.shutdown()
+
+    assert [runtime.models for runtime in found] == [["qwen3.5:4b"]]
