@@ -856,6 +856,24 @@ def test_open_uses_the_control_in_the_window_first(bench: Any, tree: bool) -> No
     assert pane.done == ["page settings"] and desk.opened == []
 
 
+@pytest.mark.parametrize(
+    ("words", "action", "summary"),
+    [
+        ("Close the window", "close", "Closed Practice App."),
+        ("Minimize the window", "minimize", "Minimized Practice App."),
+    ],
+)
+def test_close_and_minimize_use_the_window_source(
+    bench: Any, words: str, action: str, summary: str
+) -> None:
+    desk = bench(practice())
+
+    result = desk.one(words)
+
+    assert (result.ok, result.summary, result.how) == (True, summary, "system")
+    assert desk.desktop.events == [(action, "Practice App")]
+
+
 # What moves on its own, the ring, pauses and stops
 
 
