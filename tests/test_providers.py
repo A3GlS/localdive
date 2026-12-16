@@ -1,4 +1,5 @@
 import json
+import threading
 from typing import Any
 
 import httpx
@@ -260,3 +261,39 @@ def test_detect_shared_port_once_and_continue_to_vllm() -> None:
         ("llama.cpp", "http://127.0.0.1:8080/v1", ["local"]),
         ("vllm", "http://127.0.0.1:8000/v1", ["first", "second"]),
     ]
+
+
+@pytest.mark.parametrize(
+    ("status", "answer", "runtime", "models"),
+    [
+        (200, {"data": [{"id": "/m/a.gguf", "owned_by": "llamacpp"}]}, "llama.cpp", ["/m/a.gguf"]),
+        (503, {"error": {"message": "Loading model", "code": 503}}, "llama.cpp", []),
+        (200, {"data": [{"id": "org/a-4bit", "loaded": True}]}, "mlx-vlm", ["org/a-4bit"]),
+        (200, {"data": []}, "mlx-vlm", []),
+        (200, {"status": "some other program"}, None, []),
+    ],
+)
+def test_the_two_servers_on_port_8080_are_told_apart(
+    status: int, answer: dict[str, Any], runtime: str | None, models: list[str]
+) -> None:
+    def handler(request: httpx.Request) -> httpx.Response:
+        if request.url.port == 8080:
+            return httpx.Response(status, json=answer)
+        raise httpx.ConnectError("offline", request=request)
+
+    found = detect_runtimes(transport=httpx.MockTransport(handler))
+
+    assert [(item.runtime, item.models) for item in found] == (
+        [(runtime, models)] if runtime else []
+    )
+
+
+def test_all_ports_are_asked_at_the_same_time() -> None:
+    together = threading.Barrier(4, timeout=5)
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        together.wait()
+        raise httpx.ConnectError("offline", request=request)
+
+    assert detect_runtimes(transport=httpx.MockTransport(handler)) == []
+    assert not together.broken
