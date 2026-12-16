@@ -1,3 +1,5 @@
+import base64
+from io import BytesIO
 from typing import Any
 
 import pytest
@@ -183,14 +185,69 @@ def test_close_up_cuts_the_window_in_physical_pixels() -> None:
     assert close_up(source, (0, 0, 100, 100)) is None
 
 
-def test_second_look_at_the_window_maps_back_to_the_desktop() -> None:
-    brain = FakeBrain('{"not_found": true}', '{"x": 500, "y": 500}')
+def sent_size(call: dict[str, Any]) -> tuple[int, int]:
+    parts = [p for m in call["messages"] if isinstance(m["content"], list) for p in m["content"]]
+    url = next(p["image_url"]["url"] for p in parts if p["type"] == "image_url")
+    return Image.open(BytesIO(base64.b64decode(url.partition(",")[2]))).size
+
+
+def test_first_look_is_the_enlarged_window() -> None:
+    brain = FakeBrain('{"x": 500, "y": 500}')
     locator = VLMLocator(brain, adapter_for("deixis"))
 
     point = locator.locate(shot(), "Save", Window(1, box=(2020, 150, 200, 100)))
 
-    assert point.found
     assert (point.x, point.y) == (2120, 200)
+    assert len(brain.calls) == 1
+    assert sent_size(brain.calls[0]) == (1200, 600)
+
+
+def test_whole_screen_follows_when_the_window_does_not_have_it() -> None:
+    brain = FakeBrain('{"not_found": true}', '{"x": 500, "y": 500}')
+    locator = VLMLocator(brain, adapter_for("deixis"), max_side=1000)
+
+    point = locator.locate(shot(), "Save", Window(1, box=(2020, 150, 200, 100)))
+
+    assert (point.x, point.y) == (2420, 350)
+    assert max(sent_size(brain.calls[1])) == 1000
+
+
+@pytest.mark.parametrize(
+    "target",
+    ["Safari icon in the Dock", "View menu", "Wi-Fi in the menu bar", "Edge icon on the taskbar"],
+)
+def test_controls_outside_of_windows_are_looked_for_on_the_whole_screen_first(target: str) -> None:
+    brain = FakeBrain('{"not_found": true}', '{"x": 500, "y": 500}')
+    locator = VLMLocator(brain, adapter_for("deixis"), max_side=1000)
+
+    point = locator.locate(shot(), target, Window(1, box=(2020, 150, 200, 100)))
+
+    assert max(sent_size(brain.calls[0])) == 1000
+    assert (point.x, point.y) == (2120, 200)
+
+
+def test_a_window_as_large_as_the_screen_is_looked_at_once() -> None:
+    source = shot()
+    brain = FakeBrain('{"not_found": true}')
+    left, top = (round(side / source.scale) for side in source.origin)
+    width, height = (round(side / source.scale) for side in source.image.size)
+
+    window = Window(1, box=(left, top + 10, width, height - 10))
+
+    assert not VLMLocator(brain, adapter_for("deixis")).locate(source, "Save", window).found
+    assert len(brain.calls) == 1
+
+
+def test_deixis_08b_gets_the_picture_in_a_message_before_the_question() -> None:
+    brain = FakeBrain('{"x": 500, "y": 500}')
+    adapter = adapter_for("deixis", "mertkayacs/deixis-0.8b:q4_k_m")
+
+    assert VLMLocator(brain, adapter).locate(shot(), "Save").found
+
+    image, question = brain.calls[0]["messages"]
+    assert [part["type"] for part in image["content"]] == ["image_url"]
+    assert question["content"].endswith("Your target is:\nSave")
+    assert adapter_for("deixis", "mertkayacs/deixis-4b:q4_k_m") is adapter_for("deixis")
 
 
 def test_absent_control_stays_not_found_after_both_looks() -> None:

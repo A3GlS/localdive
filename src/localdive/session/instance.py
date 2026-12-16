@@ -1,19 +1,26 @@
+"""One localdive per user, and a way to reach it from a second start or from the command line."""
+
 from __future__ import annotations
 
 import json
 import os
 import secrets
 import socket
+import sys
 import threading
+import time
 from collections.abc import Callable
 from contextlib import suppress
-from dataclasses import dataclass
+from dataclasses import asdict, dataclass
 from pathlib import Path
+from typing import IO
 
 from platformdirs import user_state_path
 
 _COMMANDS = frozenset({"show", "stop"})
 _MAX_MESSAGE_BYTES = 4096
+_PATIENCE = 3.0
+"""Seconds to wait for a running instance that is just starting, busy or ending."""
 
 
 def instance_directory() -> Path:
@@ -23,76 +30,82 @@ def instance_directory() -> Path:
 
 @dataclass(frozen=True, slots=True)
 class _InstanceState:
+    """How to reach the running instance."""
+
     pid: int
     port: int
     token: str
 
     @classmethod
-    def read(cls, path: Path) -> _InstanceState | None:
+    def read(cls, directory: Path) -> _InstanceState | None:
         try:
-            raw = json.loads(path.read_text(encoding="utf-8"))
-            state = cls(pid=int(raw["pid"]), port=int(raw["port"]), token=str(raw["token"]))
-        except (FileNotFoundError, KeyError, TypeError, ValueError, json.JSONDecodeError):
+            raw = json.loads((directory / "instance.json").read_text(encoding="utf-8"))
+            return cls(pid=int(raw["pid"]), port=int(raw["port"]), token=str(raw["token"]))
+        except (OSError, KeyError, TypeError, ValueError):
             return None
-        if state.pid <= 0 or not 1 <= state.port <= 65535 or not state.token:
-            return None
-        return state
+
+    def write(self, directory: Path) -> None:
+        path = directory / "instance.json"
+        path.unlink(missing_ok=True)
+        descriptor = os.open(path, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600)
+        with os.fdopen(descriptor, "w", encoding="utf-8") as handle:
+            json.dump(asdict(self), handle)
 
 
 class InstanceControl:
-    """Own or notify the one localdive process allowed for the current user."""
+    """Own or notify the one localdive process allowed for the current user.
+
+    The owner holds a lock on a file. The operating system releases it when the process ends, also
+    after a crash, so nothing that an earlier run left behind can block a start.
+    """
 
     def __init__(self, directory: Path | None = None) -> None:
         self.directory = directory or instance_directory()
-        self.path = self.directory / "instance.lock"
+        self._lock: IO[bytes] | None = None
         self._server: socket.socket | None = None
         self._thread: threading.Thread | None = None
         self._stop = threading.Event()
-        self._token: str | None = None
+        self._token = ""
         self._on_show: Callable[[], None] = lambda: None
         self._on_stop: Callable[[], None] = lambda: None
 
     def start(self, *, on_show: Callable[[], None], on_stop: Callable[[], None]) -> bool:
-        """Become the primary instance, or ask the existing primary to show itself."""
+        """Become the one instance, or ask the running one to show itself and return False."""
         self.directory.mkdir(mode=0o700, parents=True, exist_ok=True)
         with suppress(OSError):
             self.directory.chmod(0o700)
+        lock = (self.directory / "instance.lock").open("ab")
+        deadline = time.monotonic() + _PATIENCE
+        while not _take(lock):
+            if notify_instance("show", directory=self.directory):
+                lock.close()
+                return False
+            if time.monotonic() > deadline:
+                lock.close()
+                state = _InstanceState.read(self.directory)
+                process = f" (process {state.pid})" if state else ""
+                raise OSError(
+                    f"localdive is already running{process} but does not answer. End that process, "
+                    "then start localdive again."
+                )
+            time.sleep(0.1)
 
-        for _ in range(2):
-            if self.path.exists():
-                if notify_instance("show", directory=self.directory):
-                    return False
-                state = _InstanceState.read(self.path)
-                if state is not None and _pid_is_alive(state.pid):
-                    return False
-                with suppress(OSError):
-                    self.path.unlink()
-
-            server = socket.socket(socket.AF_INET, socket.SOCK_STREAM)
-            server.bind(("127.0.0.1", 0))
-            server.listen(4)
-            server.settimeout(0.2)
-            token = secrets.token_urlsafe(32)
-            state = _InstanceState(os.getpid(), int(server.getsockname()[1]), token)
-            try:
-                _write_state_exclusive(self.path, state)
-            except FileExistsError:
-                server.close()
-                continue
-
-            self._server = server
-            self._token = token
-            self._on_show = on_show
-            self._on_stop = on_stop
-            self._stop.clear()
-            self._thread = threading.Thread(
-                target=self._serve,
-                name="localdive-instance-control",
-                daemon=True,
-            )
-            self._thread.start()
-            return True
-        return False
+        server = socket.socket(socket.AF_INET, socket.SOCK_STREAM)
+        server.bind(("127.0.0.1", 0))
+        server.listen(4)
+        server.settimeout(0.2)
+        self._lock = lock
+        self._server = server
+        self._token = secrets.token_urlsafe(32)
+        self._on_show = on_show
+        self._on_stop = on_stop
+        self._stop.clear()
+        _InstanceState(os.getpid(), int(server.getsockname()[1]), self._token).write(self.directory)
+        self._thread = threading.Thread(
+            target=self._serve, name="localdive-instance-control", daemon=True
+        )
+        self._thread.start()
+        return True
 
     def close(self) -> None:
         self._stop.set()
@@ -103,11 +116,11 @@ class InstanceControl:
         thread, self._thread = self._thread, None
         if thread is not None and thread is not threading.current_thread():
             thread.join(1.0)
-        state = _InstanceState.read(self.path)
-        if state is not None and self._token is not None and state.token == self._token:
+        lock, self._lock = self._lock, None
+        if lock is not None:
             with suppress(OSError):
-                self.path.unlink()
-        self._token = None
+                (self.directory / "instance.json").unlink()
+            lock.close()
 
     def _serve(self) -> None:
         while not self._stop.is_set():
@@ -131,7 +144,7 @@ class InstanceControl:
                     connection.sendall(json.dumps(reply).encode("utf-8") + b"\n")
 
     def _handle(self, payload: dict[str, object] | None) -> dict[str, object]:
-        if payload is None or self._token is None:
+        if payload is None:
             return {"ok": False}
         token = str(payload.get("token", ""))
         command = str(payload.get("command", ""))
@@ -149,8 +162,7 @@ def notify_instance(command: str, *, directory: Path | None = None) -> bool:
     """Send a supported command to the current user's primary instance."""
     if command not in _COMMANDS:
         return False
-    path = (directory or instance_directory()) / "instance.lock"
-    state = _InstanceState.read(path)
+    state = _InstanceState.read(directory or instance_directory())
     if state is None:
         return False
     payload = json.dumps({"command": command, "token": state.token}).encode("utf-8") + b"\n"
@@ -164,19 +176,21 @@ def notify_instance(command: str, *, directory: Path | None = None) -> bool:
     return reply is not None and reply.get("ok") is True
 
 
-def _write_state_exclusive(path: Path, state: _InstanceState) -> None:
-    flags = os.O_WRONLY | os.O_CREAT | os.O_EXCL
-    descriptor = os.open(path, flags, 0o600)
-    payload = json.dumps(
-        {"pid": state.pid, "port": state.port, "token": state.token},
-        separators=(",", ":"),
-    ).encode("utf-8")
-    with os.fdopen(descriptor, "wb") as handle:
-        handle.write(payload)
-        handle.flush()
-        os.fsync(handle.fileno())
-    with suppress(OSError):
-        path.chmod(0o600)
+def _take(lock: IO[bytes]) -> bool:
+    """Lock the file for this process, unless another one has it."""
+    try:
+        if sys.platform == "win32":
+            import msvcrt
+
+            lock.seek(0)
+            msvcrt.locking(lock.fileno(), msvcrt.LK_NBLCK, 1)
+        else:
+            import fcntl
+
+            fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
+    except (BlockingIOError, PermissionError):
+        return False
+    return True
 
 
 def _receive_message(connection: socket.socket) -> dict[str, object] | None:
@@ -196,15 +210,3 @@ def _receive_message(connection: socket.socket) -> dict[str, object] | None:
     except (UnicodeDecodeError, json.JSONDecodeError):
         return None
     return payload if isinstance(payload, dict) else None
-
-
-def _pid_is_alive(pid: int) -> bool:
-    try:
-        os.kill(pid, 0)
-    except ProcessLookupError:
-        return False
-    except PermissionError:
-        return True
-    except OSError:
-        return False
-    return True

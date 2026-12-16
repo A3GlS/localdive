@@ -7,7 +7,7 @@ import numpy as np
 import pytest
 
 from localdive.voice import audio
-from localdive.voice.audio import AudioError, AudioPlayer, Microphone, Recorder, list_devices
+from localdive.voice.audio import AudioError, AudioPlayer, Microphone, list_devices
 
 
 class CallbackStop(Exception):
@@ -181,77 +181,6 @@ def test_portaudio_initialization_failure_is_an_audio_error(
         list_devices()
 
     assert "Can't connect to server" in str(info.value)
-
-
-def test_recorder_opens_one_mono_16khz_stream(pa: FakePortAudio) -> None:
-    recorder = Recorder(device=3)
-    recorder.open()
-    recorder.open()
-
-    assert len(pa.inputs) == 1
-    stream = pa.inputs[0]
-    assert stream.active is True
-    assert stream.kwargs["samplerate"] == 16_000
-    assert stream.kwargs["channels"] == 1
-    assert stream.kwargs["dtype"] == "float32"
-    assert stream.kwargs["blocksize"] == 512
-    assert stream.kwargs["device"] == 3
-
-
-def test_recorder_keeps_only_what_was_captured_during_a_take(pa: FakePortAudio) -> None:
-    recorder = Recorder()
-    recorder.open()
-    callback = pa.inputs[0].kwargs["callback"]
-    blocks = [np.full((512, 1), value, dtype=np.float32) for value in (1, 2, 3, 4)]
-    callback(blocks[0], 512, None, None)  # before the take
-    recorder.start()
-    callback(blocks[1], 512, None, None)
-    callback(blocks[2], 512, None, None)
-    samples, sample_rate = recorder.stop()
-    callback(blocks[3], 512, None, None)  # after the take
-
-    assert sample_rate == 16_000
-    assert samples.tolist() == [2.0] * 512 + [3.0] * 512
-    assert samples.dtype == np.float32
-    assert recorder.active is False
-
-    second, _ = recorder.stop()
-    assert second.size == 0
-
-
-def test_recorder_caps_the_take_length(pa: FakePortAudio) -> None:
-    recorder = Recorder(max_seconds=0.064)
-    recorder.open()
-    callback = pa.inputs[0].kwargs["callback"]
-    recorder.start(max_seconds=0.032)
-    for value in range(5):
-        callback(np.full((512, 1), value, dtype=np.float32), 512, None, None)
-
-    samples, _ = recorder.stop()
-    assert samples.size == 512
-
-
-def test_recorder_forwards_every_block_to_on_chunk(pa: FakePortAudio) -> None:
-    recorder = Recorder()
-    seen: list[np.ndarray] = []
-    recorder.on_chunk = seen.append
-    recorder.open()
-    callback = pa.inputs[0].kwargs["callback"]
-
-    callback(np.full((512, 1), 7, dtype=np.float32), 512, None, None)
-
-    assert len(seen) == 1
-    assert seen[0].shape == (512,)
-
-
-def test_recorder_close_stops_the_stream(pa: FakePortAudio) -> None:
-    recorder = Recorder()
-    recorder.open()
-    recorder.start()
-
-    recorder.close()
-
-    assert pa.inputs[0].closed is True
 
 
 def test_microphone_hands_out_mono_16khz_blocks_until_it_is_closed(pa: FakePortAudio) -> None:

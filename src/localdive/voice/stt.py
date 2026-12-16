@@ -13,6 +13,7 @@ import sherpa_onnx
 from localdive.voice.models import DEFAULT_STT, ModelInfo, Progress, ensure_model, get
 
 SAMPLE_RATE = 16_000
+PARTIAL_INTERVAL = 0.6
 
 
 class STTError(RuntimeError):
@@ -75,11 +76,20 @@ class Utterance(Protocol):
 
 
 class SherpaSTT:
-    """Implements the STT protocol on top of a sherpa-onnx OfflineRecognizer."""
+    """Implements the STT protocol on top of a sherpa-onnx OfflineRecognizer.
 
-    def __init__(self, recognizer: object, sample_rate: int = SAMPLE_RATE) -> None:
+    partial_interval is the new audio in seconds between two texts of an unfinished sentence.
+    """
+
+    def __init__(
+        self,
+        recognizer: object,
+        sample_rate: int = SAMPLE_RATE,
+        partial_interval: float = PARTIAL_INTERVAL,
+    ) -> None:
         self._recognizer = recognizer
         self.sample_rate = sample_rate
+        self.partial_interval = partial_interval
 
     def begin(self) -> Utterance:
         return _WholeUtterance(self)
@@ -100,9 +110,6 @@ class SherpaSTT:
 class _WholeUtterance:
     """Decodes all audio again for every new text, for models that cannot stream."""
 
-    _EVERY = 0.5
-    """Seconds of new audio between two partial texts."""
-
     def __init__(self, recognizer: SherpaSTT) -> None:
         self._recognizer = recognizer
         self._audio: list[np.ndarray] = []
@@ -114,7 +121,7 @@ class _WholeUtterance:
         self._audio.append(samples)
         self._new += samples.size
         # A slow computer shows fewer partial texts and spends at most a third of its time here.
-        if self._new >= SAMPLE_RATE * max(self._EVERY, 2 * self._cost):
+        if self._new >= SAMPLE_RATE * max(self._recognizer.partial_interval, 2 * self._cost):
             self._decode()
         return self._text
 
@@ -135,6 +142,7 @@ def load_stt(
     *,
     cache: Path | None = None,
     num_threads: int = 1,
+    partial_interval: float = PARTIAL_INTERVAL,
     progress: Progress | None = None,
     client: httpx.Client | None = None,
 ) -> SherpaSTT:
@@ -143,4 +151,5 @@ def load_stt(
     if info.kind != "stt":
         raise STTError(f"{key} is a {info.kind} model, expected stt")
     model_dir = ensure_model(key, cache=cache, progress=progress, client=client)
-    return SherpaSTT(build_recognizer(info, model_dir, num_threads=num_threads))
+    recognizer = build_recognizer(info, model_dir, num_threads=num_threads)
+    return SherpaSTT(recognizer, partial_interval=partial_interval)
