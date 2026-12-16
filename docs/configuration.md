@@ -78,7 +78,7 @@ stop = "escape escape"
 | `act_min_confidence` | Float, `0.6` | Act at or above this decision probability; ask below it |
 | `max_side` | Integer, `1280` | Longest screenshot side sent to a model, in pixels |
 | `max_steps` | Integer, `25` | Maximum agent steps for `localdive do` |
-| `cursor_speed` | Float, `0.2` | Ghost cursor movement setting for the overlay |
+| `cursor_speed` | Float, `0.2` | Seconds the mouse pointer takes to its target. `0` moves it at once |
 | `dry_run` | Boolean, `false` | Plan actions without sending mouse or keyboard input |
 | `allow_risky` | Boolean, `false` | Allow actions that would otherwise need confirmation |
 | `yolo` | Boolean, unset | Additional risk override used by the CLI and policy |
