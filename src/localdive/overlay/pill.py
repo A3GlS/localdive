@@ -41,6 +41,9 @@ DEFAULT_RETENTION_MS = 6_000
 ORB_SIZE = 64
 TRANSCRIPT_MIN_WIDTH = 55
 STATUS_LABEL_MIN_WIDTH = 64
+FIELD_MIN_WIDTH = 72
+FIELD_MAX_WIDTH = 320
+FIELD_TEXT_PADDING = 28
 MIC_CHIP_HEIGHT = 38
 MIC_LABEL_MIN_WIDTH = 28
 # The painter's hinted text width can differ from the font metrics by a fraction of a pixel.
@@ -746,8 +749,9 @@ class Pill(QWidget):
         self._field.setObjectName("message")
         self._field.setPlaceholderText(strings.text(self._locale, "input_placeholder"))
         self._field.setAccessibleName(strings.text(self._locale, "message_accessible"))
-        self._field.setMinimumWidth(72)
-        self._field.setMaximumWidth(270)
+        self._field_full_width = FIELD_MIN_WIDTH
+        self._field.setMinimumWidth(FIELD_MIN_WIDTH)
+        self._field.setMaximumWidth(FIELD_MAX_WIDTH)
         self._field.setSizePolicy(QSizePolicy.Policy.Expanding, QSizePolicy.Policy.Fixed)
         self._field.returnPressed.connect(self._submit)
         self._field.cancel_pressed.connect(self.cancel_requested)
@@ -837,6 +841,14 @@ class Pill(QWidget):
         )
         self._field.setPlaceholderText(strings.text(self._locale, "input_placeholder"))
         self._field.setAccessibleName(strings.text(self._locale, "message_accessible"))
+        self._field_full_width = min(
+            FIELD_MAX_WIDTH,
+            max(
+                FIELD_MIN_WIDTH,
+                self._field.fontMetrics().horizontalAdvance(self._field.placeholderText())
+                + FIELD_TEXT_PADDING,
+            ),
+        )
         self._voice.setAccessibleName(strings.text(self._locale, "reply_voice"))
         self._voice.setToolTip(strings.text(self._locale, "reply_voice"))
         self._close.setAccessibleName(strings.text(self._locale, "close_localdive"))
@@ -846,6 +858,7 @@ class Pill(QWidget):
         self.reply.set_locale(self._locale)
         self._sync_mic_copy()
         self.set_state(self._state)
+        self._update_responsive_controls(self.width())
 
     def set_state(self, state: str) -> None:
         if state not in {status.value for status in Status}:
@@ -1035,8 +1048,13 @@ class Pill(QWidget):
 
     def resizeEvent(self, event) -> None:  # noqa: N802
         super().resizeEvent(event)
-        self._status_label.setVisible(self.width() >= 620)
-        self._transcript.setMaximumWidth(170 if self.width() >= 620 else 90)
+        self._update_responsive_controls(self.width())
+
+    def _update_responsive_controls(self, width: int) -> None:
+        wide = width >= 620
+        self._status_label.setVisible(wide)
+        self._transcript.setMaximumWidth(170 if wide else 90)
+        self._field.setMinimumWidth(self._field_full_width if wide else FIELD_MIN_WIDTH)
 
     def _submit(self) -> None:
         text = self._field.text().strip()
