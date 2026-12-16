@@ -53,6 +53,9 @@ dependencies = [
   "tomli-w>=1.0",
   "tomli>=2.0; python_version < '3.11'",
   "mcp>=1.30,<2",
+  # The last release with a wheel for Intel Macs. mcp needs it only for signed logins, and
+  # localdive never loads it, so the advisories fixed in 49 and 50 do not apply here.
+  "cryptography<49; sys_platform == 'darwin' and platform_machine == 'x86_64'",
   "numpy>=1.26",
   "pyobjc-framework-Cocoa>=10.0; sys_platform == 'darwin'",
   "pyobjc-framework-Quartz>=10.0; sys_platform == 'darwin'",
@@ -61,7 +64,7 @@ dependencies = [
 ]
 
 [project.optional-dependencies]
-voice = ["sherpa-onnx>=1.11", "sounddevice>=0.5"]
+voice = ["sherpa-onnx>=2.0.4", "sounddevice>=0.5"]
 voxcpm = ["voxcpm>=2.0.3"]
 ui = ["PySide6>=6.7"]
 a11y = [
@@ -75,7 +78,7 @@ macos = [
 ]
 windows = ["uiautomation>=2.0; sys_platform == 'win32'"]
 all = [
-  "sherpa-onnx>=1.11",
+  "sherpa-onnx>=2.0.4",
   "sounddevice>=0.5",
   "PySide6>=6.7",
   "pyobjc-framework-Cocoa>=10.0; sys_platform == 'darwin'",
@@ -121,8 +124,9 @@ replacement = '\1="https://raw.githubusercontent.com/EschatiaLabs/localdive/main
 
 [tool.uv]
 # voxcpm 2.0.3 asks for datasets below 4 and imports it only to train. Older releases have open
-# security advisories (datasets before 5.0.1, fsspec before 2026.6.0).
-override-dependencies = ["datasets>=5.0.1", "fsspec>=2026.6.0"]
+# security advisories (datasets before 5.0.1, fsspec before 2026.6.0). The lock file would also
+# give Linux the older cryptography that only Intel Macs need.
+override-dependencies = ["datasets>=5.0.1", "fsspec>=2026.6.0", "cryptography>=50"]
 
 [tool.ruff]
 target-version = "py310"
@@ -133,7 +137,7 @@ src = ["src", "tests"]
 select = ["E", "F", "I", "UP", "B", "SIM"]
 
 [tool.pytest.ini_options]
-testpaths = ["tests"]
+testpaths = ["tests", "integrations/tests"]
 addopts = "--strict-markers -p no:pytest-qt"
 markers = ["integration: tests that use a real desktop"]
 

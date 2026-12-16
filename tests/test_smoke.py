@@ -62,7 +62,10 @@ def test_dependency_markers_and_extras() -> None:
             assert "sys_platform == 'darwin'" in dependency
         if dependency.startswith("uiautomation"):
             assert "sys_platform == 'win32'" in dependency
+    # Newer releases have no wheel for Intel Macs, and compiling them fails without OpenSSL.
+    intel = "sys_platform == 'darwin' and platform_machine == 'x86_64'"
+    assert f"cryptography<49; {intel}" in dependencies
     for extra in ("voice", "ui", "macos", "windows"):
         assert set(extras[extra]) <= set(extras["all"])
-    assert set(extras["voice"]) == {"sherpa-onnx>=1.11", "sounddevice>=0.5"}
+    assert set(extras["voice"]) == {"sherpa-onnx>=2.0.4", "sounddevice>=0.5"}
     assert set(extras["ui"]) == {"PySide6>=6.7"}
