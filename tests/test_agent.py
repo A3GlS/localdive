@@ -11,7 +11,7 @@ from localdive.agent.loop import AgentLoop, parse_json_calls
 from localdive.agent.tools import tool_names, tool_schemas
 from localdive.events import EventBus
 from localdive.interfaces import BrainReply, Point, Shot
-from localdive.perception.screen import WindowInfo
+from localdive.perception.windows import Window
 from localdive.safety.killswitch import KillSwitch
 from localdive.safety.policy import SafetyPolicy
 
@@ -52,12 +52,19 @@ class FakeGrounder:
     def __init__(self, points: list[Point] | None = None) -> None:
         self.points = points
         self.targets: list[str] = []
+        self.windows: list[Window | None] = []
 
-    def locate(self, shot: Shot, target: str) -> Point:
+    def locate(self, shot: Shot, target: str, window: Window | None = None) -> Point:
         self.targets.append(target)
+        self.windows.append(window)
         if self.points is not None:
             return self.points.pop(0)
         return Point(10, 20, note=target)
+
+
+class FakeWindows:
+    def target(self) -> Window | None:
+        return Window(7, title="Editor", app="TestApp", box=(0, 0, 400, 300))
 
 
 class RecordingActuator:
@@ -136,7 +143,7 @@ def make_loop(
         bus=bus,
         stop=stop,
         sleep=lambda seconds: None,
-        window_info=lambda: WindowInfo(title="Editor", app="TestApp"),
+        windows=FakeWindows(),
         log_path=log_path,
         max_side=max_side,
     )
@@ -206,7 +213,7 @@ def test_text_brain_receives_action_results_and_grounder_notes() -> None:
     assert "Grounder notes:\nOK: OK at (10, 20)" in second
 
 
-def test_risky_action_denial_reaches_done_without_clicking() -> None:
+def test_a_no_ends_the_task_without_clicking() -> None:
     brain = FakeBrain(
         [
             native("click", {"target": "Send"}),
@@ -221,7 +228,8 @@ def test_risky_action_denial_reaches_done_without_clicking() -> None:
 
     result = loop.run("Reply to the message")
 
-    assert result.ok
+    assert (result.ok, result.code) == (False, "declined")
+    assert len(brain.calls) == 1
     assert actuator.events == []
     assert replies == [False]
     assert "Allow click?" in overlay.prompts[0]
@@ -276,6 +284,7 @@ def test_confirmed_click_uses_grounded_target() -> None:
 
     assert loop.run("Click Send").ok
     assert grounder.targets == ["Send"]
+    assert [window.id for window in grounder.windows if window] == [7]
     assert actuator.events == [("click", 30, 40, "left", False)]
 
 
