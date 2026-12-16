@@ -103,6 +103,41 @@ TEXTS = {
 }
 
 
+# What a person sees after a button that changes nothing else. "Refresh" stays silent on purpose.
+NEWS = {
+    "en": {
+        "send": "Message sent",
+        "delete": "Everything deleted",
+        "archive": "Archive {} opened",
+        "menu": "{} chosen",
+        "new_note": "Note created",
+        "open_file": "{} opened",
+    },
+    "tr": {
+        "send": "Mesaj gönderildi",
+        "delete": "Her şey silindi",
+        "archive": "Arşiv {} açıldı",
+        "menu": "{} seçildi",
+        "new_note": "Not oluşturuldu",
+        "open_file": "{} açıldı",
+    },
+    "de": {
+        "send": "Nachricht gesendet",
+        "delete": "Alles gelöscht",
+        "archive": "Archiv {} geöffnet",
+        "menu": "{} gewählt",
+        "new_note": "Notiz erstellt",
+        "open_file": "{} geöffnet",
+    },
+}
+
+
+def news(event: str, lang: str) -> str:
+    """Return the line the window shows for an event, or nothing."""
+    name, _, detail = event.partition(":")
+    return NEWS[lang].get(name, "").format(detail)
+
+
 class Canvas(QWidget):
     """A drawn button and a drawn card that no accessibility API can see."""
 
@@ -190,6 +225,7 @@ class Window(QMainWindow):
     def __init__(self, state_file: Path, lang: str, title: str) -> None:
         super().__init__()
         self.state_file = state_file
+        self.lang = lang
         self.texts = TEXTS.get(lang, {})
         self.events: list[str] = []
         self.dead = 0
@@ -213,6 +249,8 @@ class Window(QMainWindow):
 
     def _log(self, event: str) -> None:
         self.events.append(event)
+        if line := news(event, self.lang):
+            self.statusBar().showMessage(line)
         self.save()
 
     def _go(self, name: str) -> None:
