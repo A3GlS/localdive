@@ -63,12 +63,10 @@ class MacWindows(DesktopWindows):
         return found
 
     def activate(self, window: Window) -> bool:
-        application = ax.AXUIElementCreateApplication(window.pid)
-        ax.AXUIElementSetMessagingTimeout(application, AX_TIMEOUT)
-        for element in attribute(application, "AXWindows") or []:
-            if window_id(element) == window.id:
-                ax.AXUIElementPerformAction(element, "AXRaise")
-                ax.AXUIElementSetAttributeValue(element, "AXMain", True)
+        application, element = self._element(window)
+        if element is not None:
+            ax.AXUIElementPerformAction(element, "AXRaise")
+            ax.AXUIElementSetAttributeValue(element, "AXMain", True)
         ax.AXUIElementSetAttributeValue(application, "AXFrontmost", True)
         # That has no effect while a system alert is in front, and this alone raises other windows.
         running = NSRunningApplication.runningApplicationWithProcessIdentifier_(window.pid)
@@ -85,6 +83,40 @@ class MacWindows(DesktopWindows):
                 # A sheet or dialog of the same app may be in front of its window.
                 return front.focused and front.pid == window.pid
             time.sleep(0.02)
+
+    def close(self, window: Window) -> bool:
+        _, element = self._element(window)
+        button = attribute(element, "AXCloseButton") if element is not None else None
+        if button is None or ax.AXUIElementPerformAction(button, "AXPress"):
+            return False
+        return self._wait_gone(window)
+
+    def minimize(self, window: Window) -> bool:
+        _, element = self._element(window)
+        if element is None or ax.AXUIElementSetAttributeValue(element, "AXMinimized", True):
+            return False
+        return self._wait_gone(window)
+
+    def _element(self, window: Window) -> tuple[Any, Any | None]:
+        application = ax.AXUIElementCreateApplication(window.pid)
+        ax.AXUIElementSetMessagingTimeout(application, AX_TIMEOUT)
+        element = next(
+            (
+                candidate
+                for candidate in attribute(application, "AXWindows") or []
+                if window_id(candidate) == window.id
+            ),
+            None,
+        )
+        return application, element
+
+    def _wait_gone(self, window: Window) -> bool:
+        deadline = time.monotonic() + 1
+        while time.monotonic() < deadline:
+            if window.id not in {found.id for found, _ in self.read()}:
+                return True
+            time.sleep(0.02)
+        return window.id not in {found.id for found, _ in self.read()}
 
     def parent(self, pid: int) -> int:
         info = _process_info(pid)
