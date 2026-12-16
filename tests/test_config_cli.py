@@ -190,6 +190,30 @@ def test_doctor_reports_audio_server_failure(monkeypatch: pytest.MonkeyPatch) ->
     assert "audio service" in checks[0].fix
 
 
+def test_voice_doctor_marks_default_microphone(monkeypatch: pytest.MonkeyPatch) -> None:
+    from localdive.voice.audio import Device
+
+    monkeypatch.setattr(cli.importlib.util, "find_spec", lambda name: object())
+    monkeypatch.setattr(
+        "localdive.voice.audio.list_devices",
+        lambda: [
+            Device(0, "USB Mic", 1, 0, 48_000, "Core Audio"),
+            Device(1, "Built-in Mic", 1, 0, 48_000, "Core Audio", True),
+        ],
+    )
+    measured: list[int] = []
+    monkeypatch.setattr(
+        "localdive.voice.audio.measure_latency",
+        lambda device: measured.append(device) or 4.0,
+    )
+
+    checks = cli._voice_checks()
+
+    assert "USB Mic (Core Audio)" in checks[0].detail
+    assert "Built-in Mic (Core Audio) [default]" in checks[0].detail
+    assert measured == [1]
+
+
 def test_missing_optional_extras_link_the_source_install(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:

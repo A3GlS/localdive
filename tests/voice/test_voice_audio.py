@@ -39,17 +39,20 @@ class FakePortAudio:
         self.devices = [
             {
                 "name": "Mic",
+                "hostapi": 0,
                 "max_input_channels": 2,
                 "max_output_channels": 0,
                 "default_samplerate": 48_000.0,
             },
             {
                 "name": "Speakers",
+                "hostapi": 0,
                 "max_input_channels": 0,
                 "max_output_channels": 2,
                 "default_samplerate": 44_100.0,
             },
         ]
+        self.default = type("Default", (), {"device": (0, 1)})()
 
     def InputStream(self, **kwargs: object) -> FakeStream:
         stream = FakeStream(**kwargs)
@@ -58,6 +61,9 @@ class FakePortAudio:
 
     def query_devices(self) -> list[dict]:
         return self.devices
+
+    def query_hostapis(self) -> list[dict]:
+        return [{"name": "Fake API"}]
 
     def play(self, samples: np.ndarray, samplerate: int, device: int | None = None) -> None:
         # A played chunk finishes at once unless the test asks for a long one.
@@ -122,6 +128,8 @@ def test_list_devices(pa: FakePortAudio) -> None:
         0,
         48_000.0,
     )
+    assert devices[0].host_api == "Fake API"
+    assert devices[0].default_input is True
 
 
 def test_missing_sounddevice_module_is_reported_plainly(monkeypatch: pytest.MonkeyPatch) -> None:

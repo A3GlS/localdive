@@ -733,12 +733,18 @@ def _voice_checks() -> list[Check]:
             Check(
                 "Microphone",
                 bool(inputs),
-                f"{len(inputs)} input devices: {', '.join(device.name for device in inputs)}",
+                f"{len(inputs)} input devices: "
+                + ", ".join(
+                    f"{device.name} ({device.host_api})"
+                    + (" [default]" if device.default_input else "")
+                    for device in inputs
+                ),
                 "Connect a microphone and grant microphone permission to the host app.",
             )
         )
         if inputs:
-            latency = audio.measure_latency(device=inputs[0].index)
+            default = next((device for device in inputs if device.default_input), inputs[0])
+            latency = audio.measure_latency(device=default.index)
             checks.append(Check("Audio latency", True, f"{latency:.1f} ms round trip"))
     except audio.AudioError as exc:
         checks.append(
