@@ -14,8 +14,7 @@ from localdive.voice.tts import TTSError
 
 DEFAULT_MODEL = "openbmb/VoxCPM2"
 _INSTALL = (
-    "Install localdive[voxcpm] from source: "
-    "https://github.com/EschatiaLabs/localdive#install"
+    "Install localdive[voxcpm] from source: https://github.com/EschatiaLabs/localdive#install"
 )
 
 # API: VoxCPM.from_pretrained(model, load_denoiser=...), then generate(text,
@@ -121,7 +120,12 @@ class VoxCPMTTS:
             raise TTSError(f"VoxCPM speech synthesis failed: {exc}") from exc
         finally:
             self._player.end()
-        self._player.drain(self._stop.is_set)
+        self._player.drain()
+
+    @property
+    def level(self) -> float:
+        """How loud the voice is right now."""
+        return self._player.level
 
     def stop(self) -> None:
         """Interrupt playback. Safe from any thread."""
