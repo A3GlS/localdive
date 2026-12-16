@@ -18,6 +18,7 @@ TOP_LEVEL = {
     "mcp",
     "setup",
     "doctor",
+    "logs",
     "models",
     "config",
     "version",
@@ -60,6 +61,8 @@ def parse_command(candidate: str, source: str) -> Command | None:
     if candidate.startswith("uvx ") and " localdive mcp" in candidate:
         candidate = candidate[candidate.index(" localdive mcp") + 1 :]
     if candidate != "localdive" and not candidate.startswith("localdive "):
+        return None
+    if candidate.startswith("localdive @ "):  # a package requirement with a URL
         return None
     try:
         tokens = shlex.split(candidate)
