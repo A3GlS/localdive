@@ -299,6 +299,28 @@ def test_up_headless_passes_listen_and_voice_flags(monkeypatch: pytest.MonkeyPat
     assert captured["refreshed"] is True
 
 
+@pytest.mark.parametrize(
+    ("flags", "listen_mode"),
+    [(["--no-voice"], "off"), (["--no-voice", "--listen", "always"], "always"), ([], "always")],
+)
+def test_no_voice_alone_turns_the_microphone_off(
+    monkeypatch: pytest.MonkeyPatch, flags: list[str], listen_mode: str
+) -> None:
+    captured: dict[str, Any] = {}
+    monkeypatch.setattr(api, "configure", lambda config: captured.update(config=config))
+    monkeypatch.setattr(
+        "localdive.session.duplex.create_local_session",
+        lambda config, **kwargs: captured.update(kwargs) or FakeDuplexSession(),
+    )
+    monkeypatch.setattr(cli, "run_headless", lambda session, **kwargs: None)
+
+    result = CliRunner().invoke(cli.app, ["up", "--headless", *flags])
+
+    assert result.exit_code == 0
+    assert captured["config"]["listen"]["mode"] == listen_mode
+    assert captured["listen_mode"] == listen_mode
+
+
 class FakeInstanceControl:
     def __init__(self, owned: bool = True) -> None:
         self.owned = owned
