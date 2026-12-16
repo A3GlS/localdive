@@ -16,7 +16,7 @@ from PIL import Image, ImageChops, ImageStat
 
 from localdive.interfaces import STT, TTS, Point, Screen, Shot
 from localdive.session.events import Event, EventBus
-from localdive.voice.commands import STOP_WORDS, is_stop_phrase
+from localdive.voice.commands import fixed_request
 
 LISTEN_MODES = {"always", "push_to_talk", "off"}
 BARGE_IN_MODES = {"auto", "always", "off"}
@@ -218,7 +218,6 @@ class DuplexSession:
         echo_overlap: float = 0.6,
         echo_rms_threshold: float = 0.08,
         max_steps: int = 25,
-        stop_words: Iterable[str] = STOP_WORDS,
         bus: EventBus | None = None,
     ) -> None:
         if listen_mode not in LISTEN_MODES:
@@ -239,7 +238,6 @@ class DuplexSession:
         self.echo_overlap = echo_overlap
         self.echo_rms_threshold = echo_rms_threshold
         self.max_steps = max_steps
-        self.stop_words = tuple(stop_words)
         self.bus = bus or EventBus()
 
         self._loop: asyncio.AbstractEventLoop | None = None
@@ -594,8 +592,16 @@ class DuplexSession:
         self._publish_state()
 
     def _accept_input(self, item_id: str, text: str) -> None:
-        if is_stop_phrase(text, self.stop_words):
+        meaning = fixed_request(text)
+        if meaning == "clear":
+            self._publish("drawings.clear")
+            return
+        if meaning is not None:
             self._cancel_active()
+            self._drop_pending_requests()
+            if meaning == "new":
+                self._history.clear()
+                self._publish("drawings.clear")
             return
         request_text = text
         if self._active_text is not None:
