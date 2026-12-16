@@ -273,8 +273,10 @@ def test_one_vision_model_serves_every_role(
     server = RuntimeInfo("llama.cpp", "http://127.0.0.1:8080/v1", ["Qwen3.5-4B-Q4_K_M.gguf"])
     monkeypatch.setattr(cli, "detect_runtimes", lambda: [server])
 
+    preview = runner.invoke(cli.app, ["setup"])
     result = runner.invoke(cli.app, ["setup", "--yes"])
 
+    assert "It uses Qwen3.5-4B-Q4_K_M.gguf on llama.cpp. Nothing has to be" in preview.stdout
     assert result.exit_code == 0, result.output
     now = load_config()
     assert {now[role]["model"] for role in ("brain", "eyes")} == {"Qwen3.5-4B-Q4_K_M.gguf"}
