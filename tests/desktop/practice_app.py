@@ -8,6 +8,7 @@ import argparse
 import json
 import os
 import sys
+import threading
 import time
 from collections.abc import Callable
 from pathlib import Path
@@ -475,6 +476,7 @@ def main() -> None:
     parser.add_argument("--title", default="Practice App")
     parser.add_argument("--set", action="append", default=[], metavar="KEY=VALUE")
     parser.add_argument("--at", default="", metavar="X,Y")
+    parser.add_argument("--follow", action="store_true", help="end when stdin is closed")
     options = parser.parse_args()
     app = QApplication(sys.argv[:1])
     app.setApplicationName(options.title)
@@ -493,6 +495,14 @@ def main() -> None:
         window.save()
 
     QTimer.singleShot(600, start)
+
+    def follow_the_runner() -> None:
+        """End with the runner, so no window is left for the next test."""
+        sys.stdin.buffer.read()
+        os._exit(0)
+
+    if options.follow:
+        threading.Thread(target=follow_the_runner, daemon=True).start()
     beat = QTimer(interval=500)
     beat.timeout.connect(window.save)
     beat.start()
