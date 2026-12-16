@@ -82,8 +82,6 @@ To keep the `localdive` command, install it globally instead:
 npm install -g localdive
 ```
 
-`npx localdive` and `npm install -g localdive` need the localdive npm release. Until it is published, use the Homebrew, Scoop, uv, or pipx commands below.
-
 ### macOS
 
 ```sh

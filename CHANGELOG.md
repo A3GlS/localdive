@@ -4,6 +4,8 @@ All notable changes to localdive are recorded here. The format follows [Keep a C
 
 ## [Unreleased]
 
+## [0.1.1] - 2026-12-17
+
 ### Added
 
 - The desktop overlay follows the system language for controls, status text and confirmations, and mirrors its layout for right-to-left languages.
@@ -19,12 +21,17 @@ All notable changes to localdive are recorded here. The format follows [Keep a C
 
 ### Fixed
 
+- The overlay keeps the bar, the reply card and the orb in one fixed window and cross-fades between them in place, so it no longer jumps or resizes in two steps (#86).
+- The overlay no longer repaints while nothing changes (#86).
+- Clicks pass through the pointer on every X11 window manager, including openbox and xfwm4 (#86).
+- Typed keys and Enter in the bar are no longer lost when the idle timer folds it into the orb (#60).
+- The npm launcher installs the release wheel with all extras, including the voice and overlay dependencies.
 - A `click` with an empty or missing target now returns a tool error before grounding or input (#51, thanks @Pybsama).
 - The language-model planner takes a fresh screenshot after each typing attempt, so a repeated `type_text` no longer enters the text twice (#40, thanks @Erfouni).
 
 ### Tests
 
-- New tests cover provider deduplication on a shared port, vLLM discovery, incomplete grounding JSON and Holo box mapping (#52, #54, thanks @Pybsama), and the HTTP server's loopback check, the card checksum boundary, event unsubscribe and the config path (#66, #67, #70, #71, thanks @luckey8031).
+- New tests cover provider deduplication on a shared port, vLLM discovery, incomplete grounding JSON and Holo box mapping (#52, #54, thanks @Pybsama), and the HTTP server's loopback check, the card checksum boundary, event unsubscribe, the config path and the MCP status tool's response fields (#66, #67, #69, #70, #71, thanks @luckey8031).
 
 ## [0.1.0] - 2026-12-15
 
