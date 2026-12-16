@@ -287,10 +287,7 @@ class OverlayApp(QObject):
             ]
         if not self.pointer.layers:
             self.pointer.sync_screens()
-        if self.pill._window:
-            screen = QGuiApplication.primaryScreen()
-            if screen is not None:
-                self.pill.place(screen)
+        self.pill.place(QGuiApplication.primaryScreen())
         self.pill.show_pill()
         self.tray.show()
         self._poll.start()
@@ -379,8 +376,6 @@ class OverlayApp(QObject):
             self.tray.autostart_action.setChecked(not enabled)
 
     def _start_hotkeys(self) -> None:
-        if self._hotkeys_factory is None and not self.pill._window:
-            return
         if self._hotkeys_factory is not None:
             hotkeys = self._hotkeys_factory(
                 self._toggle_requested.emit,

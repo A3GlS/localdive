@@ -10,8 +10,7 @@ import sys
 import threading
 import time
 from collections.abc import Callable, Iterator
-from contextlib import contextmanager
-from dataclasses import dataclass
+from contextlib import contextmanager, suppress
 from typing import Any, TextIO
 
 import typer
@@ -23,9 +22,12 @@ from localdive.config import (
     config_path,
     load_config,
     profile_config,
+    resolve_decider,
     save_config,
 )
+from localdive.doctor import Check, prove
 from localdive.interfaces import Point
+from localdive.linux_session import NO_DESKTOP
 from localdive.providers.detect import detect_runtimes
 from localdive.report import (
     describe_error,
@@ -122,13 +124,16 @@ def up(
             on_stop=stop_existing,
         )
     except OSError as error:
-        typer.echo(f"Could not start instance control: {describe_error(error)}")
+        typer.echo(describe_error(error), err=True)
         raise typer.Exit(1) from None
     if not owned:
         typer.echo("localdive is already running; brought its bar forward.")
         return
 
     try:
+        # An old login entry must not keep localdive from starting.
+        with suppress(OSError):
+            _autostart_manager().refresh()
         config = load_config()
         if listen is not None:
             config["listen"]["mode"] = listen
@@ -143,6 +148,7 @@ def up(
                 config,
                 listen_mode=str(config["listen"]["mode"]),
                 reply_voice=voice,
+                can_ask=False,
             )
             run_headless(session, stop_requested=stop_requested)
             return
@@ -451,11 +457,7 @@ def _run_task(
     temporary = None if had_overlay else _attach_temporary_overlay(runtime)
     finished = False
     try:
-        with (
-            _stop_on_interrupt(),
-            api._with_task_confirmer(_terminal_confirm),
-            logged_run(runtime.bus, request, config),
-        ):
+        with _stop_on_interrupt(), api._with_task_confirmer(_terminal_confirm):
             result = api.run_task(request, mode=mode, max_steps=int(config.get("max_steps", 25)))
         _exit_with_error(result)
         summary = str(result.get("summary") or "Done")
@@ -684,219 +686,173 @@ def setup(yes: bool = typer.Option(False, "--yes")) -> None:
     typer.echo(f"Saved {path}")
 
 
-@dataclass(frozen=True)
-class Check:
-    name: str
-    ok: bool
-    detail: str
-    fix: str = ""
-
-
 def _overlay_check() -> Check:
     try:
         if importlib.util.find_spec("PySide6") is None:
             return Check(
                 "Overlay",
-                True,
-                "Optional extra ui is not installed",
+                "note",
+                "The optional extra ui is not installed",
                 f"Install localdive[ui] from source: {_INSTALL_URL}",
             )
         if not _display_available():
-            return Check(
-                "Overlay",
-                True,
-                "PySide6 is installed; Qt startup was not checked without a display",
-            )
+            return Check("Overlay", "not checked", "Qt needs a display to start")
         _qt_application()
     except Exception as error:
         detail = describe_error(error)
-        return Check("Overlay", False, f"Qt could not start: {detail}", _qt_fix(detail))
-    return Check("Overlay", True, "PySide6 and Qt startup are available")
+        return Check("Overlay", "fix", f"Qt could not start: {detail}", _qt_fix(detail))
+    return Check("Overlay", "ok", "Qt starts")
 
 
-def _permission_checks() -> list[Check]:
-    if sys.platform == "win32":
-        import ctypes
+def _voice_checks(config: dict[str, Any]) -> Iterator[Check]:
+    from localdive.voice.setup import VoiceSetup, VoiceUnavailable
 
-        elevated = bool(ctypes.windll.shell32.IsUserAnAdmin())
-        return [
-            Check(
-                "Windows input",
-                True,
-                "Running elevated" if elevated else "Standard process permissions",
-                "" if elevated else "Run localdive elevated only when the target app is elevated.",
-            )
-        ]
-    if sys.platform == "darwin":
-        try:
-            from ApplicationServices import AXIsProcessTrusted
-            from Quartz import CGPreflightScreenCaptureAccess
-
-            screen = bool(CGPreflightScreenCaptureAccess())
-            accessibility = bool(AXIsProcessTrusted())
-            return [
-                Check(
-                    "Screen Recording",
-                    screen,
-                    "Granted" if screen else "Missing",
-                    "Enable Screen Recording for the host app in System Settings > "
-                    "Privacy & Security.",
-                ),
-                Check(
-                    "Accessibility",
-                    accessibility,
-                    "Granted" if accessibility else "Missing",
-                    "Enable Accessibility for the host app in System Settings > "
-                    "Privacy & Security.",
-                ),
-            ]
-        except ImportError:
-            return [
-                Check(
-                    "macOS permissions",
-                    False,
-                    "pyobjc is missing",
-                    f"Install localdive[macos] from source: {_INSTALL_URL}",
-                )
-            ]
-    return []
-
-
-def _voice_checks() -> list[Check]:
-    if (
-        importlib.util.find_spec("sounddevice") is None
-        or importlib.util.find_spec("sherpa_onnx") is None
-    ):
-        return [
-            Check(
-                "Voice",
-                False,
-                "Voice extras are missing",
-                f"Install localdive[voice] from source: {_INSTALL_URL}",
-            )
-        ]
+    try:
+        missing = VoiceSetup(config).missing()
+    except VoiceUnavailable as error:
+        yield Check("Voice", "fix", describe_error(error))
+        return
+    names = ", ".join(model.name for model in missing)
+    yield Check(
+        "Speech models",
+        "fix" if missing else "ok",
+        f"Missing: {names}" if missing else "Downloaded",
+        "Run 'localdive models pull voice'." if missing else "",
+    )
     from localdive.voice import audio
 
-    checks: list[Check] = []
     try:
-        devices = audio.list_devices()
-        inputs = [device for device in devices if device.inputs > 0]
-        checks.append(
-            Check(
-                "Microphone",
-                bool(inputs),
-                f"{len(inputs)} input devices: {', '.join(device.name for device in inputs)}",
-                "Connect a microphone and grant microphone permission to the host app.",
-            )
+        inputs = [device for device in audio.list_devices() if device.inputs > 0]
+        yield Check(
+            "Microphone",
+            "ok" if inputs else "fix",
+            ", ".join(device.name for device in inputs) or "No microphone found",
+            ""
+            if inputs
+            else "Connect a microphone and give the app that runs localdive the microphone "
+            "permission.",
         )
         if inputs:
             latency = audio.measure_latency(device=inputs[0].index)
-            checks.append(Check("Audio latency", True, f"{latency:.1f} ms round trip"))
-    except audio.AudioError as exc:
-        checks.append(
-            Check(
-                "Audio devices",
-                False,
-                str(exc),
-                "Start the audio service (PulseAudio or PipeWire on Linux, WASAPI on Windows), "
-                "then check microphone permissions and drivers.",
-            )
+            yield Check("Audio latency", "ok", f"{latency:.1f} ms round trip")
+    except audio.AudioError as error:
+        yield Check(
+            "Audio devices",
+            "fix",
+            str(error),
+            "Start the audio service (PulseAudio or PipeWire on Linux, WASAPI on Windows), "
+            "then check microphone permissions and drivers.",
         )
-    return checks
 
 
-def doctor_checks(voice: bool = False) -> list[Check]:
-    checks = [
-        Check(
-            "Python",
-            sys.version_info >= (3, 11),
-            platform.python_version(),
-            "Install Python 3.11 or newer.",
-        ),
-        Check("Operating system", sys.platform in {"win32", "darwin", "linux"}, sys.platform),
-    ]
+def _system_checks() -> Iterator[Check]:
+    supported = sys.platform in {"win32", "darwin", "linux"}
+    yield Check(
+        "System",
+        "ok" if supported else "fix",
+        f"{platform.platform()}, Python {platform.python_version()}, localdive {__version__}",
+        "" if supported else "localdive runs on Windows, macOS and Linux.",
+    )
     if sys.platform == "linux":
-        wayland = bool(os.environ.get("WAYLAND_DISPLAY"))
-        x11 = bool(os.environ.get("DISPLAY"))
-        if wayland:
-            display = "Wayland with X11 input limits"
-        else:
-            display = "X11" if x11 else "No display detected"
-        checks.append(
-            Check(
+        if os.environ.get("WAYLAND_DISPLAY"):
+            yield Check(
                 "Display",
-                x11 or wayland,
-                display,
-                "Use an X11 session or XWayland, and set DISPLAY.",
+                "note",
+                "Wayland lets localdive see and control only a part of the desktop",
+                "Choose an X11 session at the login screen.",
             )
-        )
-    checks.extend(_permission_checks())
-    runtimes = detect_runtimes()
-    if runtimes:
-        for runtime in runtimes:
-            models = ", ".join(runtime.models) or "No models"
-            checks.append(Check(f"Runtime {runtime.runtime}", True, models))
-    else:
-        checks.append(
-            Check(
-                "Local runtime",
-                False,
-                "No server detected",
-                "Start Ollama or an OpenAI-compatible local server.",
-            )
-        )
+        elif os.environ.get("DISPLAY"):
+            yield Check("Display", "ok", "X11")
+        else:
+            yield Check("Display", "fix", "No display detected", NO_DESKTOP)
+    if sys.platform == "win32":
+        import ctypes
 
+        if not ctypes.windll.shell32.IsUserAnAdmin():
+            yield Check(
+                "Windows input",
+                "note",
+                "Standard process permissions, so apps that run as administrator ignore localdive",
+                "Run localdive elevated only when the target app is elevated.",
+            )
+
+
+def _runtime_checks(config: dict[str, Any], quick: bool) -> Iterator[Check]:
+    runtimes = detect_runtimes()
+    for runtime in runtimes:
+        yield Check(f"Runtime {runtime.runtime}", "ok", ", ".join(runtime.models) or "No models")
+    if not runtimes:
+        yield Check(
+            "Runtime",
+            "note",
+            "No model server answers at its usual address",
+            "Start Ollama, LM Studio, llama.cpp, vLLM or MLX-VLM, or set base_url.",
+        )
+    if not quick:
+        return
+    roles = {"brain": config["brain"], "eyes": config.get("eyes"), "decider": None}
+    roles["decider"] = resolve_decider(config)
+    for role, settings in roles.items():
+        if not settings or settings.get("base_url"):
+            continue
+        name = str(settings.get("model"))
+        server = next((item for item in runtimes if item.runtime == settings["runtime"]), None)
+        if server is not None and not {name, f"{name}:latest"} & set(server.models):
+            yield Check(
+                f"Model of the {role}",
+                "fix",
+                f"{name} is not installed",
+                f"Run 'localdive models pull {config.get('profile', 'balanced')}'.",
+            )
+
+
+def doctor_checks(voice: bool = False, quick: bool = False) -> Iterator[Check]:
+    yield from _system_checks()
+    yield _overlay_check()
     try:
         config = load_config()
-        ollama = next((item for item in runtimes if item.runtime == "ollama"), None)
-        for role in ("brain", "eyes"):
-            model = config[role]["model"]
-            present = ollama is not None and model in ollama.models
-            checks.append(
-                Check(
-                    f"Model {role}",
-                    present,
-                    model if present else f"{model} is not installed",
-                    f"Run 'localdive models pull {config['profile']}'.",
-                )
-            )
-    except (OSError, ValueError, KeyError) as exc:
-        checks.append(Check("Configuration", False, str(exc), "Run 'localdive setup'."))
-
-    for name, module, extra in (
-        ("MCP", "mcp", ""),
-        ("Overlay", "PySide6", "ui"),
-        ("Voice runtime", "sherpa_onnx", "voice"),
-    ):
-        if name == "Overlay":
-            checks.append(_overlay_check())
-            continue
-        installed = importlib.util.find_spec(module) is not None
-        optional = bool(extra)
-        checks.append(
-            Check(
-                name,
-                installed or optional,
-                "Installed" if installed else f"Optional extra {extra} is not installed",
-                f'Install "localdive[{extra}]".' if extra else "Reinstall localdive.",
-            )
+    except (OSError, ValueError) as error:
+        yield Check(
+            "Configuration",
+            "fix",
+            f"{config_path()} cannot be read: {describe_error(error)}",
+            "Correct the file, or run 'localdive setup --yes' to write a new one.",
         )
+        return
+    yield from _runtime_checks(config, quick)
+    runtime = api.Runtime(config)
+    print_events(runtime.bus, typer.echo)
+    yield from prove(runtime, models=not quick)
     if voice:
-        checks.extend(_voice_checks())
-    return checks
+        yield from _voice_checks(config)
+    else:
+        yield Check("Voice", "not checked", "Run 'localdive doctor --voice'")
 
 
 @app.command()
-def doctor(voice: bool = typer.Option(False, "--voice")) -> None:
-    """Check local runtimes, models, permissions, and optional voice devices."""
-    for check in doctor_checks(voice):
-        line = f"{'OK' if check.ok else 'FIX'} {check.name}: {check.detail}"
-        show_fix = (
-            not check.ok or check.detail.startswith("Optional") or check.name == "Windows input"
-        )
-        if check.fix and show_fix:
-            line += f" Fix: {check.fix}"
-        typer.echo(line)
+def doctor(
+    voice: bool = typer.Option(
+        False, "--voice", help="Also check the speech models and the microphone."
+    ),
+    quick: bool = typer.Option(False, "--quick", help="Do not ask the models."),
+) -> None:
+    """Use every part of localdive once and say what works and how to fix the rest."""
+    found: list[Check] = []
+    fixes: set[str] = set()
+    for check in doctor_checks(voice, quick):
+        found.append(check)
+        typer.echo(f"{check.status.upper()} {check.name}: {check.detail}")
+        if check.fix and check.fix not in fixes:
+            typer.echo(f"  Fix: {check.fix}")
+            fixes.add(check.fix)
+    broken = [check.name for check in found if check.status == "fix"]
+    unchecked = [check.name for check in found if check.status == "not checked"]
+    if unchecked:
+        typer.echo(f"Not checked: {', '.join(unchecked)}")
+    if broken:
+        typer.echo(f"To fix: {', '.join(broken)}")
+        raise typer.Exit(1)
+    typer.echo("Everything that was checked works.")
 
 
 @models_app.command("list")

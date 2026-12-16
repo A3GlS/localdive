@@ -36,7 +36,7 @@ def test_every_command_has_one_line_help() -> None:
         (["point", "--help"], "Point at a screen element"),
         (["mcp", "--help"], "Run the MCP server"),
         (["setup", "--help"], "Recommend a profile"),
-        (["doctor", "--help"], "Check local runtimes"),
+        (["doctor", "--help"], "Use every part of localdive"),
         (["models", "list", "--help"], "List available profiles"),
         (["models", "pull", "--help"], "Install and select"),
         (["config", "path", "--help"], "Print the configuration file path"),
@@ -60,8 +60,11 @@ def test_dependency_markers_and_extras() -> None:
     for dependency in dependencies:
         if dependency.startswith("pyobjc-"):
             assert "sys_platform == 'darwin'" in dependency
-        if dependency.startswith("uiautomation"):
+        if dependency.startswith("comtypes"):
             assert "sys_platform == 'win32'" in dependency
+    # Newer releases have no wheel for Intel Macs, and compiling them fails without OpenSSL.
+    intel = "sys_platform == 'darwin' and platform_machine == 'x86_64'"
+    assert f"cryptography<49; {intel}" in dependencies
     for extra in ("voice", "ui", "macos", "windows"):
         assert set(extras[extra]) <= set(extras["all"])
     assert set(extras["voice"]) == {"sherpa-onnx>=2.0.4", "sounddevice>=0.5"}

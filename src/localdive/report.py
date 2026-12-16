@@ -1,6 +1,5 @@
 """Turn what a run emits on the event bus into plain lines for the terminal and the run log."""
 
-import importlib.util
 import platform
 import re
 import sys
@@ -8,7 +7,7 @@ import time
 from collections.abc import Callable, Iterator
 from contextlib import contextmanager
 from pathlib import Path
-from typing import Any, Literal
+from typing import Any
 
 from platformdirs import user_data_dir
 
@@ -279,20 +278,6 @@ def logged_run(bus: EventBus, request: str, config: dict[str, Any]) -> Iterator[
         yield
     finally:
         end()
-
-
-def missing_voice(role: Literal["listen", "reply"], config: dict[str, Any]) -> str:
-    """Why localdive cannot listen or speak here, and how to change that."""
-    if not all(importlib.util.find_spec(name) for name in ("sherpa_onnx", "sounddevice")):
-        return f"The voice packages are missing. Install localdive with the voice extra: {INSTALL}"
-    from localdive.voice import models
-
-    default = models.DEFAULT_STT if role == "listen" else models.DEFAULT_TTS
-    missing = models.missing([str(config.get(role, {}).get("model") or default)])
-    if missing:
-        names = ", ".join(model.name for model in missing)
-        return f"The speech models are missing: {names}. Run 'localdive models pull voice'."
-    return "Voice only works in the overlay for now. Start it with 'localdive up'."
 
 
 def use_safe_output() -> None:
