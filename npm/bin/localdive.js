@@ -2,24 +2,27 @@
 
 const { spawn } = require("node:child_process");
 const os = require("node:os");
-const { version: packageVersion } = require("../package.json");
+const { localdiveVersion } = require("../package.json");
 
 function buildCommand(tool, version, args) {
   const wheelUrl = `https://github.com/EschatiaLabs/localdive/releases/download/v${version}/localdive-${version}-py3-none-any.whl`;
-  const uvSpec = `localdive @ ${wheelUrl}`;
+  const requirement = `localdive[all] @ ${wheelUrl}`;
 
   switch (tool) {
     case "uvx":
-      return { command: "uvx", args: ["--from", uvSpec, "localdive", ...args] };
+      return {
+        command: "uvx",
+        args: ["--from", requirement, "localdive", ...args],
+      };
     case "uv":
       return {
         command: "uv",
-        args: ["tool", "run", "--from", uvSpec, "localdive", ...args],
+        args: ["tool", "run", "--from", requirement, "localdive", ...args],
       };
     case "pipx":
       return {
         command: "pipx",
-        args: ["run", "--spec", wheelUrl, "localdive", ...args],
+        args: ["run", "--spec", requirement, "localdive", ...args],
       };
     default:
       throw new TypeError(`Unknown launcher tool: ${tool}`);
@@ -40,7 +43,11 @@ function main() {
       return;
     }
 
-    const { command, args: commandArgs } = buildCommand(tools[index], packageVersion, args);
+    const { command, args: commandArgs } = buildCommand(
+      tools[index],
+      localdiveVersion,
+      args,
+    );
     const child = spawn(command, commandArgs, { stdio: "inherit", shell: false });
     let finished = false;
 

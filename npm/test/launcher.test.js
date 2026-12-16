@@ -10,13 +10,13 @@ const { buildCommand } = require("../bin/localdive.js");
 
 const launcherPath = path.join(__dirname, "..", "bin", "localdive.js");
 const userArgs = ["mcp", "--allow-risky", "argument with a space"];
-const wheelUrl = `https://github.com/EschatiaLabs/localdive/releases/download/v${packageJson.version}/localdive-${packageJson.version}-py3-none-any.whl`;
-const uvSpec = `localdive @ ${wheelUrl}`;
+const wheelUrl = `https://github.com/EschatiaLabs/localdive/releases/download/v${packageJson.localdiveVersion}/localdive-${packageJson.localdiveVersion}-py3-none-any.whl`;
+const requirement = `localdive[all] @ ${wheelUrl}`;
 const commandCases = [
   {
     tool: "uvx",
     command: "uvx",
-    args: ["--from", uvSpec, "localdive", ...userArgs],
+    args: ["--from", requirement, "localdive", ...userArgs],
     exitCode: 23,
   },
   {
@@ -26,7 +26,7 @@ const commandCases = [
       "tool",
       "run",
       "--from",
-      uvSpec,
+      requirement,
       "localdive",
       ...userArgs,
     ],
@@ -35,14 +35,17 @@ const commandCases = [
   {
     tool: "pipx",
     command: "pipx",
-    args: ["run", "--spec", wheelUrl, "localdive", ...userArgs],
+    args: ["run", "--spec", requirement, "localdive", ...userArgs],
     exitCode: 25,
   },
 ];
 
 for (const { tool, command, args, exitCode } of commandCases) {
   test(`buildCommand builds ${tool} and preserves user arguments`, () => {
-    assert.deepStrictEqual(buildCommand(tool, packageJson.version, userArgs), { command, args });
+    assert.deepStrictEqual(buildCommand(tool, packageJson.localdiveVersion, userArgs), {
+      command,
+      args,
+    });
   });
 
   test(
@@ -75,13 +78,14 @@ exit ${exitCode}
   );
 }
 
-test("npm and Python package versions match", () => {
+test("npm and Python wheel versions are independently pinned", () => {
   const pyprojectPath = path.join(__dirname, "..", "..", "pyproject.toml");
   const pyproject = fs.readFileSync(pyprojectPath, "utf8");
   const match = pyproject.match(/^version = "([^"]+)"$/m);
 
   assert.ok(match, "pyproject.toml has a version line");
-  assert.strictEqual(packageJson.version, match[1]);
+  assert.strictEqual(packageJson.version, "0.1.1");
+  assert.strictEqual(packageJson.localdiveVersion, match[1]);
 });
 
 test("an empty PATH reports the uv install page on stderr", () => {
