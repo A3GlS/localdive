@@ -13,7 +13,7 @@ import pytest
 from click import unstyle
 from typer.testing import CliRunner
 
-from localdive import api, cli
+from localdive import api, cli, report
 from localdive.config import (
     available_deciders,
     available_profiles,
@@ -27,12 +27,20 @@ from localdive.interfaces import Point
 from localdive.providers.detect import RuntimeInfo
 from localdive.session.events import Event
 from localdive.session.events import EventBus as SessionEventBus
+from localdive.session.instance import InstanceControl
+
+
+@pytest.fixture(autouse=True)
+def own_instance(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    """Do not meet a localdive that runs for this user, or another test run."""
+    monkeypatch.setattr(cli, "_instance_control", lambda: InstanceControl(tmp_path / "run"))
 
 
 @pytest.fixture(autouse=True)
 def run_log(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Path:
     path = tmp_path / "last-run.log"
     monkeypatch.setattr(cli, "log_path", lambda: path)
+    monkeypatch.setattr(report, "log_path", lambda: path)
     return path
 
 
@@ -885,7 +893,7 @@ def test_a_question_without_a_terminal_names_the_option(monkeypatch: pytest.Monk
     result = CliRunner().invoke(cli.app, ["do", "Click Send"], input="")
 
     assert result.exit_code == 5
-    assert "no terminal is connected: Allow click? This action may send data." in result.output
+    assert "No terminal is connected to answer this question: Allow click?" in result.output
     assert "--yolo" in result.output
 
 
@@ -967,3 +975,48 @@ def test_an_answer_is_printed_once(monkeypatch: pytest.MonkeyPatch) -> None:
     fake_task(monkeypatch, answer)
 
     assert CliRunner().invoke(cli.app, ["run", "What is open?"]).output.count("Mousepad") == 1
+
+
+def test_models_pull_voice_installs_only_what_is_missing(monkeypatch: pytest.MonkeyPatch) -> None:
+    from localdive.voice import models
+
+    pulled: list[str] = []
+    missing = [models.get(models.DEFAULT_VAD)]
+    monkeypatch.setattr(models, "missing", lambda keys: missing)
+    monkeypatch.setattr(models, "ensure_model", pulled.append)
+    monkeypatch.setattr(cli, "save_config", lambda config: pytest.fail("the profile stays"))
+
+    result = CliRunner().invoke(cli.app, ["models", "pull", "voice"])
+
+    assert result.exit_code == 0
+    assert pulled == [models.DEFAULT_VAD]
+    assert "Downloading" in result.output
+
+
+def test_missing_voice_says_what_is_missing(monkeypatch: pytest.MonkeyPatch) -> None:
+    from localdive.voice import models
+
+    monkeypatch.setattr(report.importlib.util, "find_spec", lambda name: None)
+    assert "voice extra" in report.missing_voice("reply", {})
+
+    monkeypatch.setattr(report.importlib.util, "find_spec", lambda name: object())
+    monkeypatch.setattr(models, "missing", lambda keys: [models.get(key) for key in keys])
+    text = report.missing_voice("listen", {})
+    assert models.get(models.DEFAULT_STT).name in text
+    assert "localdive models pull voice" in text
+
+
+def test_up_does_not_blame_qt_for_a_voice_problem(monkeypatch: pytest.MonkeyPatch) -> None:
+    def fail(config: dict[str, Any]) -> int:
+        raise RuntimeError("voice models are missing: vad-silero")
+
+    monkeypatch.setenv("QT_QPA_PLATFORM", "offscreen")
+    monkeypatch.setattr(cli, "_instance_control", FakeInstanceControl)
+    monkeypatch.setattr(cli, "_qt_application", lambda: None)
+    monkeypatch.setitem(sys.modules, "localdive.overlay.app", SimpleNamespace(run_up=fail))
+
+    result = CliRunner().invoke(cli.app, ["up", "--no-voice"])
+
+    assert result.exit_code == 1
+    assert "voice models are missing: vad-silero" in result.output
+    assert "Qt" not in result.output
