@@ -81,6 +81,19 @@ def test_safe_actions_and_yolo() -> None:
     assert not risky.confirmation_required
 
 
+def test_card_checksum_controls_confirmation_and_yolo_bypass() -> None:
+    valid = {"text": "4111 1111 1111 1111"}
+    invalid = {"text": "4111 1111 1111 1112"}
+
+    confirmed = SafetyPolicy().evaluate("type_text", valid, "Editor")
+    rejected = SafetyPolicy().evaluate("type_text", invalid, "Editor")
+    bypassed = SafetyPolicy(yolo=True).evaluate("type_text", valid, "Editor")
+
+    assert confirmed.risky and confirmed.confirmation_required
+    assert not rejected.risky and not rejected.confirmation_required
+    assert bypassed.risky and not bypassed.confirmation_required
+
+
 def test_stop_event_and_double_escape() -> None:
     times = iter([10.0, 10.2, 11.0, 11.5])
     switch = KillSwitch(clock=lambda: next(times))
