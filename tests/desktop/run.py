@@ -9,7 +9,7 @@ state is right, nothing else was touched, and localdive reported it correctly.
   python tests/desktop/run.py --report results/old results/linux
 
 Finished runs are kept in OUT/results.jsonl and are not repeated. With --budget SECONDS the runner
-stops early with exit code 3; start it again to continue.
+stops early with exit code 3; start it again to continue. Exit code 4: the model server went away.
 """
 
 import argparse
@@ -23,6 +23,7 @@ import subprocess
 import sys
 import tempfile
 import time
+import urllib.request
 from collections import Counter, defaultdict
 from collections.abc import Iterator
 from dataclasses import dataclass, field
@@ -463,10 +464,19 @@ def configured(env: dict[str, str], preset: str, changes: dict[str, Any]) -> Ite
             path.write_bytes(old)
 
 
+def server_answers(url: str) -> bool:
+    """Tell whether the model server is there. A dead test server says nothing about localdive."""
+    try:
+        with urllib.request.urlopen(url, timeout=30) as response:
+            return bool(response.status == 200)
+    except OSError:
+        return False
+
+
 def warm_up(env: dict[str, str], mouse: Mouse) -> None:
     """Load the models before the first counted run."""
     for name in ("report_point", "button"):
-        for _ in range(4):
+        for _ in range(2):
             result = perform(BY_NAME[name], "cli", env, 300, mouse, Path(os.devnull))
             print(f"warm-up {name}: {result.get('seconds')}s {result.get('said', '')[:90]}")
             if result.get("claimed"):
@@ -562,6 +572,7 @@ def main() -> int:
     parser.add_argument("--budget", type=float, default=0, help="stop after SECONDS, exit code 3")
     parser.add_argument("--out", type=Path, default=Path("desktop-results"))
     parser.add_argument("--no-warm-up", action="store_true")
+    parser.add_argument("--server", default="http://127.0.0.1:11434/api/version")
     parser.add_argument("--list", action="store_true", help="print the tasks and stop")
     parser.add_argument("--report", nargs="+", type=Path, metavar="FOLDER")
     options = parser.parse_args()
@@ -597,7 +608,9 @@ def main() -> int:
     env = {**os.environ, "PYTHONUTF8": "1", "PYTHONUNBUFFERED": "1", "COLUMNS": "200"}
     if options.source:
         env["PYTHONPATH"] = str(Path(options.source).resolve())
+    served = server_answers(options.server)
     mouse = Mouse()
+    print(f"model server: {'on' if served else 'OFF, only tasks without a model can pass'}")
     print(f"mouse watch: {'on' if mouse.works else 'OFF, lost clicks are not counted'}")
 
     for preset in options.preset:
@@ -624,6 +637,9 @@ def main() -> int:
                     picture = out / "shots" / f"{preset}-{planner}-{via}-{task.name}-{run}.jpg"
                     row = dict(zip(key, (label, preset, planner, via, task.name, run), strict=True))
                     row |= perform(task, via, env, options.timeout, mouse, picture)
+                    if served and not row["passed"] and not server_answers(options.server):
+                        print("the model server went away, the last run is not counted")
+                        return 4
                     if row["passed"] and run > 1:
                         picture.unlink(missing_ok=True)
                     with file.open("a", encoding="utf-8") as stream:
