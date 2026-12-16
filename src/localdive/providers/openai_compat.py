@@ -7,10 +7,10 @@ from typing import Any
 import httpx
 from PIL import Image
 
-from localdive.interfaces import BrainReply
+from localdive.interfaces import BrainReply, ModelError
 
 
-class ProviderError(RuntimeError):
+class ProviderError(ModelError):
     pass
 
 

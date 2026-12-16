@@ -1,5 +1,5 @@
 from dataclasses import dataclass, field
-from typing import Any, Protocol
+from typing import Any, Literal, Protocol
 
 import numpy as np
 from PIL import Image
@@ -15,6 +15,8 @@ class Shot:
 
 @dataclass
 class Point:
+    """A place on the desktop in the units the mouse uses. box is x, y, width, height."""
+
     x: int
     y: int
     found: bool = True
@@ -29,6 +31,22 @@ class BrainReply:
     raw: dict[str, Any] = field(default_factory=dict)
 
 
+class ModelError(RuntimeError):
+    """A model call failed. kind lets callers react, fix tells the user what to do."""
+
+    def __init__(
+        self,
+        message: str,
+        kind: Literal[
+            "unreachable", "missing", "timeout", "unsupported", "invalid", "error"
+        ] = "error",
+        fix: str = "",
+    ) -> None:
+        super().__init__(message)
+        self.kind = kind
+        self.fix = fix
+
+
 class Screen(Protocol):
     def capture(self, monitor: int | None = None) -> Shot: ...
 
@@ -38,7 +56,16 @@ class Grounder(Protocol):
 
 
 class Brain(Protocol):
-    def step(self, messages: list[dict], tools: list[dict]) -> BrainReply: ...
+    def step(
+        self,
+        messages: list[dict],
+        tools: list[dict],
+        *,
+        schema: dict[str, Any] | None = None,
+        max_tokens: int | None = None,
+    ) -> BrainReply:
+        """Answer once, without hidden reasoning. schema forces the content to be matching JSON."""
+        ...
 
 
 class Actuator(Protocol):

@@ -5,6 +5,8 @@ from __future__ import annotations
 from dataclasses import dataclass
 from typing import Protocol
 
+from localdive.perception.windows import Window
+
 ROLES = (
     "button",
     "link",
@@ -24,6 +26,8 @@ ROLES = (
 
 @dataclass(frozen=True)
 class Element:
+    """One control. box is x, y, width, height in the units the mouse uses."""
+
     id: int
     role: str
     name: str
@@ -32,6 +36,10 @@ class Element:
     enabled: bool = True
     focused: bool = False
     checked: bool | None = None
+    selected: bool | None = None
+    expanded: bool | None = None
+    description: str = ""
+    window: str = ""
 
     @property
     def center(self) -> tuple[int, int]:
@@ -49,4 +57,11 @@ class Snapshot:
 
 
 class ElementSource(Protocol):
-    def snapshot(self, max_elements: int = 200, timeout_s: float = 1.5) -> Snapshot: ...
+    def snapshot(
+        self,
+        max_elements: int = 200,
+        timeout_s: float = 1.5,
+        window: Window | None = None,
+    ) -> Snapshot:
+        """Read window, or the window the user means when it is None."""
+        ...

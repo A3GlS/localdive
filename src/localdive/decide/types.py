@@ -5,6 +5,8 @@ from __future__ import annotations
 from dataclasses import dataclass
 from typing import Literal, Protocol
 
+from PIL import Image
+
 UNKNOWN = "unknown"
 
 
@@ -39,4 +41,12 @@ class Decision:
 
 
 class Decider(Protocol):
-    def decide(self, state: dict[str, object], questions: dict[str, Question]) -> Decision: ...
+    def decide(
+        self,
+        state: dict[str, object],
+        questions: dict[str, Question],
+        *,
+        image: Image.Image | None = None,
+    ) -> Decision:
+        """Answer the questions. image is used when the model can see and ignored otherwise."""
+        ...
