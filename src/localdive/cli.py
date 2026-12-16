@@ -25,9 +25,18 @@ from localdive.config import (
     resolve_decider,
     save_config,
 )
-from localdive.doctor import Check, prove
+from localdive.doctor import Check, prove, prove_models
+from localdive.install import (
+    NoRuntime,
+    keep_settings,
+    models_of,
+    plan,
+    recommend_profile,
+    too_large,
+)
 from localdive.interfaces import Point
 from localdive.linux_session import NO_DESKTOP
+from localdive.providers import OllamaClient, ProviderError
 from localdive.providers.detect import detect_runtimes
 from localdive.report import (
     describe_error,
@@ -188,7 +197,7 @@ def root(
     ),
 ) -> None:
     if show_version:
-        typer.echo(__version__)
+        version()
         raise typer.Exit
     if ctx.invoked_subcommand is None:
         up()
@@ -637,55 +646,102 @@ def gpu_memory_gb() -> float:
         return 0.0
 
 
-def recommend_profile(ram_gb: float, gpu_gb: float = 0.0, apple_silicon: bool = False) -> str:
-    if gpu_gb >= 24 or (apple_silicon and ram_gb >= 32):
-        return "max"
-    if ram_gb < 16:
-        return "tiny"
-    return "balanced"
+def _computer() -> tuple[float, float, bool]:
+    apple = sys.platform == "darwin" and platform.machine() == "arm64"
+    return system_ram_gb(), gpu_memory_gb(), apple
 
 
-def _profile_models(profile: str) -> list[str]:
-    config = profile_config(profile)
-    return list(dict.fromkeys([config["brain"]["model"], config["eyes"]["model"]]))
-
-
-def _pull_models(profile: str) -> None:
-    executable = shutil.which("ollama")
-    if executable is None:
-        typer.echo("Ollama is missing. Install it, then run this command again.")
+def _install(profile: str, *, whole: bool) -> None:
+    """Download what is missing, save the profile, and prove that the models work."""
+    try:
+        chosen = plan(profile, detect_runtimes())
+    except ValueError as error:
+        raise typer.BadParameter(str(error), param_hint="PROFILE") from None
+    except NoRuntime as error:
+        typer.echo(f"{error}\n  Fix: {error.fix}", err=True)
+        raise typer.Exit(1) from None
+    if chosen.loading:
+        typer.echo(chosen.loading, err=True)
         raise typer.Exit(1)
-    for model in _profile_models(profile):
-        typer.echo(f"Running ollama pull {model}")
-        result = subprocess.run([executable, "pull", model], check=False)
-        if result.returncode:
-            raise typer.Exit(result.returncode)
+    if chosen.missing and not chosen.pulls:
+        typer.echo(
+            f"{chosen.server.runtime} does not have every model of {profile}.\n  Fix: {chosen.fix}",
+            err=True,
+        )
+        raise typer.Exit(1)
+    with OllamaClient(chosen.server.base_url.removesuffix("/v1")) as client:
+        for model in chosen.missing:
+            try:
+                client.pull(model, _show_download(model))
+            except ProviderError as error:
+                typer.echo(f"Failed: {describe_error(error)}", err=True)
+                typer.echo("  Fix: Run the command again. It goes on where it stopped.", err=True)
+                raise typer.Exit(1) from None
+    aside = keep_settings(chosen.config)
+    if aside is not None:
+        typer.echo(f"The old configuration could not be read. It is now {aside}")
+    typer.echo(f"Saved {profile} on {chosen.server.runtime} in {save_config(chosen.config)}")
+    if whole:
+        _report(doctor_checks())
+        return
+    runtime = api.Runtime(load_config())
+    print_events(runtime.bus, typer.echo)
+    _report(prove_models(runtime))
+
+
+def _show_download(model: str) -> Callable[[dict[str, Any]], None]:
+    shown: dict[str, int] = {}
+
+    def show(update: dict[str, Any]) -> None:
+        part, total = update.get("digest"), update.get("total") or 0
+        if not part or total < 50_000_000:  # Small parts are there at once.
+            return
+        if part not in shown:
+            number = f", part {len(shown) + 1}" if shown else ""
+            typer.echo(f"Downloading {model}{number} ({total / 1e9:.1f} GB)")
+            shown[part] = 0
+        tenth = 10 * update.get("completed", 0) // total
+        if tenth > shown[part]:
+            shown[part] = tenth
+            typer.echo(f"  {10 * tenth} %")
+
+    return show
 
 
 @app.command()
-def setup(yes: bool = typer.Option(False, "--yes")) -> None:
-    """Recommend a profile and install its models with --yes."""
-    runtimes = detect_runtimes()
-    if runtimes:
-        for runtime in runtimes:
-            count = len(runtime.models)
-            typer.echo(f"Runtime {runtime.runtime}: {count} models at {runtime.base_url}")
-    else:
-        typer.echo("No local runtime detected. Start Ollama or another compatible server.")
-    ram = system_ram_gb()
-    gpu = gpu_memory_gb()
-    apple = sys.platform == "darwin" and platform.machine() == "arm64"
+def setup(
+    yes: bool = typer.Option(
+        False, "--yes", help="Download the models, save the profile and check everything."
+    ),
+) -> None:
+    """Recommend a profile for this computer and install its models with --yes."""
+    ram, gpu, apple = _computer()
     profile = recommend_profile(ram, gpu, apple)
-    commands = [f"ollama pull {model}" for model in _profile_models(profile)]
+    servers = detect_runtimes()
+    for server in servers:
+        typer.echo(f"Runtime {server.runtime}: {len(server.models)} models at {server.base_url}")
     typer.echo(f"Recommended profile: {profile} ({ram:.1f} GB RAM, {gpu:.1f} GB GPU)")
-    for command in commands:
-        typer.echo(f"Command: {command}")
-    if not yes:
-        typer.echo("Review the commands, then run 'localdive setup --yes' to run them.")
+    if yes:
+        _install(profile, whole=True)
         return
-    _pull_models(profile)
-    path = save_config(profile_config(profile))
-    typer.echo(f"Saved {path}")
+    try:
+        chosen = plan(profile, servers)
+    except NoRuntime as error:
+        typer.echo(f"{error}\n  Fix: {error.fix}")
+        missing, pulls = models_of(profile_config(profile)), True
+    else:
+        missing, pulls = chosen.missing, chosen.pulls
+        if not missing:
+            names = ", ".join(models_of(chosen.config))
+            typer.echo(f"It uses {names} on {chosen.server.runtime}. Nothing has to be downloaded.")
+        elif chosen.loading:
+            typer.echo(chosen.loading)
+        elif not pulls:
+            typer.echo(f"Missing on {chosen.server.runtime}. {chosen.fix}")
+    if pulls:
+        for model in missing:
+            typer.echo(f"Command: ollama pull {model}")
+    typer.echo("Nothing was changed. Run 'localdive setup --yes' to do all of it.")
 
 
 def _overlay_check() -> Check:
@@ -845,9 +901,14 @@ def doctor(
     quick: bool = typer.Option(False, "--quick", help="Do not ask the models."),
 ) -> None:
     """Use every part of localdive once and say what works and how to fix the rest."""
+    _report(doctor_checks(voice, quick))
+
+
+def _report(checks: Iterator[Check]) -> None:
+    """Print each check as it ends, then what is left to do. Exit code 1 when something is."""
     found: list[Check] = []
     fixes: set[str] = set()
-    for check in doctor_checks(voice, quick):
+    for check in checks:
         found.append(check)
         typer.echo(f"{check.status.upper()} {check.name}: {check.detail}")
         if check.fix and check.fix not in fixes:
@@ -909,13 +970,13 @@ def _pull_voice(config: dict[str, Any]) -> None:
 def models_pull(
     profile: str = typer.Argument(help="A profile name, or voice for the speech models."),
 ) -> None:
-    """Install and select every model in a profile, or install the speech models."""
+    """Install, select and check every model of a profile, or install the speech models."""
     if profile == "voice":
         _pull_voice(load_config())
         return
-    _pull_models(profile)
-    save_config(profile_config(profile))
-    typer.echo(f"Installed and selected {profile}")
+    if profile in available_profiles() and (warning := too_large(profile, *_computer())):
+        typer.echo(f"Warning: {warning}")
+    _install(profile, whole=False)
 
 
 @config_app.command("path")
@@ -937,7 +998,12 @@ def config_edit() -> None:
     """Open the configuration file in your editor."""
     path = config_path()
     if not path.exists():
-        save_config(load_config(), path)
+        config = load_config()
+        save_config(config, path)
+        typer.echo(
+            f"{path} holds only what differs from the {config['profile']} profile. "
+            "'localdive config show' prints every setting."
+        )
     editor = shlex.split(os.environ.get("EDITOR", "vi"))
     result = subprocess.run([*editor, str(path)], check=False)
     if result.returncode:
@@ -947,7 +1013,7 @@ def config_edit() -> None:
 @app.command()
 def version() -> None:
     """Print the localdive version."""
-    typer.echo(__version__)
+    typer.echo(f"localdive {__version__}")
 
 
 def main() -> None:

@@ -82,8 +82,6 @@ Para conservar el comando `localdive`, instálelo de forma global:
 npm install -g localdive
 ```
 
-`npx localdive` y `npm install -g localdive` necesitan la versión npm de localdive. Hasta que se publique, use los comandos de Homebrew, Scoop, uv o pipx de abajo.
-
 ### macOS
 
 ```sh
@@ -437,7 +435,7 @@ Con endpoints locales, las imágenes de pantalla, el audio y los prompts permane
 
 ### ¿Pueden usarlo Claude o Hermes?
 
-Sí. Claude Desktop, Claude Code y Hermes Agent pueden conectarse mediante MCP. Hermes Agent también dispone de un complemento nativo con 12 herramientas. Consulta [MCP](../mcp.md) y [Hermes](../hermes.md).
+Sí. Claude Desktop, Claude Code y Hermes Agent pueden conectarse mediante MCP. Hermes Agent también dispone de un complemento con 12 herramientas. Consulta [MCP](../mcp.md) y [Hermes](../hermes.md).
 
 ### ¿En qué se diferencia de Clicky?
 

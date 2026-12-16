@@ -6,6 +6,11 @@ All notable changes to localdive are recorded here. The format follows [Keep a C
 
 ### Added
 
+- `localdive doctor` uses every part the way a task does and tells `OK`, `FIX`, `NOTE` and `NOT CHECKED` apart. It asks each model a real question, reads the front window, moves the mouse by a pixel, names the app that needs a macOS permission, and shows how long the models take to load and to answer. `--quick` leaves the models out.
+- `localdive setup --yes` and `localdive models pull` download only what is missing, show the progress, and prove at the end that the models work.
+- `localdive models pull voice` downloads the speech models.
+- `--verbose` shows every decision, how a control was found and the seconds per model call. `localdive logs` prints the last run for a bug report.
+- MCP tools describe every argument, report progress, can be cancelled, and answer errors with a reason and a fix.
 - The desktop overlay follows the system language for controls, status text and confirmations, and mirrors its layout for right-to-left languages.
 - `localdive doctor --voice` marks the default microphone (#73, thanks @luckey8031).
 - The install guide explains how to uninstall localdive and which files stay behind (#65, thanks @luckey8031).
@@ -17,8 +22,22 @@ All notable changes to localdive are recorded here. The format follows [Keep a C
 - The error for an unknown scroll direction names the four that work (#68, thanks @luckey8031).
 - The Japanese README explains the voice controls and local audio privacy more clearly (#53, thanks @suirindo).
 
+### Changed
+
+- Failed commands end with an exit code that tells the reason, from `3` for a target that was not found to `130` for a stop. See [the list](docs/cli.md#when-something-fails).
+- `localdive doctor` ends with exit code `1` when something needs a fix.
+- Changing the profile keeps your hotkeys and other settings. Before, the whole file was replaced.
+- A computer with 16 GB of memory gets the `balanced` profile, and a graphics card with 24 GB gets `max`. Systems report slightly less than that, so both got a smaller one.
+- The Hermes plugin starts the MCP server in place of native tools and needs Hermes Agent 1.0.0 or newer. Its tools are now called `mcp__localdive__click` and so on.
+- `localdive mcp --http` accepts only `127.0.0.1`, `localhost` and `::1`.
+- A risky action over MCP needs an explicit yes from the person. An accepted but empty answer counts as no.
+- The voice extra needs sherpa-onnx 2.0.4 or newer.
+
 ### Fixed
 
+- Intel Macs install a ready-made cryptography package and need no Rust compiler.
+- `localdive up --no-voice` starts without the speech models (#59).
+- The npm launcher runs on systems with an older Python, names the command that installs uv on your system, and passes Ctrl+C on only once.
 - A `click` with an empty or missing target now returns a tool error before grounding or input (#51, thanks @Pybsama).
 - The language-model planner takes a fresh screenshot after each typing attempt, so a repeated `type_text` no longer enters the text twice (#40, thanks @Erfouni).
 
