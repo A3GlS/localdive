@@ -134,13 +134,13 @@ bunx localdive
 uv के साथ:
 
 ```sh
-uv tool install git+https://github.com/EschatiaLabs/localdive
+uv tool install "localdive[all] @ git+https://github.com/EschatiaLabs/localdive"
 ```
 
 pipx के साथ:
 
 ```sh
-pipx install git+https://github.com/EschatiaLabs/localdive
+pipx install "localdive[all] @ git+https://github.com/EschatiaLabs/localdive"
 ```
 
 सुझाई गई प्रोफ़ाइल देखें और मॉडल डाउनलोड की अनुमति दें:

@@ -134,13 +134,13 @@ bunx localdive
 uvを使う場合：
 
 ```sh
-uv tool install git+https://github.com/EschatiaLabs/localdive
+uv tool install "localdive[all] @ git+https://github.com/EschatiaLabs/localdive"
 ```
 
 pipxを使う場合：
 
 ```sh
-pipx install git+https://github.com/EschatiaLabs/localdive
+pipx install "localdive[all] @ git+https://github.com/EschatiaLabs/localdive"
 ```
 
 推奨プロファイルを確認し、モデルのダウンロードを承認します：
