@@ -6,5 +6,3 @@ mcpServers:
       - localdive @ git+https://github.com/EschatiaLabs/localdive
       - localdive
       - mcp
-    # After the first PyPI release:
-    # args: [localdive, mcp]

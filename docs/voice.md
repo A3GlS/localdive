@@ -46,7 +46,7 @@ OpenBMB's [VoxCPM](https://github.com/OpenBMB/VoxCPM) is an Apache-2.0 speech en
 Install the voice and VoxCPM extras:
 
 ```sh
-uv tool install "localdive[voice,voxcpm]"
+uv tool install "localdive[voice,voxcpm] @ git+https://github.com/EschatiaLabs/localdive"
 ```
 
 Select VoxCPM in `config.toml`:

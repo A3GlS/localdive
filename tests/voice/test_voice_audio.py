@@ -138,8 +138,11 @@ def test_missing_sounddevice_module_is_reported_plainly(monkeypatch: pytest.Monk
     monkeypatch.setattr(audio, "_sd_loaded", False)
     monkeypatch.setattr(audio, "_sd", None)
 
-    with pytest.raises(AudioError, match=r"localdive\[voice\]"):
+    with pytest.raises(AudioError) as info:
         list_devices()
+    assert "localdive[voice] from source" in str(info.value)
+    assert "https://github.com/EschatiaLabs/localdive#install" in str(info.value)
+    assert "\n" not in str(info.value)
 
 
 def test_portaudio_initialization_failure_is_an_audio_error(

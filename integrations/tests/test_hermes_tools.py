@@ -186,7 +186,10 @@ def test_not_implemented_still_reports_an_error(plugin, fake_api):
 def test_missing_localdive_names_the_install_command(plugin, monkeypatch):
     monkeypatch.setitem(sys.modules, "localdive", None)
     payload = call(plugin, "localdive_status", {})
-    assert payload["ok"] is False and "pip install localdive" in payload["error"]
+    assert payload == {
+        "ok": False,
+        "error": "localdive is unavailable. Install: https://github.com/EschatiaLabs/localdive#install",
+    }
 
 
 def test_non_object_arguments_are_rejected(plugin, fake_api):

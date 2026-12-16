@@ -124,6 +124,24 @@ def test_screenshot_and_direct_actions(tmp_path: Path) -> None:
     ]
 
 
+def test_missing_voice_names_the_source_extra(tmp_path: Path) -> None:
+    install_runtime(tmp_path)
+    runtime = api._get_runtime()
+    runtime.overlay = None
+    runtime.tts = None
+    runtime.stt = None
+    runtime.listener = None
+
+    for result in (api.say("Done"), api.listen()):
+        assert result == {
+            "ok": False,
+            "error": (
+                "Voice support is missing. Install localdive[voice] from source: "
+                "https://github.com/EschatiaLabs/localdive#install"
+            ),
+        }
+
+
 def test_risky_action_is_refused_without_confirmation(tmp_path: Path) -> None:
     actuator = install_runtime(tmp_path)
 

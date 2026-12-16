@@ -4,13 +4,13 @@ localdive runs a local [Model Context Protocol](https://modelcontextprotocol.io/
 
 ## Start the server
 
-Until the first PyPI release:
+Run the source package directly:
 
 ```sh
 uvx --from "localdive @ git+https://github.com/EschatiaLabs/localdive" localdive mcp
 ```
 
-After that release, use `uvx localdive mcp`. If localdive is already installed, run:
+If localdive is already installed, run:
 
 ```sh
 localdive mcp

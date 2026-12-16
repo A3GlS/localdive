@@ -173,7 +173,9 @@ def test_missing_package_names_the_install_command(monkeypatch: pytest.MonkeyPat
     with pytest.raises(TTSError) as error:
         VoxCPMTTS(player=FakePlayer()).speak("Hello")
 
-    assert 'uv tool install "localdive[voxcpm]"' in str(error.value)
+    assert "localdive[voxcpm] from source" in str(error.value)
+    assert "https://github.com/EschatiaLabs/localdive#install" in str(error.value)
+    assert "\n" not in str(error.value)
 
 
 def test_stop_interrupts_playback(

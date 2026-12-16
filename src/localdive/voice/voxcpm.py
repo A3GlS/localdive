@@ -13,7 +13,10 @@ from localdive.voice.audio import AudioPlayer
 from localdive.voice.tts import TTSError
 
 DEFAULT_MODEL = "openbmb/VoxCPM2"
-_INSTALL = 'uv tool install "localdive[voxcpm]"'
+_INSTALL = (
+    "Install localdive[voxcpm] from source: "
+    "https://github.com/EschatiaLabs/localdive#install"
+)
 
 # API: VoxCPM.from_pretrained(model, load_denoiser=...), then generate(text,
 # prompt_wav_path=..., prompt_text=..., cfg_value=..., inference_timesteps=...).

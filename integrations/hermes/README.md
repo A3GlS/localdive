@@ -12,8 +12,9 @@ Every model runs on the user's own machine. No telemetry, no account, works offl
 
 - Hermes Agent 0.23.0 or newer.
 - The localdive package, installed and set up on the same machine:
-  `uv tool install "localdive[all]"` then `localdive setup`. The plugin installs the base package as a
-  dependency, so a plain `pip install localdive` is enough for the tools to load.
+  `uv tool install "localdive[all] @ git+https://github.com/EschatiaLabs/localdive"` then
+  `localdive setup`. In a shared Python environment,
+  `pip install "localdive @ git+https://github.com/EschatiaLabs/localdive"` is enough for the tools to load.
 - Screen Recording and Accessibility permission for the app that runs localdive (macOS), or an X11 session
   (Linux). `localdive doctor` checks all of it.
 

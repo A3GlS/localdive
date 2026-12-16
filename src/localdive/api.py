@@ -33,6 +33,10 @@ _RUNTIME_URLS = {
     "mlx-vlm": "http://127.0.0.1:8080/v1",
     "vllm": "http://127.0.0.1:8000/v1",
 }
+_VOICE_INSTALL = (
+    "Voice support is missing. Install localdive[voice] from source: "
+    "https://github.com/EschatiaLabs/localdive#install"
+)
 
 
 class _UnavailableGrounder:
@@ -398,7 +402,7 @@ def say(text: str) -> dict[str, Any]:
     try:
         runtime = _get_runtime()
         if runtime.tts is None and runtime.overlay is None:
-            return {"ok": False, "error": 'Voice support is missing. Install "localdive[voice]".'}
+            return {"ok": False, "error": _VOICE_INSTALL}
         runtime.bus.emit("say", text=text)
         if runtime.tts is not None:
             runtime.tts.speak(text)
@@ -411,7 +415,7 @@ def listen(seconds: float = 8.0) -> dict[str, Any]:
     try:
         runtime = _get_runtime()
         if runtime.stt is None or runtime.listener is None:
-            return {"ok": False, "error": 'Voice support is missing. Install "localdive[voice]".'}
+            return {"ok": False, "error": _VOICE_INSTALL}
         audio, sample_rate = runtime.listener(seconds)
         transcript = runtime.stt.transcribe(audio, sample_rate)
         runtime.bus.emit("transcript", text=transcript)

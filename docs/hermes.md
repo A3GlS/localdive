@@ -13,7 +13,7 @@ The `hermes` model profile is a separate option. It selects a Nous Research Herm
 - localdive installed on the same machine.
 - A configured local model runtime and the OS permissions described in [install](install.md).
 
-Install localdive from GitHub until PyPI is published:
+Install localdive from GitHub:
 
 ```sh
 uv tool install "localdive[all] @ git+https://github.com/EschatiaLabs/localdive"
@@ -64,8 +64,6 @@ mcp_servers:
   localdive:
     command: "uvx"
     args: ["--from", "localdive @ git+https://github.com/EschatiaLabs/localdive", "localdive", "mcp"]
-    # After the first PyPI release:
-    # args: ["localdive", "mcp"]
 ```
 
 The command-line equivalent is:
@@ -74,8 +72,6 @@ The command-line equivalent is:
 hermes mcp add localdive --command uvx --args --from "localdive @ git+https://github.com/EschatiaLabs/localdive" localdive mcp
 hermes mcp list
 ```
-
-After the first PyPI release, the shorter MCP form is `uvx localdive mcp`.
 
 ## Use the Hermes model profile
 

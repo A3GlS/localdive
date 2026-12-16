@@ -34,6 +34,10 @@ COMMAND_KINDS = {
 }
 _SENTENCE_END = re.compile(r"(?<=[.!?])(?:\s+|$)")
 _WORDS = re.compile(r"\w+", re.UNICODE)
+_VOICE_INSTALL = (
+    "voice needs localdive[voice] from source: "
+    "https://github.com/EschatiaLabs/localdive#install"
+)
 log = logging.getLogger(__name__)
 
 
@@ -1213,7 +1217,7 @@ def create_local_session(
             from localdive.voice import audio, models, stt, tts, vad
         except (ImportError, OSError) as exc:
             if needs_input or requested_voice:
-                raise RuntimeError('voice needs the extra: pip install "localdive[voice]"') from exc
+                raise RuntimeError(_VOICE_INSTALL) from exc
             requested_voice = False
         else:
             stt_key = str(listen.get("model") or models.DEFAULT_STT)

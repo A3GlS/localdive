@@ -189,6 +189,21 @@ def test_doctor_reports_audio_server_failure(monkeypatch: pytest.MonkeyPatch) ->
     assert "audio service" in checks[0].fix
 
 
+def test_missing_optional_extras_link_the_source_install(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    monkeypatch.setattr(cli.importlib.util, "find_spec", lambda name: None)
+
+    fixes = [
+        cli._qt_fix("No module named 'PySide6'"),
+        cli._overlay_check().fix,
+        cli._voice_checks()[0].fix,
+    ]
+
+    assert all("https://github.com/EschatiaLabs/localdive#install" in fix for fix in fixes)
+    assert all("\n" not in fix for fix in fixes)
+
+
 def test_do_passes_mode_and_safety_flags(monkeypatch: pytest.MonkeyPatch) -> None:
     captured: dict[str, Any] = {}
 

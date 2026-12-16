@@ -3,13 +3,18 @@
 localdive ships an MCP server over stdio: `localdive mcp`. Every client below starts that command
 as a local process on the user's machine. There is no hosted relay and no account.
 
-The snippets in this folder run the published package with `uvx localdive mcp`, so nothing has to
-be installed globally. When localdive is already on PATH (`uv tool install localdive` or
-`pip install localdive`), replace the `uvx` form with the installed form:
+The snippets in this folder run the source package with `uvx --from`, so nothing has to be
+installed globally. When localdive is already on PATH after either source install below, replace
+the `uvx` form with the installed form:
+
+```sh
+uv tool install "localdive[all] @ git+https://github.com/EschatiaLabs/localdive"
+pipx install "localdive[all] @ git+https://github.com/EschatiaLabs/localdive"
+```
 
 | Runs from | Command | Args |
 |-----------|---------|------|
-| uvx | `uvx` | `localdive`, `mcp` |
+| uvx | `uvx` | `--from`, `localdive @ git+https://github.com/EschatiaLabs/localdive`, `localdive`, `mcp` |
 | installed | `localdive` | `mcp` |
 
 For OpenCode and Zed, which take one command array, the installed form is

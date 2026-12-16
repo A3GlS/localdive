@@ -40,8 +40,6 @@ hermes mcp add localdive --command uvx --args --from "localdive @ git+https://gi
 hermes mcp list
 ```
 
-After the first PyPI release, the shorter MCP command is `uvx localdive mcp`.
-
 ## Use a Hermes model as localdive's brain
 
 The `hermes` profile uses a Nous Research Hermes model as the brain.

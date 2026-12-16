@@ -24,7 +24,7 @@ def _api() -> Any:
         from localdive import api
     except Exception as exc:  # localdive missing or broken install
         raise RuntimeError(
-            "localdive is not installed. Install it with: pip install localdive"
+            "localdive is unavailable. Install: https://github.com/EschatiaLabs/localdive#install"
         ) from exc
     return api
 

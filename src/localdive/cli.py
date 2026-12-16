@@ -38,6 +38,7 @@ autostart_app = typer.Typer(help="Start localdive automatically after login.")
 app.add_typer(models_app, name="models")
 app.add_typer(config_app, name="config")
 app.add_typer(autostart_app, name="autostart")
+_INSTALL_URL = "https://github.com/EschatiaLabs/localdive#install"
 
 
 def _instance_control() -> InstanceControl:
@@ -261,7 +262,7 @@ def _qt_detail(error: Exception) -> str:
 
 def _qt_fix(detail: str) -> str:
     if "No module named" in detail and "PySide6" in detail:
-        return 'Install the UI extra with: uv tool install "localdive[ui]".'
+        return f"Install localdive[ui] from source: {_INSTALL_URL}"
     if "libEGL.so" in detail:
         return "Install libegl1 (Debian/Ubuntu: apt install libegl1)."
     return (
@@ -641,7 +642,7 @@ def _overlay_check() -> Check:
                 "Overlay",
                 True,
                 "Optional extra ui is not installed",
-                'Install "localdive[ui]".',
+                f"Install localdive[ui] from source: {_INSTALL_URL}",
             )
         if not _display_available():
             return Check(
@@ -698,7 +699,7 @@ def _permission_checks() -> list[Check]:
                     "macOS permissions",
                     False,
                     "pyobjc is missing",
-                    'Install "localdive[macos]".',
+                    f"Install localdive[macos] from source: {_INSTALL_URL}",
                 )
             ]
     return []
@@ -709,7 +710,14 @@ def _voice_checks() -> list[Check]:
         importlib.util.find_spec("sounddevice") is None
         or importlib.util.find_spec("sherpa_onnx") is None
     ):
-        return [Check("Voice", False, "Voice extras are missing", 'Install "localdive[voice]".')]
+        return [
+            Check(
+                "Voice",
+                False,
+                "Voice extras are missing",
+                f"Install localdive[voice] from source: {_INSTALL_URL}",
+            )
+        ]
     from localdive.voice import audio
 
     checks: list[Check] = []

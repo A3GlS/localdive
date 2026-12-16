@@ -40,7 +40,7 @@ uv tool install "localdive[all] @ git+https://github.com/EschatiaLabs/localdive"
 pipx install "localdive[all] @ git+https://github.com/EschatiaLabs/localdive"
 ```
 
-The PyPI package is coming. The npm launcher runs the matching release wheel from GitHub and needs the localdive npm release.
+The npm launcher runs the pinned GitHub release wheel with the `all` extra.
 
 The `all` extra includes the PySide6 overlay, sherpa-onnx voice support, sounddevice and the platform frameworks. The base package includes the CLI, MCP server, local runtime clients, screen capture, actions and agent loop.
 

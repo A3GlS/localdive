@@ -13,7 +13,7 @@ This roadmap records planned phases and dependencies. Items move only after thei
 
 ## Next: release and verification
 
-- Publish the first PyPI release and enable the `uvx localdive` installation path.
+- Publish the npm launcher and verify its `npx localdive` installation path.
 - Verify the overlay, voice session and global hotkeys together on all three operating systems.
 - Add the recorded README demonstration with OS, model, hardware and edit details.
 - Publish clean-machine installation results and hardware-specific model measurements.

@@ -56,7 +56,8 @@ def _audio_unavailable_text() -> str:
     if isinstance(_SD_ERROR, ImportError):
         return (
             "audio is unavailable: sounddevice is not installed. "
-            "Install the voice extra (pip install localdive[voice])"
+            "Install localdive[voice] from source: "
+            "https://github.com/EschatiaLabs/localdive#install"
         )
     return f"audio is unavailable: {_SD_ERROR}"
 
