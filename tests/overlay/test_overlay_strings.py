@@ -77,7 +77,7 @@ from localdive.overlay.pill import Pill
 from localdive.overlay.pointer import PointerOverlay
 
 qapp = QApplication([])
-pill = Pill(window=False)
+pill = Pill()
 overlay = OverlayApp(FakeSession(), pill=pill, pointer=PointerOverlay(screens=[]))
 pill.begin_response("r1", "act")
 print(json.dumps({
