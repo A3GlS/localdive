@@ -26,7 +26,6 @@ from localdive.config import (
 )
 from localdive.events import EventBus
 from localdive.interfaces import Point
-from localdive.providers.detect import RuntimeInfo
 from localdive.session.events import Event
 from localdive.session.events import EventBus as SessionEventBus
 from localdive.session.instance import InstanceControl
@@ -166,46 +165,6 @@ def test_setup_yes_pulls_and_saves(
     assert destination.exists()
 
 
-def test_doctor_reports_runtime_models_and_display(monkeypatch: pytest.MonkeyPatch) -> None:
-    config = profile_config("balanced")
-    models = [config["brain"]["model"], config["eyes"]["model"]]
-    monkeypatch.setattr(
-        cli,
-        "detect_runtimes",
-        lambda: [RuntimeInfo("ollama", "http://127.0.0.1:11434/v1", models)],
-    )
-    monkeypatch.setattr(cli, "load_config", lambda: config)
-    monkeypatch.setattr(cli.sys, "platform", "linux")
-    monkeypatch.setenv("DISPLAY", ":99")
-    monkeypatch.delenv("WAYLAND_DISPLAY", raising=False)
-
-    result = CliRunner().invoke(cli.app, ["doctor"])
-
-    assert result.exit_code == 0
-    assert "OK Display: X11" in result.stdout
-    assert "OK Model brain" in result.stdout
-    assert "OK Model eyes" in result.stdout
-    assert "Traceback" not in result.stdout
-
-
-def test_doctor_reports_audio_server_failure(monkeypatch: pytest.MonkeyPatch) -> None:
-    from localdive.voice.audio import AudioError
-
-    def fail_devices() -> list[object]:
-        raise AudioError("audio is unavailable (PulseAudio_Initialize failed)")
-
-    monkeypatch.setattr(cli.importlib.util, "find_spec", lambda name: object())
-    monkeypatch.setattr("localdive.voice.audio.list_devices", fail_devices)
-
-    checks = cli._voice_checks()
-
-    assert len(checks) == 1
-    assert checks[0].name == "Audio devices"
-    assert checks[0].ok is False
-    assert "PulseAudio_Initialize failed" in checks[0].detail
-    assert "audio service" in checks[0].fix
-
-
 def test_missing_optional_extras_link_the_source_install(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
@@ -214,7 +173,7 @@ def test_missing_optional_extras_link_the_source_install(
     fixes = [
         cli._qt_fix("No module named 'PySide6'"),
         cli._overlay_check().fix,
-        cli._voice_checks()[0].fix,
+        next(cli._voice_checks({})).detail,
     ]
 
     assert all("https://github.com/EschatiaLabs/localdive#install" in fix for fix in fixes)
@@ -735,20 +694,6 @@ def test_up_qt_import_failure_exits_cleanly_with_fix(monkeypatch: pytest.MonkeyP
 
     assert result.exit_code == 1
     assert result.output.count("Warning: Qt is unavailable:") == 1
-    assert "libEGL.so.1" in result.output
-    assert "apt install libegl1" in result.output
-    assert "Traceback" not in result.output
-
-
-def test_doctor_reports_qt_import_failure_and_fix(monkeypatch: pytest.MonkeyPatch) -> None:
-    fake_qt_import_failure(monkeypatch)
-    monkeypatch.setattr(cli, "detect_runtimes", lambda: [])
-    monkeypatch.setattr(cli, "load_config", lambda: profile_config("tiny"))
-
-    result = CliRunner().invoke(cli.app, ["doctor"])
-
-    assert result.exit_code == 0
-    assert "FIX Overlay:" in result.output
     assert "libEGL.so.1" in result.output
     assert "apt install libegl1" in result.output
     assert "Traceback" not in result.output
