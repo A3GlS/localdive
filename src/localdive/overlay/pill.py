@@ -700,6 +700,7 @@ class Pill(QWidget):
     """Bottom-centre full-duplex control surface."""
 
     text_submitted = Signal(str)
+    text_edited = Signal()
     cancel_requested = Signal()
     mic_muted_changed = Signal(bool)
     reply_voice_changed = Signal(bool)
@@ -756,6 +757,16 @@ class Pill(QWidget):
         return self._is_collapsed
 
     @property
+    def in_use(self) -> bool:
+        """Whether the user is typing, reading a reply, answering a question or pointing here."""
+        return (
+            self._field.hasFocus()
+            or bool(self._field.text())
+            or self.reply.isVisible()
+            or self.underMouse()
+        )
+
+    @property
     def body_rect(self) -> QRect:
         return self._bar.geometry().adjusted(
             theme.PANEL_MARGIN,
@@ -800,6 +811,7 @@ class Pill(QWidget):
         self._field.setMaximumWidth(FIELD_MAX_WIDTH)
         self._field.setSizePolicy(QSizePolicy.Policy.Expanding, QSizePolicy.Policy.Fixed)
         self._field.returnPressed.connect(self._submit)
+        self._field.textEdited.connect(self.text_edited)
         self._field.cancel_pressed.connect(self.cancel_requested)
 
         self._voice = QToolButton(self._bar)

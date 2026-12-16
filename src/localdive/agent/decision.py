@@ -6,7 +6,7 @@ import json
 import re
 import time
 from collections.abc import Callable
-from dataclasses import dataclass
+from dataclasses import asdict, dataclass
 from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any
@@ -14,7 +14,7 @@ from typing import Any
 from PIL import Image
 
 from localdive.a11y.types import Element, ElementSource, Snapshot
-from localdive.agent.loop import AgentResult
+from localdive.agent.result import AgentResult, ConfirmationUnavailable, failure
 from localdive.decide.types import UNKNOWN, Decider, Decision, FieldResult, Question
 from localdive.events import EventBus
 from localdive.interfaces import TTS, Actuator, Brain, Grounder, Overlay, Point, Screen, Shot
@@ -26,10 +26,6 @@ from localdive.safety.policy import SafetyPolicy
 _FIELD_ROLES = {"textbox", "combobox"}
 _TOGGLE_ROLES = {"checkbox", "radio", "switch"}
 _WORDS = re.compile(r"[a-z0-9]+")
-
-
-class ConfirmationUnavailable(RuntimeError):
-    pass
 
 
 @dataclass(frozen=True)
@@ -235,8 +231,8 @@ class DecisionLoop:
             if normalized == "auto":
                 return self._route(goal, max_steps)
             return self._run_actions(goal, normalized, max_steps)
-        except StoppedError:
-            return self._finish(False, "Task stopped", 0)
+        except StoppedError as exc:
+            return self._end(failure(exc))
 
     def _run_actions(self, goal: str, mode: str, max_steps: int) -> AgentResult:
         text_to_type = self._text_to_type(goal)
@@ -274,32 +270,36 @@ class DecisionLoop:
                 self._emit_decision("action", options, field, decision)
                 option = self._selected_option(options, field)
                 if option is None:
-                    return self._finish(False, self._low_confidence(options, field), step)
+                    unsure = self._low_confidence(options, field)
+                    return self._finish(False, unsure, step, code="needs_user")
 
                 if mode == "do" and (
                     field.value == UNKNOWN or field.confidence < self.act_min_confidence
                 ):
+                    unsure = self._low_confidence(options, field)
                     if not self._has_confirmer():
-                        return self._finish(False, self._low_confidence(options, field), step)
+                        return self._finish(False, unsure, step, code="needs_user")
                     prompt = self._confidence_prompt(option, field.confidence)
                     try:
                         approved = self._ask(prompt, option.value)
-                    except ConfirmationUnavailable:
-                        return self._finish(False, self._low_confidence(options, field), step)
+                    except ConfirmationUnavailable as exc:
+                        return self._finish(False, unsure, step, str(exc), "needs_user")
                     if not approved:
-                        return self._finish(False, "Action declined", step, "User declined")
+                        return self._declined(step)
 
                 if option.kind == "done":
                     self._emit_action("done", option, step)
                     return self._finish(True, "Goal complete", step)
                 if option.kind == "ask":
                     if not self._has_confirmer():
-                        return self._finish(False, "User input is required", step)
+                        return self._finish(
+                            False, "User input is required", step, code="needs_user"
+                        )
                     answer = self._ask("What should I do before continuing?", "ask")
                     self._history.append(f"asked user: {'yes' if answer else 'no'}")
                     continue
                 if mode == "do" and not self._authorized(option, snapshot, text_to_type):
-                    return self._finish(False, "Action declined", step, "User declined")
+                    return self._declined(step)
 
                 self._emit_action("planned", option, step)
                 summary = self._execute(option, goal, shot, text_to_type, mode)
@@ -312,12 +312,11 @@ class DecisionLoop:
                 ) or _snapshot_signature(snapshot) != _snapshot_signature(after_snapshot)
                 self._unchanged = 0 if changed else self._unchanged + 1
                 if self._unchanged >= 3:
-                    return self._finish(False, "Stopped after three steps without change", step)
-            except StoppedError:
-                return self._finish(False, "Task stopped", step)
+                    summary = "Stopped after three steps without change"
+                    return self._finish(False, summary, step, code="unverified")
             except Exception as exc:
-                return self._finish(False, f"Decision step failed: {exc}", step, str(exc))
-        return self._finish(False, f"Reached the {max_steps}-step limit", max_steps)
+                return self._end(failure(exc, step))
+        return self._finish(False, f"Reached the {max_steps}-step limit", max_steps, code="limit")
 
     def _route(self, request: str, max_steps: int) -> AgentResult:
         try:
@@ -349,14 +348,13 @@ class DecisionLoop:
                 return self._answer(request, snapshot)
             if intent == "ask":
                 if not self._has_confirmer():
-                    return self._finish(False, self._low_confidence(options, field), 1)
+                    unsure = self._low_confidence(options, field)
+                    return self._finish(False, unsure, 1, code="needs_user")
                 answer = self._ask("What would you like me to do?", "ask")
                 return self._finish(True, "Yes" if answer else "No", 1)
             return self._finish(False, f"Unknown router intent: {intent}", 1)
-        except StoppedError:
-            return self._finish(False, "Task stopped", 0)
         except Exception as exc:
-            return self._finish(False, f"Routing failed: {exc}", 1, str(exc))
+            return self._end(failure(exc, 1))
 
     def _answer(self, request: str, snapshot: Snapshot) -> AgentResult:
         if self.brain is None:
@@ -598,7 +596,16 @@ class DecisionLoop:
         with self._log_path.open("a", encoding="utf-8") as handle:
             handle.write(json.dumps(record, ensure_ascii=False) + "\n")
 
-    def _finish(self, ok: bool, summary: str, steps: int, reason: str = "") -> AgentResult:
-        self.bus.emit("status", status="Done" if ok else "Stopped")
-        self.bus.emit("done", ok=ok, summary=summary, steps=steps, reason=reason)
-        return AgentResult(ok=ok, summary=summary, steps=steps, reason=reason)
+    def _declined(self, steps: int) -> AgentResult:
+        return self._finish(False, "Action declined", steps, "User declined", "declined")
+
+    def _finish(
+        self, ok: bool, summary: str, steps: int, reason: str = "", code: str = ""
+    ) -> AgentResult:
+        code = code or ("done" if ok else "error")
+        return self._end(AgentResult(ok, summary, steps, reason, code))
+
+    def _end(self, result: AgentResult) -> AgentResult:
+        self.bus.emit("status", status="Done" if result.ok else "Stopped")
+        self.bus.emit("done", **asdict(result))
+        return result
