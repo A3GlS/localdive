@@ -591,7 +591,10 @@ def report(folders: list[Path]) -> str:
     columns: dict[str, list[dict[str, Any]]] = defaultdict(list)
     for folder in folders:
         for row in load(folder):
-            columns[f"{row['label']} {row['preset']} {row['planner']} {row['via']}"].append(row)
+            runtime = row.get("runtime", "ollama")
+            columns[
+                f"{row['label']} {row['preset']} {runtime} {row['planner']} {row['via']}"
+            ].append(row)
     text = [
         "| run | passed | false claims | asked needlessly | median s | slowest s | invalid |",
         "|---|---|---|---|---|---|---|",
@@ -658,6 +661,11 @@ def main() -> int:
     parser.add_argument("--planner", nargs="+", default=["decision"], choices=["decision", "llm"])
     parser.add_argument("--via", nargs="+", default=["cli"], choices=["cli", "api", "mcp", "bar"])
     parser.add_argument("--preset", nargs="+", default=["balanced"])
+    parser.add_argument(
+        "--runtime",
+        default="ollama",
+        help="runtime name recorded in results; use --config to select it",
+    )
     parser.add_argument("--config", default="{}", help="JSON merged into the preset")
     parser.add_argument("--source", help="src folder of another localdive version to test")
     parser.add_argument("--label", default="", help="name of this run in the tables")
@@ -699,8 +707,12 @@ def main() -> int:
     out: Path = options.out
     out.mkdir(parents=True, exist_ok=True)
     file = out / "results.jsonl"
-    key = ("label", "preset", "planner", "via", "task", "run")
-    finished = {tuple(row[name] for name in key) for row in load(out) if row["passed"] is not None}
+    key = ("label", "preset", "runtime", "planner", "via", "task", "run")
+    finished = {
+        tuple(row.get(name, "ollama" if name == "runtime" else None) for name in key)
+        for row in load(out)
+        if row["passed"] is not None
+    }
     env = {**os.environ, "PYTHONUTF8": "1", "PYTHONUNBUFFERED": "1", "COLUMNS": "200"}
     if options.source:
         env["PYTHONPATH"] = str(Path(options.source).resolve())
@@ -720,7 +732,7 @@ def main() -> int:
                 for run in range(1, options.runs + 1)
                 for via in options.via
                 for task in tasks
-                if (label, preset, planner, via, task.name, run) not in finished
+                if (label, preset, options.runtime, planner, via, task.name, run) not in finished
                 and (task.call is None or via in {"api", "mcp"})
                 and not (via == "api" and task.kind == "approve")
             ]
@@ -739,7 +751,8 @@ def main() -> int:
                         print("time budget used, start again to continue")
                         return 3
                     picture = out / "shots" / f"{preset}-{planner}-{via}-{task.name}-{run}.jpg"
-                    row = dict(zip(key, (label, preset, planner, via, task.name, run), strict=True))
+                    values = (label, preset, options.runtime, planner, via, task.name, run)
+                    row = dict(zip(key, values, strict=True))
                     row |= perform(task, via, env, options.timeout, mouse, picture)
                     if served:
                         row = without_server_faults(row, options.server)

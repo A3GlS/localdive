@@ -1,5 +1,6 @@
 """The runner must not believe localdive. These tests feed it true and false reports."""
 
+import json
 from typing import Any
 
 import pytest
@@ -203,3 +204,31 @@ def test_the_bar_is_asked_to_point_in_words() -> None:
         runner.words_for_bar(BY_NAME["report_point"], "Dark mode") == "Show me where Dark mode is"
     )
     assert runner.words_for_bar(BY_NAME["report_dark"], "Turn on dark mode") == "Turn on dark mode"
+
+
+def test_report_separates_runtimes(tmp_path: Any) -> None:
+    rows = []
+    for runtime in ("ollama", "lm-studio"):
+        rows.append(
+            {
+                "label": "linux",
+                "preset": "balanced",
+                "runtime": runtime,
+                "planner": "decision",
+                "via": "cli",
+                "task": "report_back",
+                "run": 1,
+                "passed": True,
+                "seconds": 1.0,
+                "lies": [],
+                "reasons": [],
+            }
+        )
+    (tmp_path / "results.jsonl").write_text(
+        "".join(json.dumps(row) + "\n" for row in rows), encoding="utf-8"
+    )
+
+    summary = runner.report([tmp_path])
+
+    assert "linux balanced ollama decision cli" in summary
+    assert "linux balanced lm-studio decision cli" in summary
