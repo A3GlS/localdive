@@ -9,7 +9,7 @@ from PIL import Image
 from localdive.actions.input import PynputActuator
 from localdive.agent.loop import AgentLoop
 from localdive.interfaces import BrainReply, Point, Shot
-from localdive.perception.screen import WindowInfo
+from localdive.perception.windows import Window
 
 pytestmark = [
     pytest.mark.integration,
@@ -58,7 +58,7 @@ class ScriptedGrounder:
     def __init__(self, centre: tuple[int, int]) -> None:
         self.centre = centre
 
-    def locate(self, shot: Shot, target: str) -> Point:
+    def locate(self, shot: Shot, target: str, window: Window | None = None) -> Point:
         assert target == "OK"
         return Point(*self.centre)
 
@@ -96,7 +96,6 @@ def test_real_pynput_click_fires_ok_button() -> None:
             ScriptedGrounder(centre),
             PynputActuator(),
             vision=False,
-            window_info=lambda: WindowInfo(title="localdive integration", app="Tk"),
         )
         result = loop.run("Click OK")
 

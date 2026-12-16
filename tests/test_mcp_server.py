@@ -24,6 +24,7 @@ from localdive.a11y.types import Element, Snapshot
 from localdive.decide.types import Decision, FieldResult
 from localdive.interfaces import Point, Shot
 from localdive.mcp_server import create_server, parse_address
+from localdive.perception.windows import Window
 
 
 class FakeScreen:
@@ -32,7 +33,7 @@ class FakeScreen:
 
 
 class FakeGrounder:
-    def locate(self, shot: Shot, target: str) -> Point:
+    def locate(self, shot: Shot, target: str, window: Window | None = None) -> Point:
         return Point(25, 50)
 
 
