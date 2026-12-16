@@ -20,13 +20,17 @@ ROLES = (
     "listitem",
     "treeitem",
     "slider",
+    "text",
     "other",
 )
 
 
 @dataclass(frozen=True)
 class Element:
-    """One control. box is x, y, width, height in the units the mouse uses."""
+    """One control, or a plain text. box is x, y, width, height in the units the mouse uses.
+
+    visible is False for a control that has to be scrolled into view first.
+    """
 
     id: int
     role: str
@@ -40,6 +44,7 @@ class Element:
     expanded: bool | None = None
     description: str = ""
     window: str = ""
+    visible: bool = True
 
     @property
     def center(self) -> tuple[int, int]:

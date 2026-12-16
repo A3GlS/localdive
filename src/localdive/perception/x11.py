@@ -106,20 +106,25 @@ class X11Windows(DesktopWindows):
             "_NET_WM_STATE_ABOVE" in states,
         )
 
-    def _box(self, window: Any) -> tuple[int, int, int, int]:
-        """Return the window with its title bar and without the shadow GTK draws around it."""
+    def client_box(self, window: Window) -> tuple[int, int, int, int]:
+        """Return the place of a window without its title bar and with the shadow GTK draws."""
+        with self._lock, suppress(error.XError):
+            return self._client(self._display.create_resource_object("window", window.id))
+        return window.box
+
+    def _client(self, window: Any) -> tuple[int, int, int, int]:
         size = window.get_geometry()
         corner = self._root.translate_coords(window, 0, 0)
+        return corner.x, corner.y, size.width, size.height
+
+    def _box(self, window: Any) -> tuple[int, int, int, int]:
+        """Return the window with its title bar and without the shadow GTK draws around it."""
+        x, y, width, height = self._client(window)
         left, right, top, bottom = self._property(window, "_NET_FRAME_EXTENTS") or (0, 0, 0, 0)
         shadow = self._property(window, "_GTK_FRAME_EXTENTS")
         if shadow is not None:
             left, right, top, bottom = (-value for value in shadow)
-        return (
-            corner.x - left,
-            corner.y - top,
-            size.width + left + right,
-            size.height + top + bottom,
-        )
+        return x - left, y - top, width + left + right, height + top + bottom
 
     def _stacking(self) -> list[int]:
         listed = self._property(self._root, "_NET_CLIENT_LIST_STACKING")
