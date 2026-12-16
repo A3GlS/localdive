@@ -1,12 +1,14 @@
 """Turn what a run emits on the event bus into plain lines for the terminal and the run log."""
 
+import importlib.util
 import platform
 import re
 import sys
 import time
-from collections.abc import Callable
+from collections.abc import Callable, Iterator
+from contextlib import contextmanager
 from pathlib import Path
-from typing import Any
+from typing import Any, Literal
 
 from platformdirs import user_data_dir
 
@@ -44,12 +46,17 @@ _FIXES = {
     "limit": "Split the task into smaller commands, or raise max_steps in the configuration.",
 }
 _QUOTED = re.compile(r"(?<!\w)[\"'“‘«](.+?)[\"'”’»](?!\w)")
+INSTALL = "https://github.com/EschatiaLabs/localdive#install"
 NO_REASON = "localdive gave no reason. Run 'localdive logs' to see the last run."
 
 
 def describe_error(error: BaseException) -> str:
     """The text of an error, or its type when it has none."""
     return " ".join(str(error).split()) or type(error).__name__
+
+
+def fix_for(result: dict[str, Any]) -> str:
+    return str(result.get("fix") or _FIXES.get(str(result.get("code")), "")).strip()
 
 
 def failure(result: dict[str, Any]) -> list[str]:
@@ -59,7 +66,7 @@ def failure(result: dict[str, Any]) -> list[str]:
     reason = str(result.get("reason") or "").strip()
     if reason and reason.casefold() not in message.casefold():
         lines.append(f"Reason: {reason}")
-    fix = str(result.get("fix") or _FIXES.get(str(result.get("code")), "")).strip()
+    fix = fix_for(result)
     if fix and fix not in message:
         lines.append(f"Fix: {fix}")
     return lines
@@ -174,23 +181,32 @@ class RunReport:
 
     def _done(self, data: dict[str, Any]) -> list[tuple[str, bool]]:
         code = data.get("code") or ("done" if data.get("ok") else "failed")
-        return [(f"  Result: {code} after {data.get('steps', 0)} steps", True)]
+        texts = [str(data[key]) for key in ("summary", "reason") if data.get(key)]
+        detail = "; ".join(dict.fromkeys(texts))
+        return [(f"  Result after {data.get('steps', 0)} steps: {code}. {detail}".rstrip(), True)]
 
 
-def print_events(bus: EventBus, write: Callable[[str], None], *, verbose: bool = False) -> None:
-    """Write every event of the bus as plain lines while it happens."""
+def print_events(
+    bus: EventBus, write: Callable[[str], None], *, verbose: bool = False
+) -> Callable[[], None]:
+    """Write every event of the bus as plain lines while it happens. Returns how to end that."""
     report = RunReport()
 
-    def listen(kind: str) -> None:
+    def listen(kind: str) -> Callable[[], None]:
         def handler(**data: Any) -> None:
             for line, detail in report.lines(kind, data):
                 if verbose or not detail:
                     write(line)
 
-        bus.on(kind, handler)
+        return bus.on(kind, handler)
 
-    for kind in _KINDS:
-        listen(kind)
+    endings = [listen(kind) for kind in _KINDS]
+
+    def end() -> None:
+        for unsubscribe in endings:
+            unsubscribe()
+
+    return end
 
 
 def log_path() -> Path:
@@ -228,14 +244,48 @@ class RunLog:
         with self.path.open("a", encoding="utf-8") as handle:
             handle.write(f"{time.monotonic() - self._started:7.1f}  {line}\n")
 
-    def attach(self, bus: EventBus) -> None:
+    def attach(self, bus: EventBus) -> Callable[[], None]:
         def typed(**data: Any) -> None:
             text = (data.get("arguments") or {}).get("text")
             if text and data.get("action") != "say":
                 self._hide(str(text))
 
-        bus.on("action", typed)
-        print_events(bus, self.write, verbose=True)
+        endings = [bus.on("action", typed), print_events(bus, self.write, verbose=True)]
+
+        def end() -> None:
+            for unsubscribe in endings:
+                unsubscribe()
+
+        return end
+
+
+@contextmanager
+def logged_run(bus: EventBus, request: str, config: dict[str, Any]) -> Iterator[None]:
+    """Log everything the bus reports inside the block as the last run."""
+    try:
+        end = RunLog(log_path(), request, config).attach(bus)
+    except OSError:
+        # A read-only home must not stop the task.
+        yield
+        return
+    try:
+        yield
+    finally:
+        end()
+
+
+def missing_voice(role: Literal["listen", "reply"], config: dict[str, Any]) -> str:
+    """Why localdive cannot listen or speak here, and how to change that."""
+    if not all(importlib.util.find_spec(name) for name in ("sherpa_onnx", "sounddevice")):
+        return f"The voice packages are missing. Install localdive with the voice extra: {INSTALL}"
+    from localdive.voice import models
+
+    default = models.DEFAULT_STT if role == "listen" else models.DEFAULT_TTS
+    missing = models.missing([str(config.get(role, {}).get("model") or default)])
+    if missing:
+        names = ", ".join(model.name for model in missing)
+        return f"The speech models are missing: {names}. Run 'localdive models pull voice'."
+    return "Voice only works in the overlay for now. Start it with 'localdive up'."
 
 
 def use_safe_output() -> None:

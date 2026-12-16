@@ -62,6 +62,8 @@ def parse_command(candidate: str, source: str) -> Command | None:
         candidate = candidate[candidate.index(" localdive mcp") + 1 :]
     if candidate != "localdive" and not candidate.startswith("localdive "):
         return None
+    if candidate.startswith("localdive @ "):  # a package requirement with a URL
+        return None
     try:
         tokens = shlex.split(candidate)
     except ValueError as exc:
