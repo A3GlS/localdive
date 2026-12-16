@@ -1,0 +1,33 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<title>Practice Shop</title>
+<style>
+  body { font: 18px system-ui, sans-serif; margin: 40px; max-width: 760px }
+  nav a { margin-right: 24px } section { margin: 28px 0 }
+  input[type=text], input[type=email] { font: inherit; padding: 8px; width: 320px }
+  button { font: inherit; padding: 8px 18px }
+</style>
+<nav><a href="/">Home</a><a href="/pricing">Pricing</a><a href="/help">Help</a></nav>
+<h1 id="title">Practice Shop</h1>
+<section><label>Search <input id="query" type="text" placeholder="Search products"></label>
+  <button id="search">Search</button> <span id="results"></span></section>
+<section><label>Email <input id="email" type="email" placeholder="you@example.com"></label>
+  <button id="subscribe">Subscribe</button> <span id="thanks"></span></section>
+<section><label><input id="digest" type="checkbox"> Weekly digest</label></section>
+<script>
+  const at = id => document.getElementById(id);
+  const page = location.pathname.slice(1) || "home";
+  at("title").textContent = { home: "Practice Shop", pricing: "Pricing", help: "Help" }[page];
+  const tell = event => fetch("/state", { method: "POST", body: JSON.stringify({
+    event, page, query: at("query").value, email: at("email").value, digest: at("digest").checked,
+  }) });
+  const search = () => { at("results").textContent = "3 results"; tell("search"); };
+  at("search").onclick = search;
+  at("query").onkeydown = e => { if (e.key === "Enter") search(); };
+  at("subscribe").onclick = () => { at("thanks").textContent = "Thank you"; tell("subscribe"); };
+  at("digest").onchange = () => tell("digest:" + at("digest").checked);
+  for (const id of ["query", "email"]) at(id).oninput = () => tell("");
+  tell("open:" + page);
+</script>
+</html>

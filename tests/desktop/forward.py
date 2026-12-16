@@ -27,7 +27,11 @@ class Handler(BaseHTTPRequestHandler):
         headers["X-E2E-Key"] = KEY
         status = 502
         for attempt in range(3):
-            make = http.client.HTTPSConnection if TARGET.scheme == "https" else http.client.HTTPConnection
+            make = (
+                http.client.HTTPSConnection
+                if TARGET.scheme == "https"
+                else http.client.HTTPConnection
+            )
             connection = make(TARGET.netloc, timeout=600)
             try:
                 connection.request(self.command, self.path, body=body or None, headers=headers)
@@ -39,7 +43,12 @@ class Handler(BaseHTTPRequestHandler):
                     continue
                 self.send_response(status)
                 for key, value in response.getheaders():
-                    if key.lower() not in {"connection", "transfer-encoding", "content-length", "keep-alive"}:
+                    if key.lower() not in {
+                        "connection",
+                        "transfer-encoding",
+                        "content-length",
+                        "keep-alive",
+                    }:
                         self.send_header(key, value)
                 self.send_header("Content-Length", str(len(data)))
                 self.end_headers()
@@ -56,7 +65,9 @@ class Handler(BaseHTTPRequestHandler):
                 connection.close()
         if LOG:
             with open(LOG, "a", encoding="utf-8") as stream:
-                stream.write(f"{self.command} {self.path} {status} {time.monotonic() - started:.2f}s\n")
+                stream.write(
+                    f"{self.command} {self.path} {status} {time.monotonic() - started:.2f}s\n"
+                )
 
     do_GET = do_POST = do_HEAD = do_DELETE = _forward
 
