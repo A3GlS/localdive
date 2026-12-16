@@ -151,7 +151,7 @@ class PynputBackend:
 
     def type_character(self, character: str) -> None:
         if self._x11 is not None and self._x11.has(character):
-            self._x11.press(character)
+            self._x11.press(character, typing=True)
             self._x11.release(character)
             return
         self._keyboard.type(character)

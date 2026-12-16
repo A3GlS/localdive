@@ -50,10 +50,14 @@ class X11Keyboard:
                 self.read_layout()
         return character in self._characters
 
-    def press(self, character: str) -> None:
-        """Press a character down, with Shift and AltGr where the layout needs them."""
+    def press(self, character: str, *, typing: bool = False) -> None:
+        """Press a character down, with Shift and AltGr where the layout needs them.
+
+        typing asks for the character as written, also with Caps Lock on. Without it the key
+        itself is pressed, which is what a shortcut names.
+        """
         code, shift, alt_gr, swapped = self._characters[character]
-        if swapped and self._locked():
+        if typing and swapped and self._locked():
             # The lock swaps small and capital letters, as it does for the person at the keyboard.
             shift = not shift
         keys = [key for key, on in ((self._alt_gr, alt_gr), (self._shift, shift)) if on and key]

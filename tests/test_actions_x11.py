@@ -105,15 +105,17 @@ def test_the_third_and_fourth_character_of_a_key_need_alt_gr(sent: list) -> None
     ]  # fmt: skip
 
 
-def test_caps_lock_swaps_small_and_capital_letters_and_nothing_else(sent: list) -> None:
+def test_caps_lock_counts_for_typed_text_and_not_for_shortcuts(sent: list) -> None:
     keyboard = X11Keyboard(FakeDisplay(GERMAN, state=X.LockMask))
 
     for character in "aAä8@":
-        keyboard.press(character)
+        keyboard.press(character, typing=True)
         keyboard.release(character)
+    keyboard.press("a")
+    keyboard.release("a")
 
     pressed = [detail for kind, detail in sent if kind == DOWN]
-    assert pressed == [SHIFT, A, A, ALT_GR, SHIFT, A, EIGHT, ALT_GR, Q]
+    assert pressed == [SHIFT, A, A, ALT_GR, SHIFT, A, EIGHT, ALT_GR, Q, A]
 
 
 def test_release_is_false_for_a_character_that_is_not_down(sent: list) -> None:
@@ -232,17 +234,28 @@ def fake_pynput(monkeypatch: pytest.MonkeyPatch, events: list) -> None:
 def test_the_backend_leaves_the_rest_to_pynput(monkeypatch: pytest.MonkeyPatch, sent: list) -> None:
     events: list = []
     fake_pynput(monkeypatch, events)
-    monkeypatch.setattr(input_module, "_x11_keyboard", lambda: X11Keyboard(FakeDisplay(US)))
+    display = FakeDisplay(US, state=X.LockMask)
+    monkeypatch.setattr(input_module, "_x11_keyboard", lambda: X11Keyboard(display))
     backend = input_module.PynputBackend()
 
     backend.type_character("a")
     backend.type_character("あ")
     backend.key_down("ctrl")
-    backend.key_down("a")
-    backend.key_up("a")
+    backend.key_down("A")
+    backend.key_up("A")
     backend.key_up("ctrl")
 
-    assert sent == [(DOWN, A), (UP, A), (DOWN, A), (UP, A)]
+    # Typed text asks for its case also with Caps Lock on, a shortcut for the key itself.
+    assert sent == [
+        (DOWN, SHIFT),
+        (DOWN, A),
+        (UP, A),
+        (UP, SHIFT),
+        (DOWN, SHIFT),
+        (DOWN, A),
+        (UP, A),
+        (UP, SHIFT),
+    ]
     assert events == [
         ("pynput", "type", "あ"),
         ("pynput", "down", FakeKey.ctrl),
