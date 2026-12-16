@@ -44,7 +44,7 @@ const commandCases = [
 
 for (const { tool, command, args, exitCode } of commandCases) {
   test(`buildCommand builds ${tool} and preserves user arguments`, () => {
-    assert.deepStrictEqual(buildCommand(tool, packageJson.localdiveVersion, userArgs, "linux"), {
+    assert.deepStrictEqual(buildCommand(tool, packageJson.localdiveVersion, userArgs), {
       command,
       args,
     });
@@ -110,14 +110,4 @@ test("the install command fits the system", () => {
   assert.match(installHelp("win32"), /powershell .*install\.ps1/);
   assert.match(installHelp("darwin"), /curl .*install\.sh/);
   assert.match(installHelp("linux"), /curl .*install\.sh/);
-});
-
-test("macOS gets the overrides that keep Intel Macs from compiling cryptography", () => {
-  const file = path.join(path.dirname(launcherPath), "overrides.txt");
-  for (const tool of ["uvx", "uv"]) {
-    const { args } = buildCommand(tool, packageJson.localdiveVersion, userArgs, "darwin");
-    assert.strictEqual(args[args.indexOf("--overrides") + 1], file);
-    assert.ok(args.indexOf("--overrides") < args.indexOf("localdive"));
-  }
-  assert.match(fs.readFileSync(file, "utf8"), /^cryptography; .*x86_64/m);
 });

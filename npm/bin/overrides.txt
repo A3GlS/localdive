@@ -1,3 +1,0 @@
-# cryptography has no wheels for Intel Macs since 49.0 and compiling it needs OpenSSL.
-# It comes with the MCP SDK for signed logins, which localdive does not use.
-cryptography; sys_platform != "darwin" or platform_machine != "x86_64"
