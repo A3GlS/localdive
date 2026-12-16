@@ -210,7 +210,8 @@ class Listener:
                 if self._lost:
                     self._lost = False
                     self._on_event("microphone", "")
-                self._sentences.feed(self._echo.clean(*item))
+                for block in self._echo.clean(*item):
+                    self._sentences.feed(block)
 
     def _revive(self) -> None:
         """No sound arrives: the device was unplugged or the computer slept. Open it again."""

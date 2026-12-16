@@ -195,8 +195,8 @@ def test_listener_does_not_hear_what_the_speaker_plays(microphone: type[FakeMicr
         def reference(self, count: int) -> np.ndarray:
             return np.full(count, 0.4, dtype=np.float32)
 
-        def clean(self, heard: np.ndarray, reference: np.ndarray) -> np.ndarray:
-            return heard - reference
+        def clean(self, heard: np.ndarray, reference: np.ndarray) -> list[np.ndarray]:
+            return [heard - reference]
 
     events: queue.SimpleQueue = queue.SimpleQueue()
     listener = make_listener(events, FakeEcho())

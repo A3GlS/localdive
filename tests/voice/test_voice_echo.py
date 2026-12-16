@@ -9,10 +9,12 @@ RATE, BLOCK = 16_000, 512
 
 
 def voice(seconds: float, seed: int) -> np.ndarray:
-    """Noise that gets louder and softer like syllables do."""
+    """Noise with the deep tone of a voice, louder and softer like syllables."""
     noise = np.random.default_rng(seed).standard_normal(int(seconds * RATE))
-    swing = np.sin(np.arange(noise.size) / RATE * 2 * np.pi * 3) ** 2
-    return (0.1 * noise * swing).astype(np.float32)
+    deep = np.convolve(noise, np.ones(16) / 16, "same")
+    return (0.4 * deep * np.sin(np.arange(noise.size) / RATE * 2 * np.pi * 3) ** 2).astype(
+        np.float32
+    )
 
 
 def room(sound: np.ndarray, delay: float = 0.08) -> np.ndarray:
@@ -32,7 +34,7 @@ def hear(
         while sent <= start + BLOCK and sent < speaker.size:
             echo.played(speaker[sent : sent + frames], RATE)
             sent += frames
-        parts.append(echo.clean(microphone[start : start + BLOCK], echo.reference(BLOCK)))
+        parts += echo.clean(microphone[start : start + BLOCK], echo.reference(BLOCK))
     return np.concatenate(parts)
 
 
@@ -40,12 +42,16 @@ def loudness(sound: np.ndarray) -> float:
     return 10 * np.log10(float(np.mean(np.square(sound))) + 1e-12)
 
 
+def quiet(sound: np.ndarray) -> bool:
+    """Nothing to hear but two blocks at most, which is too short for the speech detector."""
+    blocks = sound.reshape(-1, BLOCK)
+    return sum(loudness(block) > -50 for block in blocks) <= 2
+
+
 @pytest.mark.parametrize("frames", [150, 400, 2048])
 def test_the_reply_disappears_from_the_microphone(frames: int) -> None:
     reply = voice(6, seed=2)
-    heard = room(reply, delay=0.15)
-    clean = hear(EchoFilter(), heard, reply, frames)
-    assert loudness(heard[2 * RATE :]) - loudness(clean[2 * RATE :]) > 20
+    assert quiet(hear(EchoFilter(), room(reply, delay=0.15), reply, frames))
 
 
 def test_the_user_is_understood_over_the_reply() -> None:
@@ -60,12 +66,12 @@ def test_the_user_is_understood_over_the_reply() -> None:
 def test_nothing_is_changed_while_localdive_is_silent() -> None:
     echo = EchoFilter()
     block = voice(0.032, seed=4)
-    assert echo.clean(block, echo.reference(BLOCK)) is block
+    assert echo.clean(block, echo.reference(BLOCK))[0] is block
     reply = voice(2, seed=2)
     hear(echo, room(reply), reply)
     for _ in range(20):  # The echo can still be in the air for a moment.
         echo.clean(block, echo.reference(BLOCK))
-    assert echo.clean(block, echo.reference(BLOCK)) is block
+    assert echo.clean(block, echo.reference(BLOCK))[0] is block
 
 
 def test_another_delay_is_learned_again() -> None:
@@ -75,9 +81,20 @@ def test_another_delay_is_learned_again() -> None:
     hear(echo, room(first), first)
     for start in range(0, 5 * RATE, 400):
         echo.played(second[start : start + 400], RATE)  # Nobody listens.
-    heard = room(second, delay=0.12)
-    clean = hear(echo, heard, second)
-    assert loudness(heard[3 * RATE :]) - loudness(clean[3 * RATE :]) > 20
+    assert quiet(hear(echo, room(second, delay=0.12), second))
+
+
+def test_nothing_is_lost_with_headphones() -> None:
+    """Not even what the user says while the filter waits for an echo that never comes."""
+    reply, user = voice(4, seed=2), voice(4, seed=3)
+    clean = hear(EchoFilter(), user, reply)
+    assert np.allclose(clean, user[: clean.size], atol=1e-6)
+
+
+def test_a_short_reply_holds_nothing_back() -> None:
+    echo = EchoFilter()
+    reply = np.concatenate([voice(0.4, seed=2), np.zeros(RATE)])
+    assert hear(echo, room(reply), reply).size == reply.size // BLOCK * BLOCK
 
 
 def test_the_rate_of_the_speaker_does_not_matter() -> None:
