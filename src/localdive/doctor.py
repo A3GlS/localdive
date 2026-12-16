@@ -42,17 +42,17 @@ def prove(runtime: Runtime, models: bool = True) -> Iterator[Check]:
     yield _attempt("Screenshot", lambda: _screenshot(runtime))
     yield _attempt("Controls of the front window", lambda: _controls(runtime))
     yield _attempt("Mouse", lambda: _mouse(runtime))
-    parts: tuple[tuple[str, Callable[[Runtime], Callable[[], Check]]], ...] = (
-        ("Language model", _brain),
-        ("Decision model", _decider),
-        ("Vision model", _eyes),
-    )
-    if not models:
-        for name, _ in parts:
-            yield Check(name, "not checked", "Left out with --quick")
+    if models:
+        yield from prove_models(runtime)
         return
+    for name, _ in _MODELS:
+        yield Check(name, "not checked", "Left out with --quick")
+
+
+def prove_models(runtime: Runtime) -> Iterator[Check]:
+    """Ask every model the kind of question that a task asks it."""
     proven = []
-    for name, prepare in parts:
+    for name, prepare in _MODELS:
         check = _attempt(name, lambda: _model(runtime, name, prepare))  # noqa: B023
         proven.append(check)
         yield check
@@ -336,3 +336,10 @@ def _memory(runtime: Runtime) -> Iterator[Check]:
 
 def _tag(name: str) -> str:
     return name if ":" in name else f"{name}:latest"
+
+
+_MODELS: tuple[tuple[str, Callable[[Runtime], Callable[[], Check]]], ...] = (
+    ("Language model", _brain),
+    ("Decision model", _decider),
+    ("Vision model", _eyes),
+)

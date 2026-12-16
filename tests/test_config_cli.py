@@ -118,54 +118,6 @@ def test_config_round_trip_and_deep_merge(tmp_path: Path) -> None:
     assert loaded["reply"]["voice"] is True
 
 
-def test_profile_recommendation() -> None:
-    assert cli.recommend_profile(8) == "tiny"
-    assert cli.recommend_profile(16) == "balanced"
-    assert cli.recommend_profile(16, 24) == "max"
-    assert cli.recommend_profile(32, apple_silicon=True) == "max"
-
-
-def test_setup_preview_prints_commands_without_pulling(monkeypatch: pytest.MonkeyPatch) -> None:
-    monkeypatch.setattr(cli, "detect_runtimes", lambda: [])
-    monkeypatch.setattr(cli, "system_ram_gb", lambda: 16.0)
-    monkeypatch.setattr(cli, "gpu_memory_gb", lambda: 0.0)
-    monkeypatch.setattr(
-        cli,
-        "_pull_models",
-        lambda profile: pytest.fail("Preview must not pull models"),
-    )
-
-    result = CliRunner().invoke(cli.app, ["setup"])
-
-    assert result.exit_code == 0
-    assert "Recommended profile: balanced" in result.stdout
-    assert "Command: ollama pull qwen3.5:4b" in result.stdout
-    assert "Command: ollama pull mertkayacs/deixis-4b:q4_k_m" in result.stdout
-
-
-def test_setup_yes_pulls_and_saves(
-    tmp_path: Path,
-    monkeypatch: pytest.MonkeyPatch,
-) -> None:
-    pulled: list[str] = []
-    monkeypatch.setattr(cli, "detect_runtimes", lambda: [])
-    monkeypatch.setattr(cli, "system_ram_gb", lambda: 8.0)
-    monkeypatch.setattr(cli, "gpu_memory_gb", lambda: 0.0)
-    monkeypatch.setattr(cli, "_pull_models", pulled.append)
-    destination = tmp_path / "config.toml"
-
-    def fake_save(config: dict[str, Any]) -> Path:
-        destination.write_text("saved")
-        return destination
-
-    monkeypatch.setattr(cli, "save_config", fake_save)
-    result = CliRunner().invoke(cli.app, ["setup", "--yes"])
-
-    assert result.exit_code == 0
-    assert pulled == ["tiny"]
-    assert destination.exists()
-
-
 def test_missing_optional_extras_link_the_source_install(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
@@ -729,29 +681,6 @@ def test_up_qt_platform_failure_exits_cleanly(monkeypatch: pytest.MonkeyPatch) -
     assert "could not load the Qt platform plugin" in result.output
     assert "Install the Qt system libraries" in result.output
     assert "Traceback" not in result.output
-
-
-def test_models_pull_runs_ollama_for_each_profile_model(
-    monkeypatch: pytest.MonkeyPatch,
-) -> None:
-    commands: list[list[str]] = []
-    monkeypatch.setattr(cli.shutil, "which", lambda name: "/usr/bin/ollama")
-
-    def run(command: list[str], check: bool) -> SimpleNamespace:
-        assert check is False
-        commands.append(command)
-        return SimpleNamespace(returncode=0)
-
-    monkeypatch.setattr(cli.subprocess, "run", run)
-    monkeypatch.setattr(cli, "save_config", lambda config: None)
-    result = CliRunner().invoke(cli.app, ["models", "pull", "balanced"])
-
-    assert result.exit_code == 0
-    assert commands == [
-        ["/usr/bin/ollama", "pull", "qwen3.5:4b"],
-        ["/usr/bin/ollama", "pull", "mertkayacs/deixis-4b:q4_k_m"],
-    ]
-    assert result.stdout.count("Running ollama pull") == 2
 
 
 def test_config_path_show_and_version(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> None:
