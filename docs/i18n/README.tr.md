@@ -80,8 +80,6 @@ npx localdive
 npm install -g localdive
 ```
 
-`npx localdive` ve `npm install -g localdive`, localdive'ın npm sürümünü gerektirir. Yayımlanana kadar aşağıdaki Homebrew, Scoop, uv veya pipx komutlarını kullanın.
-
 ### macOS
 
 ```sh
@@ -435,7 +433,7 @@ Yerel uç noktalar kullanıldığında ekran görüntüleri, ses ve istemler bil
 
 ### Claude veya Hermes kullanabilir mi?
 
-Evet. Claude Desktop, Claude Code ve Hermes Agent MCP üzerinden bağlanabilir. Hermes Agent ayrıca 12 araçlı yerel bir eklentiye sahiptir. [MCP](../mcp.md) ve [Hermes](../hermes.md) belgelerine bakın.
+Evet. Claude Desktop, Claude Code ve Hermes Agent MCP üzerinden bağlanabilir. Hermes Agent ayrıca 12 araçlı bir eklentiye sahiptir. [MCP](../mcp.md) ve [Hermes](../hermes.md) belgelerine bakın.
 
 ### Clicky'den farkı nedir?
 

@@ -213,7 +213,7 @@ Speakers can make localdive hear its own voice. Headphones work best. Read [dupl
 - **Show me mode** points at the right control, draws a ring or box and explains the next step. It never clicks in this mode.
 - **Voice** keeps listening, shows the transcript and the reply on screen, and speaks when you want it to.
 - **MCP** gives other agents local screen, input and voice tools.
-- **Hermes Agent plugin** exposes the same tools through a native plugin.
+- **Hermes Agent plugin** starts the same MCP server for Hermes Agent.
 
 Show the long-lived overlay, voice input and global hotkeys with:
 
