@@ -120,6 +120,22 @@ class Desktop:
         self.raise_(pane)
         return True
 
+    def close(self, window: Window) -> bool:
+        self.events.append(("close", window.title))
+        pane = self.pane(window.id)
+        if pane is None or pane.id in self.stubborn:
+            return False
+        self.remove(pane)
+        return True
+
+    def minimize(self, window: Window) -> bool:
+        self.events.append(("minimize", window.title))
+        pane = self.pane(window.id)
+        if pane is None or pane.id in self.stubborn:
+            return False
+        self.remove(pane)
+        return True
+
     def pane(self, number: int) -> Pane | None:
         return next((p for p in self.panes if p.id == number), None)
 
