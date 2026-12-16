@@ -14,6 +14,11 @@ class ProviderError(ModelError):
     pass
 
 
+def strip_reasoning(text: str) -> str:
+    """Drop a reasoning block that a server left in the answer."""
+    return text.rpartition("</think>")[2].strip()
+
+
 def image_data_url(image: Image.Image) -> str:
     buffer = BytesIO()
     image.save(buffer, format="PNG")
