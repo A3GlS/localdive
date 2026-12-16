@@ -53,9 +53,9 @@ class FakeHotkeys:
 
 def make_app(backdrop) -> tuple[OverlayApp, FakeSession]:
     session = FakeSession()
-    pill = Pill(backdrop, window=False, palette=theme.Palette.for_mode("dark"))
+    pill = Pill(palette=theme.Palette.for_mode("dark"))
     pointer = PointerOverlay(screens=[FakeScreen()], parent=backdrop)
-    app = OverlayApp(session, pill=pill, pointer=pointer)
+    app = OverlayApp(session, pill=pill, pointer=pointer, hotkeys_factory=FakeHotkeys)
     app.start()
     return app, session
 
@@ -142,11 +142,12 @@ def test_fake_session_replays_a_script_in_order(qapp, backdrop, pump) -> None:
             (10, "transcript.final", {"item_id": "i1", "text": "hello world"}),
         ]
     )
-    pill = Pill(backdrop, window=False)
+    pill = Pill()
     app = OverlayApp(
         session,
         pill=pill,
         pointer=PointerOverlay(screens=[FakeScreen()], parent=backdrop),
+        hotkeys_factory=FakeHotkeys,
     )
     app.start()
     pump(0.08)
@@ -166,7 +167,7 @@ def test_tray_controls_resident_session_lifecycle(qapp, backdrop, pump) -> None:
         hotkeys.append(instance)
         return instance
 
-    pill = Pill(backdrop, window=False)
+    pill = Pill()
     app = OverlayApp(
         session,
         pill=pill,
@@ -296,7 +297,7 @@ def test_unsent_text_keeps_the_bar_open_after_the_focus_left(qapp, backdrop, pum
 def test_the_bar_stays_open_under_the_mouse(qapp, backdrop, pump) -> None:
     app, _session = make_app(backdrop)
     pump(0.05)
-    QCursor.setPos(app.pill.mapToGlobal(app.pill.rect().center()))
+    QCursor.setPos(app.pill._bar.mapToGlobal(app.pill._bar.rect().center()))
     pump(0.05)
     app._idle_timer.setInterval(10)
     pump(0.1)
@@ -339,12 +340,13 @@ def test_an_answer_stays_until_its_own_time_is_over(qapp, backdrop, pump) -> Non
 def test_instance_show_brings_the_pill_forward(qapp, backdrop, pump) -> None:
     bus = ApplicationEventBus()
     session = FakeSession()
-    pill = Pill(backdrop, window=False)
+    pill = Pill()
     app = OverlayApp(
         session,
         pill=pill,
         pointer=PointerOverlay(screens=[FakeScreen()], parent=backdrop),
         application_bus=bus,
+        hotkeys_factory=FakeHotkeys,
     )
     app.start()
     pill.hide()

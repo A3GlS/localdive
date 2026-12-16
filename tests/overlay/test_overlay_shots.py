@@ -13,11 +13,17 @@ from localdive.overlay.pointer import PointerLayer
 
 
 class FakeScreen:
+    def __init__(self, width: int = 1440, height: int = 900) -> None:
+        self._geometry = QRect(0, 0, width, height)
+
     def name(self) -> str:
         return "screen"
 
     def geometry(self) -> QRect:
-        return QRect(0, 0, 1440, 900)
+        return self._geometry
+
+    def availableGeometry(self) -> QRect:
+        return self._geometry
 
     def devicePixelRatio(self) -> float:
         return 1.0
@@ -74,21 +80,14 @@ def test_overlay_states_render_at_two_times_scale(qapp, desktop_scene) -> None:
     pointer = PointerLayer(FakeScreen(), parent=desktop_scene)
 
     for mode in ("light", "dark"):
-        pill = Pill(
-            desktop_scene,
-            window=False,
-            palette=theme.Palette.for_mode(mode),
-        )
-        pill.resize(800, pill.sizeHint().height())
-        pill.move((desktop_scene.width() - pill.width()) // 2, 680)
+        pill = Pill(desktop_scene, palette=theme.Palette.for_mode(mode))
+        pill.place(FakeScreen())
         pill.show()
         for state in ("listening", "acting", "answering", "typed", "confirm"):
             apply_state(pill, pointer, state)
-            pill.adjust_for_content()
-            pill.move((desktop_scene.width() - pill.width()) // 2, 860 - pill.height())
             qapp.processEvents()
             if state == "confirm":
-                assert pill.reply.height() >= pill.reply.sizeHint().height()
+                assert pill.reply.height() == pill.reply.heightForWidth(pill.reply.width())
             path = output / f"overlay-{mode}-{state}@2x.png"
             render_2x(desktop_scene, path)
             assert path.stat().st_size > 10_000
@@ -98,19 +97,10 @@ def test_overlay_states_render_at_two_times_scale(qapp, desktop_scene) -> None:
         pill.deleteLater()
         qapp.processEvents()
 
-    orb_pill = Pill(
-        desktop_scene,
-        window=False,
-        palette=theme.Palette.for_mode("dark"),
-    )
-    orb_pill.resize(800, orb_pill.sizeHint().height())
-    orb_pill.move((desktop_scene.width() - orb_pill.width()) // 2, 760)
+    orb_pill = Pill(desktop_scene, palette=theme.Palette.for_mode("dark"))
+    orb_pill.place(FakeScreen())
     orb_pill.show()
     orb_pill.collapse_to_orb()
-    orb_pill.move(
-        (desktop_scene.width() - orb_pill.width()) // 2,
-        860 - orb_pill.height(),
-    )
     qapp.processEvents()
     orb_path = output / "overlay-dark-idle-orb@2x.png"
     render_2x(desktop_scene, orb_path)
@@ -124,15 +114,9 @@ def test_overlay_states_render_at_two_times_scale(qapp, desktop_scene) -> None:
     compact = QWidget()
     compact.setFixedSize(390, 844)
     compact.setStyleSheet("background: #DCE4EF")
-    compact_pill = Pill(
-        compact,
-        window=False,
-        palette=theme.Palette.for_mode("dark"),
-    )
-    compact_pill.resize(366, compact_pill.sizeHint().height())
+    compact_pill = Pill(compact, palette=theme.Palette.for_mode("dark"))
+    compact_pill.place(FakeScreen(390, 844))
     apply_state(compact_pill, pointer, "listening")
-    compact_pill.adjust_for_content()
-    compact_pill.move(12, compact.height() - compact_pill.height() - 20)
     compact_pill.show()
     compact.show()
     qapp.processEvents()
