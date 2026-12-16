@@ -66,12 +66,16 @@ class PointerLayer(QWidget):
         self._origin = self._physical_geometry.topLeft()
         self._screen_name = screen.name()
         if parent is None:
-            self.setWindowFlags(
+            flags = (
                 Qt.WindowType.Tool
                 | Qt.WindowType.FramelessWindowHint
                 | Qt.WindowType.WindowStaysOnTopHint
                 | Qt.WindowType.WindowTransparentForInput
             )
+            if QGuiApplication.platformName() == "xcb":
+                # openbox and xfwm4 would wrap the layer in a frame that takes every click.
+                flags |= Qt.WindowType.BypassWindowManagerHint
+            self.setWindowFlags(flags)
             self.setAttribute(Qt.WidgetAttribute.WA_TranslucentBackground)
             self.setAttribute(Qt.WidgetAttribute.WA_MacAlwaysShowToolWindow)
             self.setWindowTitle(strings.PRODUCT_NAME)
@@ -133,15 +137,13 @@ class PointerLayer(QWidget):
         self._ring = self.to_local(x, y)
         self._label = label
         self._start_pulse()
-        self.show()
-        self.update()
+        self._appear()
 
     def show_box(self, box: tuple[int, int, int, int], label: str = "") -> None:
         self._box = self.to_local_rect(box)
         if label:
             self._label = label
-        self.show()
-        self.update()
+        self._appear()
 
     def glide_to(self, x: int, y: int, duration_ms: int) -> None:
         """Move the ghost cursor to a point over ``duration_ms``."""
@@ -164,7 +166,7 @@ class PointerLayer(QWidget):
         anim.finished.connect(self.glide_finished)
         anim.finished.connect(self._linger_then_fade)
         self._glide = anim
-        self.show()
+        self._appear()
         anim.start()
 
     def clear(self) -> None:
@@ -187,6 +189,12 @@ class PointerLayer(QWidget):
             self._excluded = exclude_from_capture(self)
 
     # ---------------------------------------------------------------- internals
+
+    def _appear(self) -> None:
+        self.show()
+        if self.windowFlags() & Qt.WindowType.BypassWindowManagerHint:
+            self.raise_()
+        self.update()
 
     def _cursor_start(self) -> QPointF:
         local = QPointF(self.mapFromGlobal(QCursor.pos()))
