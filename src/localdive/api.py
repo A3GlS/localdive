@@ -461,15 +461,17 @@ def _loop(runtime: Runtime, mode: str) -> AgentLoop | DecisionLoop:
         "instructions": str(runtime.config.get("instructions", "")),
         "windows": runtime.windows,
     }
+    executor = _executor()
     hands = (runtime.screen, runtime.get_grounder(), runtime.get_actuator())
     if planner == "llm" and mode != "auto":
-        return AgentLoop(runtime.get_brain(), *hands, **common)
+        return AgentLoop(runtime.get_brain(), *hands, executor=executor, **common)
     return DecisionLoop(
         runtime.get_decider(),
         runtime.get_elements(),
         *hands,
         brain=runtime.get_optional_brain(),
         act_min_confidence=float(runtime.config.get("act_min_confidence", 0.6)),
+        executor=executor,
         **common,
     )
 

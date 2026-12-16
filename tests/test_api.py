@@ -322,14 +322,15 @@ def test_allow_risky_in_the_configuration_asks_nothing(
     assert desk.input() == [("left", "Send")]
 
 
-def test_run_task_and_status(tmp_path: Path) -> None:
-    install_runtime(tmp_path)
+def test_run_task_and_status(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    desktop_runtime(tmp_path, monkeypatch)
+    api._get_runtime().tts = FakeTTS()
 
-    result = api.run_task("Finish")
+    result = api.run_task("Click OK")
     current = api.status()
 
     assert result["ok"]
-    assert result["summary"] == "Finished"
+    assert result["summary"] == "Clicked OK."
     assert current["ok"]
     assert current["voice"]
     assert (tmp_path / "actions.jsonl").exists()
@@ -339,6 +340,30 @@ class FakeDecider:
     def decide(self, state: dict[str, object], questions: dict[str, Any]) -> Decision:
         field = next(iter(questions))
         value = "answer" if field == "intent" else "done"
+        result = FieldResult(value, {value: 1.0}, 1.0)
+        return Decision({field: result}, "fake", 0.0, False)
+
+
+class ActionThenComplete:
+    """Choose OK, then answer the separate completion question."""
+
+    def __init__(self) -> None:
+        self.states: list[dict[str, object]] = []
+
+    def decide(
+        self, state: dict[str, object], questions: dict[str, Any], **options: Any
+    ) -> Decision:
+        self.states.append(state)
+        field = next(iter(questions))
+        if field == "intent":
+            value = "answer"
+        elif field == "goal_complete":
+            value = "yes"
+        else:
+            criteria = questions[field].criteria
+            value = next(
+                key for key, text in criteria.items() if 'button "OK"' in text
+            )
         result = FieldResult(value, {value: 1.0}, 1.0)
         return Decision({field: result}, "fake", 0.0, False)
 
@@ -357,45 +382,106 @@ class ReplyBrain:
         return BrainReply(content="A short reply")
 
 
-def test_run_task_uses_decider_by_default_and_routes_auto(tmp_path: Path) -> None:
-    actuator = FakeActuator()
-    runtime = api.Runtime(
-        {"action_log": str(tmp_path / "actions.jsonl")},
-        screen=FakeScreen(),
-        actuator=actuator,
-        brain=ReplyBrain(),
-        grounder=FakeGrounder(),
-        decider=FakeDecider(),
-        elements=FakeElements(),
-    )
-    api.use_runtime(runtime)
+def test_run_task_uses_decider_by_default_and_routes_auto(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    desk = desktop_runtime(tmp_path, monkeypatch)
+    runtime = api._get_runtime()
+    runtime._brain = ReplyBrain()
+    runtime._decider = ActionThenComplete()
 
-    decided = api.run_task("Finish")
+    decided = api.run_task("Finish the current operation")
     routed = api.run_task("What is open?", mode="auto")
 
     assert decided["ok"]
-    assert decided["summary"] == "Goal complete"
+    assert decided["summary"] == "Clicked OK."
     assert routed["ok"]
     assert routed["summary"] == "A short reply"
-    assert actuator.events == []
+    assert desk.presses("OK") == 1
 
 
-def test_decision_task_starts_without_a_brain(tmp_path: Path) -> None:
-    runtime = api.Runtime(
-        {"action_log": str(tmp_path / "actions.jsonl"), "decider": "custom:7b"},
-        screen=FakeScreen(),
-        actuator=FakeActuator(),
-        grounder=FakeGrounder(),
-        decider=FakeDecider(),
-        elements=FakeElements(),
-    )
-    api.use_runtime(runtime)
+def test_decision_task_starts_without_a_brain(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    desk = desktop_runtime(tmp_path, monkeypatch, decider="custom:7b")
+    runtime = api._get_runtime()
+    runtime._decider = ActionThenComplete()
+
+    result = api.run_task("Finish the current operation")
+
+    assert result["ok"]
+    assert result["summary"] == "Clicked OK."
+    assert desk.presses("OK") == 1
+    assert runtime.get_optional_brain() is None
+
+
+def test_an_unsure_decider_uses_one_language_model_command(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    class UnsureThenComplete(ActionThenComplete):
+        def decide(
+            self, state: dict[str, object], questions: dict[str, Any], **options: Any
+        ) -> Decision:
+            field = next(iter(questions))
+            if field == "goal_complete":
+                return super().decide(state, questions, **options)
+            self.states.append(state)
+            result = FieldResult("unknown", {"unknown": 0.7}, 0.3)
+            return Decision({field: result}, "fake", 0.0, False)
+
+    class Proposer:
+        vision = False
+
+        def __init__(self) -> None:
+            self.calls = 0
+
+        def step(self, messages: list[dict], tools: list[dict], **options: Any) -> BrainReply:
+            self.calls += 1
+            if "exact text" in messages[0]["content"]:
+                return BrainReply(content="NONE")
+            assert options["schema"]["required"] == ["action"]
+            return BrainReply(content='{"action":"click","target":"OK"}')
+
+    desk = desktop_runtime(tmp_path, monkeypatch)
+    runtime = api._get_runtime()
+    proposer = Proposer()
+    runtime._brain, runtime._decider = proposer, UnsureThenComplete()
+
+    result = api.run_task("Finish the current operation")
+
+    assert result["ok"] and result["summary"] == "Clicked OK."
+    assert desk.presses("OK") == 1
+    assert proposer.calls == 2
+
+
+def test_the_language_model_cannot_finish_without_a_proven_action(tmp_path: Path) -> None:
+    install_runtime(tmp_path)
 
     result = api.run_task("Finish")
 
-    assert result["ok"]
-    assert result["summary"] == "Goal complete"
-    assert runtime.get_optional_brain() is None
+    assert not result["ok"]
+    assert result["code"] == "error"
+    assert "before an action has been checked" in result["reason"]
+
+
+def test_the_language_model_never_repeats_a_proven_action(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    class Repeater:
+        vision = False
+
+        def step(self, messages: list[dict], tools: list[dict], **options: Any) -> BrainReply:
+            call = {"name": "click", "arguments": {"target": "OK"}}
+            return BrainReply(tool_calls=[{"function": call}])
+
+    desk = desktop_runtime(tmp_path, monkeypatch, planner="llm")
+    api._get_runtime()._brain = Repeater()
+
+    result = api.run_task("Finish the current operation")
+
+    assert not result["ok"] and result["code"] == "unverified"
+    assert desk.presses("OK") == 1
+    assert "before repeating click" in result["reason"]
 
 
 class BrokenBrain:
@@ -615,15 +701,16 @@ def test_without_a_language_model_nothing_is_routed_to_an_answer(tmp_path: Path)
 
 @pytest.mark.parametrize("planner", ["decision", "llm"])
 def test_the_conversation_reaches_the_models_and_never_the_eyes(
-    tmp_path: Path, planner: str
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, planner: str
 ) -> None:
     class SeenGrounder:
-        def __init__(self) -> None:
+        def __init__(self, desktop: Desktop) -> None:
+            self.desktop = desktop
             self.targets: list[str] = []
 
         def locate(self, shot: Shot, target: str, window: Window | None = None) -> Point:
             self.targets.append(target)
-            return Point(25, 50)
+            return self.desktop.locate(shot, target, window)
 
     class ClickThenDone:
         vision = False
@@ -640,11 +727,11 @@ def test_the_conversation_reaches_the_models_and_never_the_eyes(
             done = len(self.prompts) > 1
             return BrainReply(content="NONE", tool_calls=[{"function": calls[done]}])
 
-    grounder, brain, decider = SeenGrounder(), ClickThenDone(), FixedDecider("done")
+    desk = desktop_runtime(tmp_path, monkeypatch, planner=planner)
+    grounder, brain, decider = SeenGrounder(desk), ClickThenDone(), ActionThenComplete()
     context = "User: open the report of May\nlocaldive: It is open."
-    task_runtime(
-        tmp_path, brain=brain, grounder=grounder, decider=decider, config={"planner": planner}
-    )
+    runtime = api._get_runtime()
+    runtime._brain, runtime._grounder, runtime._decider = brain, grounder, decider
 
     result = api.run_task("Now press the button in it", context=context)
 
@@ -735,37 +822,46 @@ def test_a_plain_request_in_show_mode_points_and_presses_nothing(
 
 
 @pytest.mark.parametrize("planner", ["decision", "llm"])
-def test_a_pause_starts_the_step_again_from_a_fresh_look(tmp_path: Path, planner: str) -> None:
-    class CountingScreen(FakeScreen):
-        looks = 0
+def test_a_pause_starts_the_step_again_from_a_fresh_look(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, planner: str
+) -> None:
+    desk = desktop_runtime(tmp_path, monkeypatch, planner=planner)
+
+    class CountingScreen:
+        def __init__(self) -> None:
+            self.looks = 0
 
         def capture(self, monitor: int | None = None) -> Shot:
             self.looks += 1
             if self.looks == 1:
                 runtime.stop.pause()
                 threading.Timer(0.1, runtime.stop.resume).start()
-            return super().capture(monitor)
+            return desk.capture(monitor)
 
-    class CheckedBrain(FakeBrain):
+    class CheckedBrain:
+        vision = False
+
+        def __init__(self) -> None:
+            self.calls = 0
+
         def step(self, messages: list[dict], tools: list[dict], **options: Any) -> BrainReply:
             runtime.stop.check()
-            return super().step(messages, tools)
-
-    class CheckedDecider(FixedDecider):
-        def decide(self, state: dict, questions: dict[str, Any], **options: Any) -> Decision:
-            runtime.stop.check()
-            return super().decide(state, questions)
+            self.calls += 1
+            call = (
+                {"name": "click", "arguments": {"target": "OK"}}
+                if self.calls == 1
+                else {"name": "done", "arguments": {"summary": "Finished"}}
+            )
+            return BrainReply(tool_calls=[{"function": call}])
 
     screen = CountingScreen()
-    runtime = task_runtime(
-        tmp_path,
-        screen=screen,
-        brain=CheckedBrain() if planner == "llm" else None,
-        decider=CheckedDecider("done"),
-        config={"planner": planner},
-    )
+    runtime = api._get_runtime()
+    runtime.screen = screen
+    runtime._brain = CheckedBrain() if planner == "llm" else None
+    runtime._decider = ActionThenComplete()
 
-    result = api.run_task("Finish the form")
+    result = api.run_task("Finish the current operation")
 
     assert result["ok"]
     assert screen.looks >= 2
+    assert desk.presses("OK") == 1
