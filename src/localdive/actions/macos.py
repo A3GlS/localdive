@@ -135,7 +135,7 @@ class MacBackend:
                 raise ValueError(f"The keyboard layout in use has no key for {key!r}.")
             code, flags = layout.get(key) or (_US_LETTERS[key], 0)
         event = Quartz.CGEventCreateKeyboardEvent(self._source, code, down)
-        self._post(event, self._flags | flags)
+        self._post(event, self._flags | flags, release=not down)
 
     def _mouse(self, kind: int, button: int, clicks: int = 0) -> None:
         place = self._place or self.position()
@@ -145,9 +145,11 @@ class MacBackend:
         self._post(event, self._flags)
 
     @staticmethod
-    def _post(event: object, modifiers: int) -> None:
+    def _post(event: object, modifiers: int, *, release: bool = False) -> None:
         # A new event carries the modifiers the user holds down right now. Only ours may count.
         kept = Quartz.CGEventGetFlags(event) & ~_USER_MODIFIERS
+        if release:
+            kept &= ~Quartz.kCGEventFlagMaskSecondaryFn
         Quartz.CGEventSetFlags(event, kept | modifiers)
         Quartz.CGEventPost(Quartz.kCGHIDEventTap, event)
 
