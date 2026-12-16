@@ -18,6 +18,7 @@ TOP_LEVEL = {
     "mcp",
     "setup",
     "doctor",
+    "logs",
     "models",
     "config",
     "version",

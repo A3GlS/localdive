@@ -1,13 +1,14 @@
 import json
 import time
 from collections.abc import Callable
-from dataclasses import dataclass
+from dataclasses import asdict, dataclass
 from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any
 
 from localdive.actions.apps import open_target
 from localdive.agent.prompts import system_prompt
+from localdive.agent.result import AgentResult, ConfirmationUnavailable, failure
 from localdive.agent.tools import normalize_mode, tool_names, tool_schemas
 from localdive.events import EventBus
 from localdive.interfaces import (
@@ -16,6 +17,7 @@ from localdive.interfaces import (
     Brain,
     BrainReply,
     Grounder,
+    ModelError,
     Overlay,
     Point,
     Screen,
@@ -40,14 +42,6 @@ class ToolCall:
     name: str
     arguments: dict[str, Any]
     call_id: str = ""
-
-
-@dataclass(frozen=True)
-class AgentResult:
-    ok: bool
-    summary: str
-    steps: int
-    reason: str = ""
 
 
 def _json_value(text: str) -> Any:
@@ -192,13 +186,16 @@ class AgentLoop:
                     schemas,
                 )
                 calls = reply_calls(reply)
-            except StoppedError:
-                return self._finish(False, "Task stopped", step - 1)
+            except StoppedError as exc:
+                return self._end(failure(exc, step - 1))
             except Exception as exc:
+                # A missing or unreachable model stays so. Only an unusable answer can improve.
+                if isinstance(exc, ModelError) and exc.kind != "invalid":
+                    return self._end(failure(exc, step))
                 failures += 1
                 self._record_failure(f"Could not get a valid action: {exc}", step)
                 if failures >= 3:
-                    return self._finish(False, "Stopped after three failures", step, str(exc))
+                    return self._give_up(exc, step)
                 continue
 
             for call in calls:
@@ -208,11 +205,11 @@ class AgentLoop:
                     if call.name == "done":
                         summary = str(call.arguments["summary"])
                         self._emit_action("done", call.name, call.arguments, step)
-                        return self._finish(True, summary, step)
+                        return self._end(AgentResult(True, summary, step, code="done"))
                     if call.name == "fail":
                         reason = str(call.arguments["reason"])
                         self._emit_action("failed", call.name, call.arguments, step)
-                        return self._finish(False, reason, step, reason)
+                        return self._end(AgentResult(False, reason, step, reason, "error"))
 
                     decision = self.policy.evaluate(
                         call.name,
@@ -239,20 +236,21 @@ class AgentLoop:
                     self._emit_action("done", call.name, call.arguments, step)
                     self._history.append(summary)
                     failures = 0
-                except StoppedError:
-                    return self._finish(False, "Task stopped", step)
+                except (StoppedError, ModelError, ConfirmationUnavailable) as exc:
+                    return self._end(failure(exc, step))
                 except Exception as exc:
                     failures += 1
                     self._emit_action("error", call.name, call.arguments, step, str(exc))
                     self._record_failure(f"{call.name} failed: {exc}", step)
                     if failures >= 3:
-                        return self._finish(False, "Stopped after three failures", step, str(exc))
+                        return self._give_up(exc, step)
 
                 # Reobserve after typing, even if input failed after changing the field.
                 if call.name == "type_text":
                     break
 
-        return self._finish(False, f"Reached the {max_steps}-step limit", max_steps)
+        summary = f"Reached the {max_steps}-step limit"
+        return self._end(AgentResult(False, summary, max_steps, code="limit"))
 
     def _validate_call(self, call: ToolCall, mode: str, allowed: set[str]) -> None:
         if call.name not in allowed:
@@ -423,7 +421,12 @@ class AgentLoop:
         with self._log_path.open("a", encoding="utf-8") as handle:
             handle.write(json.dumps(record, ensure_ascii=False) + "\n")
 
-    def _finish(self, ok: bool, summary: str, steps: int, reason: str = "") -> AgentResult:
-        self.bus.emit("status", status="Done" if ok else "Stopped")
-        self.bus.emit("done", ok=ok, summary=summary, steps=steps, reason=reason)
-        return AgentResult(ok=ok, summary=summary, steps=steps, reason=reason)
+    def _give_up(self, exc: Exception, step: int) -> AgentResult:
+        ended = failure(exc, step)
+        summary = "Stopped after three failures"
+        return self._end(AgentResult(False, summary, step, ended.summary, ended.code, ended.fix))
+
+    def _end(self, result: AgentResult) -> AgentResult:
+        self.bus.emit("status", status="Done" if result.ok else "Stopped")
+        self.bus.emit("done", **asdict(result))
+        return result

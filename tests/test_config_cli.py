@@ -29,6 +29,13 @@ from localdive.session.events import Event
 from localdive.session.events import EventBus as SessionEventBus
 
 
+@pytest.fixture(autouse=True)
+def run_log(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Path:
+    path = tmp_path / "last-run.log"
+    monkeypatch.setattr(cli, "log_path", lambda: path)
+    return path
+
+
 def test_profiles_are_complete_and_verified() -> None:
     profiles = available_profiles()
 
@@ -794,3 +801,169 @@ def test_config_path_show_and_version(monkeypatch: pytest.MonkeyPatch, tmp_path:
     assert str(tmp_path / "settings.toml") in path_result.stdout
     assert 'model = "qwen3.5:2b"' in show_result.stdout
     assert version_result.stdout.strip() == "0.1.0"
+
+
+def fake_task(
+    monkeypatch: pytest.MonkeyPatch, work: Callable[[EventBus], dict[str, Any]]
+) -> SimpleNamespace:
+    runtime = SimpleNamespace(bus=EventBus(), overlay=None)
+    monkeypatch.setattr(api, "configure", lambda config: None)
+    monkeypatch.setattr(api, "_get_runtime", lambda: runtime)
+    monkeypatch.setattr(cli, "_attach_temporary_overlay", lambda current: None)
+    monkeypatch.setattr(api, "run_task", lambda goal, mode, max_steps: work(runtime.bus))
+    return runtime
+
+
+def failed_click(bus: EventBus) -> dict[str, Any]:
+    arguments = {"target": "Back button at (224, 197)"}
+    reason = "Cannot find Back button at (224, 197)"
+    bus.emit("step", step=1, max_steps=25)
+    bus.emit("action", status="planned", action="click", arguments=arguments, step=1, error="")
+    bus.emit("action", status="error", action="click", arguments=arguments, step=1, error=reason)
+    bus.emit("error", error=f"click failed: {reason}", step=1)
+    bus.emit("error", error="Could not get a valid action: the server timed out", step=2)
+    return {"ok": False, "error": "Stopped after three failures", "reason": "timed out"}
+
+
+def test_a_failed_action_prints_its_reason_once(monkeypatch: pytest.MonkeyPatch) -> None:
+    fake_task(monkeypatch, failed_click)
+
+    result = CliRunner().invoke(cli.app, ["do", "Click the Back button"])
+
+    assert result.exit_code == 1
+    assert "click: error (Back button at (224, 197))" in result.output
+    assert result.output.count("Cannot find Back button") == 1
+    assert "Problem: Could not get a valid action: the server timed out" in result.output
+    assert "Failed: Stopped after three failures\nReason: timed out\n" in result.output
+
+
+@pytest.mark.parametrize(
+    ("code", "exit_code", "fix"),
+    [
+        ("not_found", 3, "Bring the window"),
+        ("unverified", 4, "Look at the screen"),
+        ("needs_user", 5, "in a terminal"),
+        ("declined", 6, ""),
+        ("model_error", 7, "localdive doctor"),
+        ("limit", 8, "max_steps"),
+        ("stopped", 130, ""),
+        (None, 1, ""),
+    ],
+)
+def test_every_failure_has_a_fixed_exit_code(
+    monkeypatch: pytest.MonkeyPatch, code: str | None, exit_code: int, fix: str
+) -> None:
+    fake_task(monkeypatch, lambda bus: {"ok": False, "error": "It broke", "code": code})
+
+    result = CliRunner().invoke(cli.app, ["do", "Click Save"])
+
+    assert result.exit_code == exit_code
+    assert "Failed: It broke" in result.output
+    assert fix in result.output
+    assert ("Fix:" in result.output) is bool(fix)
+
+
+def test_a_failure_without_text_is_never_empty(monkeypatch: pytest.MonkeyPatch) -> None:
+    fake_task(monkeypatch, lambda bus: {"ok": False, "error": ""})
+
+    result = CliRunner().invoke(cli.app, ["do", "Click Save"])
+
+    assert "Failed: localdive gave no reason. Run 'localdive logs'" in result.output
+
+
+def test_a_question_without_a_terminal_names_the_option(monkeypatch: pytest.MonkeyPatch) -> None:
+    def ask(bus: EventBus) -> dict[str, Any]:
+        confirmer = api._task_confirmer.get()
+        assert confirmer is not None
+        try:
+            confirmer("Allow click? This action may send data.")
+        except Exception as error:
+            return {"ok": False, "error": str(error), "code": "needs_user"}
+        pytest.fail("a closed stdin is not an answer")
+
+    fake_task(monkeypatch, ask)
+    result = CliRunner().invoke(cli.app, ["do", "Click Send"], input="")
+
+    assert result.exit_code == 5
+    assert "no terminal is connected: Allow click? This action may send data." in result.output
+    assert "--yolo" in result.output
+
+
+def test_ctrl_c_stops_with_a_message(monkeypatch: pytest.MonkeyPatch) -> None:
+    def interrupt(bus: EventBus) -> dict[str, Any]:
+        raise KeyboardInterrupt
+
+    fake_task(monkeypatch, interrupt)
+    result = CliRunner().invoke(cli.app, ["do", "Click Save"])
+
+    assert result.exit_code == 130
+    assert "Stopped with Ctrl+C." in result.output
+
+
+def detailed_run(bus: EventBus) -> dict[str, Any]:
+    bus.emit("plan", commands=['type "my secret" into Search'])
+    bus.emit("model", role="eyes", model="deixis", phase="loading")
+    bus.emit("model", role="eyes", model="deixis", phase="ready", seconds=55.04)
+    bus.emit("model", role="eyes", model="deixis", phase="call", seconds=0.41)
+    options = [
+        {"value": "e1", "text": "click Save", "probability": 0.8},
+        {"value": "ask", "text": "ask the user", "probability": 0.1},
+    ]
+    bus.emit("decision", question="action", options=options, chosen="e1", confidence=0.8)
+    bus.emit(
+        "action",
+        status="done",
+        action="type_text",
+        arguments={"target": "Search", "text": "other words"},
+        step=1,
+        error="",
+        how="accessibility",
+        seconds=0.5,
+    )
+    bus.emit("error", error="The field contains other words", step=1)
+    bus.emit("done", ok=True, summary="Finished", steps=1, reason="", code="done")
+    return {"ok": True, "summary": "Finished"}
+
+
+def test_verbose_shows_plan_decisions_and_times(monkeypatch: pytest.MonkeyPatch) -> None:
+    fake_task(monkeypatch, detailed_run)
+
+    quiet = CliRunner().invoke(cli.app, ["do", "Save"]).output
+    verbose = CliRunner().invoke(cli.app, ["do", "Save", "--verbose"]).output
+
+    assert "Loading deixis" in quiet
+    assert "deixis is ready after 55.0 s" in quiet
+    assert "Decision" not in quiet
+    assert 'Plan 1: type "my secret" into Search' in verbose
+    assert "Decision action: click Save (80%)" in verbose
+    assert "Other choices: ask the user (10%)" in verbose
+    assert "found by name, 0.5 s" in verbose
+    assert "eyes deixis answered in 0.4 s" in verbose
+
+
+def test_logs_prints_the_last_run_without_typed_text(
+    monkeypatch: pytest.MonkeyPatch, run_log: Path
+) -> None:
+    empty = CliRunner().invoke(cli.app, ["logs"])
+    fake_task(monkeypatch, detailed_run)
+    CliRunner().invoke(cli.app, ["do", 'Type "my secret" into Search'])
+
+    result = CliRunner().invoke(cli.app, ["logs"])
+
+    assert empty.exit_code == 1
+    assert "Nothing has been run yet" in empty.output
+    assert result.exit_code == 0
+    assert 'Request: Type "[text omitted]" into Search' in result.output
+    assert "The field contains [text omitted]" in result.output
+    assert "my secret" not in run_log.read_text(encoding="utf-8")
+    assert "Decision action: click Save (80%)" in result.output
+
+
+def test_an_answer_is_printed_once(monkeypatch: pytest.MonkeyPatch) -> None:
+    def answer(bus: EventBus) -> dict[str, Any]:
+        bus.emit("say", text="Mousepad is open.")
+        return {"ok": True, "summary": "Mousepad is open."}
+
+    fake_task(monkeypatch, answer)
+
+    assert CliRunner().invoke(cli.app, ["run", "What is open?"]).output.count("Mousepad") == 1
