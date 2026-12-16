@@ -44,6 +44,7 @@
 
 <p align="center">
   <a href="#तुरंत-शुरू-करें">इंस्टॉल</a>&nbsp;&nbsp;
+  <a href="#demo">डेमो</a>&nbsp;&nbsp;
   <a href="../duplex.md">डुप्लेक्स वॉइस</a>&nbsp;&nbsp;
   <a href="#यह-कैसे-काम-करता-है">यह कैसे काम करता है</a>&nbsp;&nbsp;
   <a href="#मॉडल">मॉडल</a>&nbsp;&nbsp;
@@ -53,6 +54,17 @@
 </p>
 
 > हमारा साथ देना चाहते हैं? प्रायोजन से जुड़ी पूछताछ के लिए: **[founders@eschatialabs.com](mailto:founders@eschatialabs.com?subject=Sponsorship%20inquiry%3A%20localdive)**। हम GPU प्रायोजन भी स्वीकार करते हैं।
+
+<a id="demo"></a>
+
+## डेमो
+
+<p align="center">
+  <a href="https://localdive.mertkayacs.com/">
+    <img src="https://raw.githubusercontent.com/EschatiaLabs/localdive/media/demo/v2/hi.webp" alt="localdive के असली इंटरफ़ेस में जवाब रोकने, थीम बदलने, अनुरोध टाइप करने और म्यूट करने का डेमो" width="1200">
+  </a>
+</p>
+<p align="center"><sub>असली इंटरफ़ेस, पहले से तय सत्र। <a href="https://localdive.mertkayacs.com/">वर्णन वाला डेमो देखें।</a></sub></p>
 
 ## तुरंत शुरू करें
 

@@ -44,6 +44,7 @@
 
 <p align="center">
   <a href="#クイックスタート">インストール</a>&nbsp;&nbsp;
+  <a href="#demo">デモ</a>&nbsp;&nbsp;
   <a href="../duplex.md">双方向音声</a>&nbsp;&nbsp;
   <a href="#仕組み">仕組み</a>&nbsp;&nbsp;
   <a href="#モデル">モデル</a>&nbsp;&nbsp;
@@ -53,6 +54,17 @@
 </p>
 
 > 私たちを応援しませんか？スポンサーに関するお問い合わせ： **[founders@eschatialabs.com](mailto:founders@eschatialabs.com?subject=Sponsorship%20inquiry%3A%20localdive)**。GPU によるご支援も歓迎しています。
+
+<a id="demo"></a>
+
+## デモ
+
+<p align="center">
+  <a href="https://localdive.mertkayacs.com/">
+    <img src="https://raw.githubusercontent.com/EschatiaLabs/localdive/media/demo/v2/ja.webp" alt="応答の中断、テーマ変更、文字入力、ミュートを行うlocaldiveの実際のインターフェース" width="1200">
+  </a>
+</p>
+<p align="center"><sub>実際のインターフェース、台本に沿ったセッション。<a href="https://localdive.mertkayacs.com/">ナレーション付きデモを見る。</a></sub></p>
 
 ## クイックスタート
 

@@ -44,6 +44,7 @@
 
 <p align="center">
   <a href="#빠른-시작">설치</a>&nbsp;&nbsp;
+  <a href="#demo">데모</a>&nbsp;&nbsp;
   <a href="../duplex.md">양방향 음성</a>&nbsp;&nbsp;
   <a href="#작동-방식">작동 방식</a>&nbsp;&nbsp;
   <a href="#모델">모델</a>&nbsp;&nbsp;
@@ -53,6 +54,17 @@
 </p>
 
 > 저희를 후원하고 싶으신가요? 스폰서십 문의: **[founders@eschatialabs.com](mailto:founders@eschatialabs.com?subject=Sponsorship%20inquiry%3A%20localdive)**. GPU 후원도 받고 있습니다.
+
+<a id="demo"></a>
+
+## 데모
+
+<p align="center">
+  <a href="https://localdive.mertkayacs.com/">
+    <img src="https://raw.githubusercontent.com/EschatiaLabs/localdive/media/demo/v2/ko.webp" alt="답변 중단, 테마 변경, 텍스트 입력, 음소거를 보여 주는 실제 localdive 인터페이스" width="1200">
+  </a>
+</p>
+<p align="center"><sub>실제 인터페이스, 스크립트로 진행한 세션. <a href="https://localdive.mertkayacs.com/">내레이션 데모 보기.</a></sub></p>
 
 ## 빠른 시작
 

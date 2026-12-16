@@ -42,6 +42,7 @@
 
 <p align="center">
   <a href="#schnellstart">Installation</a>&nbsp;&nbsp;
+  <a href="#demo">Demo</a>&nbsp;&nbsp;
   <a href="../duplex.md">Duplex-Sprache</a>&nbsp;&nbsp;
   <a href="#so-funktioniert-es">Funktionsweise</a>&nbsp;&nbsp;
   <a href="#modelle">Modelle</a>&nbsp;&nbsp;
@@ -51,6 +52,17 @@
 </p>
 
 > Sie möchten uns unterstützen? Sponsoring-Anfragen an: **[founders@eschatialabs.com](mailto:founders@eschatialabs.com?subject=Sponsorship%20inquiry%3A%20localdive)**. Wir freuen uns auch über GPU-Sponsoring.
+
+<a id="demo"></a>
+
+## Demo
+
+<p align="center">
+  <a href="https://localdive.mertkayacs.com/de/">
+    <img src="https://raw.githubusercontent.com/EschatiaLabs/localdive/media/demo/v2/de.webp" alt="Echte localdive-Oberfläche mit unterbrochener Antwort, Themenwechsel, Texteingabe und Stummschaltung" width="1200">
+  </a>
+</p>
+<p align="center"><sub>Echte Oberfläche, geskriptete Sitzung. <a href="https://localdive.mertkayacs.com/de/">Demo mit Sprecher ansehen.</a></sub></p>
 
 ## Schnellstart
 

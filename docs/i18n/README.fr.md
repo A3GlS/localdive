@@ -44,6 +44,7 @@
 
 <p align="center">
   <a href="#démarrage-rapide">Installer</a>&nbsp;&nbsp;
+  <a href="#demo">Démo</a>&nbsp;&nbsp;
   <a href="../duplex.md">Voix duplex</a>&nbsp;&nbsp;
   <a href="#fonctionnement">Fonctionnement</a>&nbsp;&nbsp;
   <a href="#modèles">Modèles</a>&nbsp;&nbsp;
@@ -53,6 +54,17 @@
 </p>
 
 > Envie de nous soutenir ? Pour toute demande de sponsoring : **[founders@eschatialabs.com](mailto:founders@eschatialabs.com?subject=Sponsorship%20inquiry%3A%20localdive)**. Nous acceptons aussi le sponsoring en GPU.
+
+<a id="demo"></a>
+
+## Démo
+
+<p align="center">
+  <a href="https://localdive.mertkayacs.com/">
+    <img src="https://raw.githubusercontent.com/EschatiaLabs/localdive/media/demo/v2/fr.webp" alt="Interface réelle de localdive avec interruption d'une réponse, changement de thème, saisie de texte et microphone coupé" width="1200">
+  </a>
+</p>
+<p align="center"><sub>Interface réelle, session scénarisée. <a href="https://localdive.mertkayacs.com/">Voir la démo commentée.</a></sub></p>
 
 ## Démarrage rapide
 

@@ -46,6 +46,7 @@
 
 <p align="center">
   <a href="#البدء-السريع">التثبيت</a>&nbsp;&nbsp;
+  <a href="#demo">عرض توضيحي</a>&nbsp;&nbsp;
   <a href="../duplex.md">صوت مزدوج الاتجاه</a>&nbsp;&nbsp;
   <a href="#كيف-يعمل">كيف يعمل</a>&nbsp;&nbsp;
   <a href="#النماذج">النماذج</a>&nbsp;&nbsp;
@@ -55,6 +56,17 @@
 </p>
 
 > هل تريد دعمنا؟ لاستفسارات الرعاية: **[founders@eschatialabs.com](mailto:founders@eschatialabs.com?subject=Sponsorship%20inquiry%3A%20localdive)**. نقبل أيضًا الرعاية بوحدات معالجة الرسومات (GPU).
+
+<a id="demo"></a>
+
+## عرض توضيحي
+
+<p align="center">
+  <a href="https://localdive.mertkayacs.com/">
+    <img src="https://raw.githubusercontent.com/EschatiaLabs/localdive/media/demo/v2/ar.webp" alt="عرض لواجهة localdive الحقيقية يتضمن مقاطعة الرد وتغيير السمة وكتابة طلب وكتم الميكروفون" width="1200">
+  </a>
+</p>
+<p align="center"><sub>واجهة حقيقية، جلسة مكتوبة مسبقًا. <a href="https://localdive.mertkayacs.com/">شاهد العرض التوضيحي المصحوب بالسرد.</a></sub></p>
 
 ## البدء السريع
 

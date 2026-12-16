@@ -44,6 +44,7 @@
 
 <p align="center">
   <a href="#kuanza-haraka">Sakinisha</a>&nbsp;&nbsp;
+  <a href="#demo">Onyesho</a>&nbsp;&nbsp;
   <a href="../duplex.md">Sauti ya pande mbili</a>&nbsp;&nbsp;
   <a href="#jinsi-inavyofanya-kazi">Jinsi inavyofanya kazi</a>&nbsp;&nbsp;
   <a href="#modeli">Modeli</a>&nbsp;&nbsp;
@@ -53,6 +54,17 @@
 </p>
 
 > Ungependa kutuunga mkono? Kwa maswali kuhusu udhamini: **[founders@eschatialabs.com](mailto:founders@eschatialabs.com?subject=Sponsorship%20inquiry%3A%20localdive)**. Pia tunapokea udhamini wa GPU.
+
+<a id="demo"></a>
+
+## Onyesho
+
+<p align="center">
+  <a href="https://localdive.mertkayacs.com/">
+    <img src="https://raw.githubusercontent.com/EschatiaLabs/localdive/media/demo/v2/sw.webp" alt="Kiolesura halisi cha localdive kikionyesha jibu kukatizwa, mandhari kubadilishwa, ombi kuandikwa na maikrofoni kunyamazishwa" width="1200">
+  </a>
+</p>
+<p align="center"><sub>Kiolesura halisi, kipindi chenye hatua zilizopangwa. <a href="https://localdive.mertkayacs.com/">Tazama onyesho lenye simulizi.</a></sub></p>
 
 ## Kuanza haraka
 

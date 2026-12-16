@@ -44,6 +44,7 @@
 
 <p align="center">
   <a href="#快速开始">安装</a>&nbsp;&nbsp;
+  <a href="#demo">演示</a>&nbsp;&nbsp;
   <a href="../duplex.md">全双工语音</a>&nbsp;&nbsp;
   <a href="#工作原理">工作原理</a>&nbsp;&nbsp;
   <a href="#模型">模型</a>&nbsp;&nbsp;
@@ -53,6 +54,17 @@
 </p>
 
 > 想支持我们？赞助合作请联系： **[founders@eschatialabs.com](mailto:founders@eschatialabs.com?subject=Sponsorship%20inquiry%3A%20localdive)**。我们也接受 GPU 赞助。
+
+<a id="demo"></a>
+
+## 演示
+
+<p align="center">
+  <a href="https://localdive.mertkayacs.com/">
+    <img src="https://raw.githubusercontent.com/EschatiaLabs/localdive/media/demo/v2/zh-CN.webp" alt="localdive 真实界面演示：打断回答、更改主题、输入请求并将麦克风静音" width="1200">
+  </a>
+</p>
+<p align="center"><sub>真实界面，脚本化演示会话。<a href="https://localdive.mertkayacs.com/">观看配有旁白的演示。</a></sub></p>
 
 ## 快速开始
 

@@ -42,6 +42,7 @@
 
 <p align="center">
   <a href="#hızlı-başlangıç">Kurulum</a>&nbsp;&nbsp;
+  <a href="#demo">Demo</a>&nbsp;&nbsp;
   <a href="../duplex.md">Çift yönlü ses</a>&nbsp;&nbsp;
   <a href="#nasıl-çalışır">Nasıl çalışır?</a>&nbsp;&nbsp;
   <a href="#modeller">Modeller</a>&nbsp;&nbsp;
@@ -51,6 +52,17 @@
 </p>
 
 > Bize destek olmak ister misiniz? Sponsorluk için: **[founders@eschatialabs.com](mailto:founders@eschatialabs.com?subject=Sponsorship%20inquiry%3A%20localdive)**. GPU sponsorluklarını da kabul ediyoruz.
+
+<a id="demo"></a>
+
+## Demo
+
+<p align="center">
+  <a href="https://localdive.mertkayacs.com/tr/">
+    <img src="https://raw.githubusercontent.com/EschatiaLabs/localdive/media/demo/v2/tr.webp" alt="Yanıtı kesme, temayı değiştirme, istek yazma ve sessize alma adımlarını gösteren gerçek localdive arayüzü" width="1200">
+  </a>
+</p>
+<p align="center"><sub>Gerçek arayüz, senaryolu oturum. <a href="https://localdive.mertkayacs.com/tr/">Anlatımlı demoyu izleyin.</a></sub></p>
 
 ## Hızlı başlangıç
 

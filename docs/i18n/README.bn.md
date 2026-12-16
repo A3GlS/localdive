@@ -44,6 +44,7 @@
 
 <p align="center">
   <a href="#দ্রুত-শুরু">ইনস্টল</a>&nbsp;&nbsp;
+  <a href="#demo">ডেমো</a>&nbsp;&nbsp;
   <a href="../duplex.md">ডুপ্লেক্স ভয়েস</a>&nbsp;&nbsp;
   <a href="#কীভাবে-কাজ-করে">কীভাবে কাজ করে</a>&nbsp;&nbsp;
   <a href="#মডেল">মডেল</a>&nbsp;&nbsp;
@@ -53,6 +54,17 @@
 </p>
 
 > আমাদের পাশে দাঁড়াতে চান? স্পনসরশিপ সংক্রান্ত যোগাযোগ: **[founders@eschatialabs.com](mailto:founders@eschatialabs.com?subject=Sponsorship%20inquiry%3A%20localdive)**। আমরা GPU স্পনসরশিপও গ্রহণ করি।
+
+<a id="demo"></a>
+
+## ডেমো
+
+<p align="center">
+  <a href="https://localdive.mertkayacs.com/">
+    <img src="https://raw.githubusercontent.com/EschatiaLabs/localdive/media/demo/v2/bn.webp" alt="localdive-এর আসল ইন্টারফেসে উত্তর থামানো, থিম বদলানো, অনুরোধ টাইপ করা এবং মিউট করার ডেমো" width="1200">
+  </a>
+</p>
+<p align="center"><sub>আসল ইন্টারফেস, পূর্বনির্ধারিত সেশন। <a href="https://localdive.mertkayacs.com/">বর্ণনাসহ ডেমো দেখুন।</a></sub></p>
 
 ## দ্রুত শুরু
 
