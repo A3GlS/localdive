@@ -218,6 +218,11 @@ class Finder:
 
     def _aim(self, place: Place | None) -> Shot:
         """Take this picture and the next ones on the monitor that shows the place."""
+        pinned = getattr(self.screen, "pinned_monitor", None)
+        if pinned is not None:
+            shot = self.screen.capture(pinned)
+            self.capture = partial(self.screen.capture, shot.monitor)
+            return shot
         shot = self.screen.capture()
         for monitor in range(1, _MONITORS):
             if place is None or holds(desktop_box(shot), place):

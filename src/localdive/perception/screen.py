@@ -71,10 +71,14 @@ class MSSScreen:
         self,
         backend: Any | None = None,
         cursor: Callable[[], tuple[int, int]] | None = None,
+        monitor: int | None = None,
     ) -> None:
+        if monitor is not None and monitor < 1:
+            raise ValueError("Monitor must be >= 1")
         enable_dpi_awareness()
         self._backend = backend
         self._cursor = cursor or _cursor_position
+        self.pinned_monitor: int | None = monitor
 
     @property
     def backend(self) -> Any:
@@ -95,7 +99,12 @@ class MSSScreen:
             monitors = backend.monitors
             if len(monitors) < 2:
                 raise RuntimeError("No monitor is available for capture")
-            selected = monitor if monitor is not None else self._monitor_under_cursor(monitors)
+            if monitor is not None:
+                selected = monitor
+            elif self.pinned_monitor is not None:
+                selected = self.pinned_monitor
+            else:
+                selected = self._monitor_under_cursor(monitors)
             if selected < 1 or selected >= len(monitors):
                 raise ValueError(f"Monitor must be between 1 and {len(monitors) - 1}")
             area = monitors[selected]

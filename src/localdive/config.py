@@ -21,6 +21,8 @@ CONTEXTS = {"brain": 8192, "decider": 8192, "eyes": 4096}
 
 _DEFAULTS: dict[str, Any] = {
     "profile": "balanced",
+    # 0: follow the monitor under the cursor; 1..N: pin capture and grounding to that monitor.
+    "monitor": 0,
     "max_side": 1280,
     "max_steps": 25,
     "planner": "decision",

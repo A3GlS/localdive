@@ -333,3 +333,80 @@ def test_injected_backend_is_reused_without_closing() -> None:
     assert screen_client.capture().monitor == 1
     assert screen_client.capture().monitor == 1
     assert not closed
+
+
+def test_pinned_monitor_applies_to_fresh_mss_sessions(monkeypatch: pytest.MonkeyPatch) -> None:
+    monitors = [
+        {"left": -1920, "top": 0, "width": 4480, "height": 1440},
+        {"left": 0, "top": 0, "width": 2560, "height": 1440},
+        {"left": -1920, "top": 161, "width": 1920, "height": 1080},
+    ]
+
+    class SessionMSS(FakeMSS):
+        def __init__(self) -> None:
+            super().__init__(monitors=monitors, scale=1.0)
+
+        def __enter__(self) -> "SessionMSS":
+            return self
+
+        def __exit__(self, *args: object) -> None:
+            pass
+
+    monkeypatch.setattr(screen, "_open_mss", SessionMSS)
+    shot = MSSScreen(cursor=lambda: (1280, 720), monitor=2).capture()
+    assert shot.monitor == 2
+    assert shot.origin == (-1920, 161)
+
+
+def test_pinned_monitor_ignores_cursor_and_stays_locked_in_finder() -> None:
+    from localdive.agent.finder import Finder
+    from localdive.api import Runtime
+    from localdive.config import profile_config
+    from localdive.events import EventBus
+    from localdive.interfaces import Point
+    from localdive.perception.windows import NoWindows
+    from localdive.safety.killswitch import KillSwitch
+
+    monitors = [
+        {"left": -1920, "top": 0, "width": 4480, "height": 1440},
+        {"left": 0, "top": 0, "width": 2560, "height": 1440},
+        {"left": -1920, "top": 161, "width": 1920, "height": 1080},
+    ]
+    backend = FakeMSS(monitors=monitors, scale=1.0)
+    # Cursor is on monitor 1 (1280, 720), but screen is pinned to monitor 2.
+    screen = MSSScreen(backend=backend, cursor=lambda: (1280, 720), monitor=2)
+    shot = screen.capture()
+    assert shot.monitor == 2
+    assert shot.origin == (-1920, 161)
+
+    with pytest.raises(ValueError, match=">= 1"):
+        MSSScreen(backend=backend, monitor=0)
+
+    class StubElements:
+        def snapshot(self, *args: object, **kwargs: object) -> object:
+            raise AssertionError("not called")
+
+    class StubEyes:
+        def locate(self, *args: object, **kwargs: object) -> Point:
+            return Point(0, 0, found=False)
+
+    finder = Finder(
+        screen,
+        StubElements(),  # type: ignore[arg-type]
+        NoWindows("none"),
+        StubEyes(),  # type: ignore[arg-type]
+        stop=KillSwitch(),
+        bus=EventBus(),
+        clear_ring=lambda: None,
+    )
+    # Aiming at a coordinate on monitor 1 must remain strictly on pinned monitor 2.
+    aimed = finder._aim((1280, 720))
+    assert aimed.monitor == 2
+    assert finder.capture().monitor == 2
+
+    cfg = profile_config("tiny")
+    assert cfg["monitor"] == 0
+    cfg["monitor"] = 2
+    rt = Runtime(cfg)
+    assert isinstance(rt.screen, MSSScreen)
+    assert rt.screen.pinned_monitor == 2

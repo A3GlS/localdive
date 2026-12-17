@@ -62,7 +62,8 @@ class Runtime:
         self.windows = windows or make_windows()
         self.bus = bus or EventBus()
         self.stop = stop or KillSwitch()
-        self.screen = screen or MSSScreen()
+        pinned = int(config.get("monitor") or 0) or None
+        self.screen = screen or MSSScreen(monitor=pinned)
         self.overlay = overlay
         self.tts = tts
         self.stt = stt
