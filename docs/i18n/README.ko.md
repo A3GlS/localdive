@@ -61,7 +61,7 @@
 
 <p align="center">
   <a href="https://localdive.mertkayacs.com/">
-    <img src="https://raw.githubusercontent.com/EschatiaLabs/localdive/media/demo/v2/ko.webp" alt="답변 중단, 테마 변경, 텍스트 입력, 음소거를 보여 주는 실제 localdive 인터페이스" width="1200">
+    <img src="https://raw.githubusercontent.com/EschatiaLabs/localdive/media/demo/v5/ko.webp" alt="답변 중단, 테마 변경, 텍스트 입력, 음소거를 보여 주는 실제 localdive 인터페이스" width="1200">
   </a>
 </p>
 <p align="center"><sub>실제 인터페이스, 스크립트로 진행한 세션. <a href="https://localdive.mertkayacs.com/">내레이션 데모 보기.</a></sub></p>
