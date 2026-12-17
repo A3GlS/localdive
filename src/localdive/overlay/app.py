@@ -86,6 +86,7 @@ class FakeSession:
 
     def set_shortcuts(self, shortcuts: dict[str, Any], problems: list[Any]) -> None:
         self.shortcuts.append((dict(shortcuts), list(problems)))
+        self.emit("shortcuts", **shortcuts)
 
     def set_mic_muted(self, muted: bool) -> None:
         self.mic_muted.append(muted)
@@ -196,6 +197,15 @@ class TrayController(QObject):
     def sync(self, *, mic_muted: bool, reply_voice: bool) -> None:
         self.mute_action.setChecked(mic_muted)
         self.voice_action.setChecked(reply_voice)
+
+    def set_show_shortcut(self, shortcut: str) -> str:
+        label = strings.text(self.locale, "show_localdive")
+        if shortcut:
+            label = f"{label} ({'+'.join(part.title() for part in shortcut.split('+'))})"
+        self.show_action.setToolTip(label)
+        if self.icon is not None:
+            self.icon.setToolTip(label)
+        return label
 
 
 class OverlayApp(QObject):
@@ -466,6 +476,9 @@ class OverlayApp(QObject):
                 self._schedule_idle()
         elif event_type == "input_audio.level":
             self.pill.set_audio_level(float(data.get("rms", 0.0)))
+        elif event_type == "shortcuts":
+            label = self.tray.set_show_shortcut(str(data.get("text_box", "")))
+            self.pill._orb.setToolTip(label)
         elif event_type == "input_audio.speech_started":
             self._wake()
             self.pill.set_state("listening")

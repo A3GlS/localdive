@@ -17,6 +17,7 @@ import pytest
 
 from localdive import hotkeys
 from localdive.hotkeys import GlobalHotkeys
+from localdive.overlay import strings
 
 pytestmark = pytest.mark.skipif(
     os.environ.get("LOCALDIVE_DESKTOP") != "1", reason="presses keys on this desktop"
@@ -287,6 +288,11 @@ def test_localdive_up_opens_its_bar_with_the_key_it_moved_to(user: User) -> None
             (defaults["ptt"], "ctrl+alt+shift+space"),
             (defaults["textbox"], "ctrl+shift+space"),
         ]
+        tip = f'{strings.text(bar.locale, "show_localdive")} (Ctrl+Shift+Space)'
+        assert user.until(lambda: bar.pill._orb.toolTip() == tip)
+        assert bar.tray.show_action.toolTip() == tip
+        if bar.tray.icon is not None:
+            assert bar.tray.icon.toolTip() == tip
         assert user.until(lambda: bar.pill.is_collapsed)  # nobody used it yet
         # The key that another program has does not open this bar.
         assert user.press("ctrl+alt+l") == ["first", "released"]
