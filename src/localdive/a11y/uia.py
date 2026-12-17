@@ -2,10 +2,12 @@
 
 from __future__ import annotations
 
-import sys
+import threading
 import time
+import traceback
 from collections.abc import Callable
 from concurrent.futures import ThreadPoolExecutor
+from contextlib import suppress
 from typing import Any
 
 from localdive.a11y.base import (
@@ -35,19 +37,58 @@ _CACHE_PROPERTIES = (
 )
 
 
-def _load_uia() -> tuple[Any, Any]:
-    sys.coinit_flags = 0  # type: ignore[attr-defined]  # comtypes reads it when it is imported
+def _load_comtypes() -> tuple[Any, Any]:
     import comtypes
     from comtypes import client
 
+    return comtypes, client
+
+
+def _load_uia(comtypes: Any, client: Any) -> tuple[Any, Any]:
     comtypes.CoInitializeEx(comtypes.COINIT_MULTITHREADED)
-    definitions = client.GetModule("UIAutomationCore.dll")
-    automation = client.CreateObject(
-        definitions.CUIAutomation8, interface=definitions.IUIAutomation2
-    )
-    # A program that hangs may hold up one call, never the whole snapshot.
-    automation.ConnectionTimeout = automation.TransactionTimeout = 1000
-    return automation, definitions
+    automation = None
+    try:
+        definitions = client.GetModule("UIAutomationCore.dll")
+        automation = client.CreateObject(
+            definitions.CUIAutomation8, interface=definitions.IUIAutomation2
+        )
+        # A program that hangs may hold up one call, never the whole snapshot.
+        automation.ConnectionTimeout = automation.TransactionTimeout = 1000
+        return automation, definitions
+    except BaseException as exc:
+        automation = None
+        traceback.clear_frames(exc.__traceback__)
+        comtypes.CoUninitialize()
+        raise
+
+
+class _UiaState:
+    def __init__(self, comtypes: Any, automation: Any, definitions: Any) -> None:
+        self.comtypes = comtypes
+        self.automation = automation
+        self.definitions = definitions
+        self.closed = False
+
+    def close(self) -> None:
+        if self.closed:
+            return
+        self.closed = True
+        self.automation = None
+        self.definitions = None
+        self.comtypes.CoUninitialize()
+
+    def __del__(self) -> None:
+        with suppress(Exception):
+            self.close()
+
+
+def _start_uia(local: threading.local, comtypes: Any, client: Any) -> None:
+    automation, definitions = _load_uia(comtypes, client)
+    local.state = _UiaState(comtypes, automation, definitions)
+
+
+def _close_uia(local: threading.local) -> None:
+    local.state.close()
 
 
 class UiaSource:
@@ -62,8 +103,39 @@ class UiaSource:
         self._windows = windows or make_windows()
         self._clock = clock or time.monotonic
         # UI Automation must not be called from a thread that owns windows, so it gets its own.
-        self._worker = ThreadPoolExecutor(1, "uia")
-        self._automation, self._definitions = self._worker.submit(_load_uia).result()
+        self._uia = threading.local()
+        comtypes, client = _load_comtypes()
+        self._worker: ThreadPoolExecutor | None = ThreadPoolExecutor(
+            1, "uia", initializer=_start_uia, initargs=(self._uia, comtypes, client)
+        )
+        try:
+            self._worker.submit(lambda: None).result()
+        except BaseException:
+            self._worker.shutdown()
+            self._worker = None
+            raise
+
+    @property
+    def _automation(self) -> Any:
+        return self._uia.state.automation
+
+    @property
+    def _definitions(self) -> Any:
+        return self._uia.state.definitions
+
+    def close(self) -> None:
+        worker = self._worker
+        if worker is None:
+            return
+        self._worker = None
+        try:
+            worker.submit(_close_uia, self._uia).result()
+        finally:
+            worker.shutdown()
+
+    def __del__(self) -> None:
+        with suppress(Exception):
+            self.close()
 
     def snapshot(
         self,
@@ -74,9 +146,14 @@ class UiaSource:
         window = window or self._windows.target()
         if window is None:
             return Snapshot(app="", window="", elements=(), source="uia", note="no window is open")
+        worker = self._worker
+        if worker is None:
+            raise RuntimeError("UI Automation source is closed")
         try:
-            elements, note = self._worker.submit(
-                self._read, window, TraversalBudget(max_elements, timeout_s, self._clock)
+            elements, note = worker.submit(
+                self._read_safely,
+                window,
+                TraversalBudget(max_elements, timeout_s, self._clock),
             ).result()
         except Exception as exc:
             elements, note = [], f"UI Automation snapshot failed: {exc}"
@@ -89,6 +166,14 @@ class UiaSource:
             source="uia",
             note=note,
         )
+
+    def _read_safely(self, window: Window, budget: TraversalBudget) -> tuple[list[Element], str]:
+        try:
+            return self._read(window, budget)
+        except Exception as exc:
+            note = f"UI Automation snapshot failed: {exc}"
+            traceback.clear_frames(exc.__traceback__)
+            return [], note
 
     def _read(self, window: Window, budget: TraversalBudget) -> tuple[list[Element], str]:
         cache = self._cache_request()

@@ -1,5 +1,7 @@
 from __future__ import annotations
 
+import gc
+import sys
 import threading
 from types import SimpleNamespace
 from typing import Any
@@ -116,7 +118,9 @@ def make_source(
     clock: Any = None,
 ) -> tuple[uia.UiaSource, FakeAutomation]:
     automation = FakeAutomation(root)
-    monkeypatch.setattr(uia, "_load_uia", lambda: (automation, DEFINITIONS))
+    comtypes = SimpleNamespace(CoUninitialize=lambda: None)
+    monkeypatch.setattr(uia, "_load_comtypes", lambda: (comtypes, object()))
+    monkeypatch.setattr(uia, "_load_uia", lambda *_: (automation, DEFINITIONS))
     return uia.UiaSource(FakeWindows(), clock=clock), automation
 
 
@@ -272,10 +276,15 @@ def test_uia_runs_on_one_thread_of_its_own(monkeypatch: pytest.MonkeyPatch) -> N
             threads.add(threading.current_thread())
             return super().CreateCacheRequest()
 
-    def load() -> tuple[Any, Any]:
+    def load(*_args: Any) -> tuple[Any, Any]:
         threads.add(threading.current_thread())
         return Recorder(root), DEFINITIONS
 
+    monkeypatch.setattr(
+        uia,
+        "_load_comtypes",
+        lambda: (SimpleNamespace(CoUninitialize=lambda: None), object()),
+    )
     monkeypatch.setattr(uia, "_load_uia", load)
     source = uia.UiaSource(FakeWindows())
     source.snapshot()
@@ -283,3 +292,66 @@ def test_uia_runs_on_one_thread_of_its_own(monkeypatch: pytest.MonkeyPatch) -> N
 
     assert len(threads) == 1
     assert threading.current_thread() not in threads
+
+
+def test_uia_releases_pointers_before_uninitializing_com_on_the_worker(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    events: list[tuple[str, threading.Thread]] = []
+
+    class Cache:
+        def AddProperty(self, _property_id: str) -> None:
+            pass
+
+        def __del__(self) -> None:
+            events.append(("release cache", threading.current_thread()))
+
+    class Pointer:
+        def CreateCacheRequest(self) -> Cache:
+            return Cache()
+
+        def ElementFromHandleBuildCache(self, _hwnd: int, _cache: Cache) -> None:
+            raise OSError("the window is gone")
+
+        def __del__(self) -> None:
+            events.append(("release automation", threading.current_thread()))
+
+    definitions = SimpleNamespace(
+        **vars(DEFINITIONS), CUIAutomation8=object(), IUIAutomation2=object()
+    )
+    comtypes = SimpleNamespace(
+        COINIT_MULTITHREADED=0,
+        CoInitializeEx=lambda _flags: events.append(
+            ("initialize", threading.current_thread())
+        ),
+        CoUninitialize=lambda: events.append(("uninitialize", threading.current_thread()))
+    )
+    client = SimpleNamespace(
+        GetModule=lambda _name: definitions,
+        CreateObject=lambda _class, interface: Pointer(),
+    )
+
+    monkeypatch.setattr(uia, "_load_comtypes", lambda: (comtypes, client))
+    source = uia.UiaSource(FakeWindows())
+
+    assert "the window is gone" in source.snapshot().note
+    source.close()
+
+    assert [event for event, _ in events] == [
+        "initialize",
+        "release cache",
+        "release automation",
+        "uninitialize",
+    ]
+    assert len({thread for _, thread in events}) == 1
+    assert events[0][1] is not threading.current_thread()
+
+
+@pytest.mark.skipif(sys.platform != "win32", reason="Windows only")
+def test_uia_can_be_collected_after_close() -> None:
+    source = uia.UiaSource(FakeWindows())
+    assert source.snapshot().source == "uia"
+
+    source.close()
+    del source
+    gc.collect()
