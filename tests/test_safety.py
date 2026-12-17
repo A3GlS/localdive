@@ -304,10 +304,16 @@ def test_a_pause_interrupts_the_command_and_waits_for_the_user() -> None:
         switch.check()
     assert time.perf_counter() - started < 0.05, "a check never waits, a mouse button may be down"
 
-    threading.Timer(0.1, switch.resume).start()
+    resumed = threading.Event()
+
+    def resume() -> None:
+        resumed.set()
+        switch.resume()
+
+    threading.Timer(0.1, resume).start()
     switch.wait()
     assert not switch.paused
-    assert time.perf_counter() - started >= 0.1
+    assert resumed.is_set()
     switch.check()
 
 
