@@ -43,6 +43,8 @@ def make_brain(
             "unreachable",
             f"Set base_url, or choose one of: {', '.join(RUNTIME_URLS)}.",
         )
+    if "://" not in base_url:
+        base_url = f"http://{base_url}"
     options: dict[str, Any] = {
         "role": role,
         "vision": bool(settings.get("vision", True)),

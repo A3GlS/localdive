@@ -4,6 +4,10 @@ All notable changes to localdive are recorded here. The format follows [Keep a C
 
 ## [Unreleased]
 
+### Fixed
+
+- A server address without `http://` in front, such as `localhost:1234`, works for every runtime.
+
 ## [0.2.0] - 2026-12-17
 
 ### Added

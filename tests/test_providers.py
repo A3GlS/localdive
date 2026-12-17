@@ -7,6 +7,7 @@ import pytest
 from PIL import Image
 
 from localdive.interfaces import ModelError
+from localdive.providers import make_brain
 from localdive.providers.detect import detect_runtimes
 from localdive.providers.ollama import OllamaClient
 from localdive.providers.openai_compat import (
@@ -297,3 +298,19 @@ def test_all_ports_are_asked_at_the_same_time() -> None:
 
     assert detect_runtimes(transport=httpx.MockTransport(handler)) == []
     assert not together.broken
+
+
+@pytest.mark.parametrize("runtime", ["ollama", "lmstudio"])
+def test_an_address_works_without_http_in_front(runtime: str) -> None:
+    hosts: list[str] = []
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        hosts.append(f"{request.url.scheme}://{request.url.netloc.decode()}")
+        raise httpx.ConnectError("down", request=request)
+
+    settings = {"runtime": runtime, "model": "a", "base_url": "192.0.2.7:1234"}
+    with pytest.raises(ProviderError) as caught:
+        make_brain(settings, transport=httpx.MockTransport(handler)).step([], [])
+
+    assert caught.value.kind == "unreachable"
+    assert hosts == ["http://192.0.2.7:1234"]
