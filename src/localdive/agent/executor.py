@@ -402,6 +402,11 @@ class Executor:
             e for e in scene.elements
             if element is not None and (e.role, e.name) == (element.role, element.name)
         ]  # fmt: skip
+        if not same and element is not None:
+            same = [
+                e for e in scene.elements
+                if e.role == element.role and distance(e.box, spot.place) == 0
+            ]  # fmt: skip
         if not same:
             return None
         nearest = min(same, key=lambda e: distance(e.box, spot.place))
@@ -409,7 +414,16 @@ class Executor:
 
     def _value(self, spot: Spot, scene: Scene) -> str | None:
         now = self._again(spot, scene)
-        return now.element.value if now and now.element else None
+        if now is None or now.element is None:
+            return None
+        if (
+            now.element.value is None
+            and spot.role == "combobox"
+            and spot.element is not None
+            and not same_name(now.element.name, spot.element.name)
+        ):
+            return now.element.name
+        return now.element.value
 
     # The commands
 

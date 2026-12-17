@@ -720,8 +720,19 @@ def test_the_eyes_are_asked_for_the_control_beside_the_label(bench: Any) -> None
 def test_a_list_final_value_is_proof_when_the_click_change_was_missed(
     bench: Any, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    pane = form()
+    pane = Pane(1, "Settings")
+    pane.controls.append(Control("text", "Text size", (20, 40, 100, 30)))
+    size = Control("combobox", "Small", (140, 40, 120, 30))
+    pane.controls.append(size)
+
+    def choose() -> None:
+        size.name = "Large"
+        pane.controls.remove(entry)
+
+    entry = Control("listitem", "Large", (140, 72, 120, 28), choose)
+    size.act = lambda: pane.controls.append(entry)
     desk = bench(pane)
+    desk.desktop.sees[_VALUE.format("text size")] = (250, 95)
     executor = desk.executor()
     hit = executor._hit
 
@@ -734,8 +745,8 @@ def test_a_list_final_value_is_proof_when_the_click_change_was_missed(
 
     result = executor.run(command[0])
 
-    assert (result.ok, result.summary) == (True, "Text size is Large now.")
-    assert pane.controls[2].value == "Large"
+    assert (result.ok, result.summary) == (True, "Small is Large now.")
+    assert size.name == "Large"
 
 
 def test_nothing_is_typed_after_a_click_that_did_nothing(bench: Any) -> None:
