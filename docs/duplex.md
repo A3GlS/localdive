@@ -17,7 +17,7 @@ does not change your saved configuration. Follow the terminal prompts for a
 spoken answer, an on-screen action and an interruption in each cycle. Press
 Enter when ready, then speak. The microphone is muted between phases. The action phase measures the first completed
 command preview and cancels the remaining task. For interruption, say
-“stop” when the reply starts. Your configured model endpoints may receive
+"stop" when the reply starts. Your configured model endpoints may receive
 requests as usual.
 Use `--timeout` to set the time limit in seconds for each phase.
 

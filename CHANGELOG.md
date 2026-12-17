@@ -4,6 +4,10 @@ All notable changes to localdive are recorded here. The format follows [Keep a C
 
 ## [Unreleased]
 
+### Added
+
+- `localdive benchmark duplex` times a duplex session with in-memory components, so CI can check its timing. Add `--real` for a guided run with your own models and microphone (#77, thanks @bferanmi806-sketch).
+
 ## [0.2.2] - 2026-12-17
 
 ### Added
@@ -36,7 +40,6 @@ All notable changes to localdive are recorded here. The format follows [Keep a C
 ## [0.2.1] - 2026-12-17
 
 ### Added
-- Add `localdive benchmark duplex` for CI timing checks with fake components and opt-in guided live latency reports (#43).
 
 - GigaAM v4 can recognize Russian and English speech. Set `listen.model` to `stt-gigaam-v4` to use it (#109, thanks @MikhailSagalaev).
 
