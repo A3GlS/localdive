@@ -20,6 +20,7 @@ from localdive.agent.executor import Executor, StepResult
 from localdive.agent.prompts import ANSWER_PROMPT, with_context, with_wishes
 from localdive.agent.result import AgentResult, ConfirmationUnavailable, declined, failure
 from localdive.agent.route import route
+from localdive.agent.targets import normal
 from localdive.decide.types import UNKNOWN, Decider, Decision, FieldResult, Question
 from localdive.events import EventBus
 from localdive.interfaces import TTS, Actuator, Brain, Grounder, Overlay, Point, Screen, Shot
@@ -113,6 +114,13 @@ def rank_elements(
     )
 
 
+def _named_in(element: Element, goal: str, text_to_type: str) -> bool:
+    """Whether the goal says the name of the control."""
+    name = normal(element.name or "")
+    wanted = normal(f"{goal} {text_to_type}".strip())
+    return bool(name) and re.search(rf"(?<!\w){re.escape(name)}(?!\w)", wanted) is not None
+
+
 def _quoted_text(goal: str) -> str:
     match = re.search(r'"([^"]+)"|\'([^\']+)\'', goal)
     if match is None:
@@ -148,7 +156,8 @@ def build_options(
     ranked = rank_elements(snapshot.elements, goal, text_to_type)
     options = [_element_option(element, text_to_type) for element in ranked[:9]]
     relevant = sum(_relevance(element, goal, text_to_type) >= 0.45 for element in ranked)
-    if eyes_available and (relevant < 3 or snapshot.source == "none"):
+    named = any(_named_in(element, goal, text_to_type) for element in ranked)
+    if eyes_available and (relevant < 3 or not named or snapshot.source == "none"):
         options.append(
             ActionOption(
                 "eyes",
@@ -345,7 +354,7 @@ class DecisionLoop:
                 ):
                     unsure = self._low_confidence(options, field)
                     if self.executor is not None and self.brain is not None:
-                        proposed = self._propose_command(goal, snapshot, options)
+                        proposed = self._propose_command(goal, snapshot, options, field.probs)
                     if proposed is None:
                         if not self._has_confirmer():
                             return self._finish(False, unsure, step, code="needs_user")
@@ -423,10 +432,21 @@ class DecisionLoop:
         goal: str,
         snapshot: Snapshot,
         options: list[ActionOption],
+        shares: dict[str, float],
     ) -> Command | None:
-        """Ask the language model for one command when the decider is genuinely unsure."""
+        """Ask the language model for one command when the decider is genuinely unsure.
+
+        The language model cannot see, so it gets the choices in the order of the decider with the
+        share of each. When it repeats the vision choice in its own words, the command is the
+        click on what the vision model finds for the goal.
+        """
         assert self.brain is not None
-        visible = "\n".join(f"- {option.text}" for option in options if option.kind != "done")
+        likely = sorted(options, key=lambda option: shares.get(option.value, 0.0), reverse=True)
+        visible = "\n".join(
+            f"- {option.text} ({shares.get(option.value, 0.0):.0%})"
+            for option in likely
+            if option.kind != "done"
+        )
         system = with_wishes(
             "Choose exactly one safe next screen command as JSON. Use a visible control name. "
             "Do not claim completion and do not ask the user.",
@@ -434,7 +454,8 @@ class DecisionLoop:
         )
         prompt = (
             f"Goal: {with_context(goal, self._context)}\n"
-            f"App: {snapshot.app}\nWindow: {snapshot.window}\nVisible choices:\n{visible}"
+            f"App: {snapshot.app}\nWindow: {snapshot.window}\n"
+            f"Visible choices, with the share of the decision model:\n{visible}"
         )
         reply = _brain_step(
             self.brain,
@@ -452,9 +473,25 @@ class DecisionLoop:
             values = {name: value for name, value in raw.items() if name in fields}
             if "keys" in values:
                 values["keys"] = tuple(str(key) for key in values["keys"] or ())
-            return Command(action, **values)
+            command = Command(action, **values)
         except (KeyError, TypeError, ValueError):
             return None
+        vision = next((option for option in options if option.kind == "eyes"), None)
+        target = str(command.target or "").strip()
+        target_name = normal(target)
+        named = bool(target_name) and any(
+            normal(element.name or "") == target_name for element in snapshot.elements
+        )
+        words = _WORDS.findall(target.lower())
+        if (
+            vision is not None
+            and command.action == "click"
+            and not named
+            and len(words) >= 2
+            and all(word in _tokens(vision.text) for word in words)
+        ):
+            return Command("click", goal)
+        return command
 
     def _execute_proven(
         self,

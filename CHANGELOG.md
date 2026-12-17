@@ -19,6 +19,7 @@ All notable changes to localdive are recorded here. The format follows [Keep a C
 
 ### Fixed
 
+- The decision planner works with windows whose controls are not accessible. It offers the vision model when no accessible control is named in the goal, clicks for the goal when the language model repeats the vision choice, and an unsure decider passes its ranking to the language model. Before, such a task could end without a click, or with a click on the window's own close button (#81).
 - Ghost cursor glides requested from a worker thread now run on the overlay's Qt timer, which fixes `Signal source has been deleted` errors when a session closes during a glide (#131, thanks @Tretboot).
 - On Windows, opening an app by name also finds it through its Start Menu shortcut, the App Paths registry or a built-in alias, and skips uninstaller shortcuts (#132, thanks @Tretboot).
 

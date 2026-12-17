@@ -8,7 +8,8 @@ from typing import Any
 from PIL import Image
 
 from localdive.a11y.types import Element, Snapshot
-from localdive.agent.decision import DecisionLoop
+from localdive.agent.commands import Command
+from localdive.agent.decision import DecisionLoop, build_options
 from localdive.agent.executor import StepResult
 from localdive.decide.types import Decision, FieldResult
 from localdive.events import EventBus
@@ -286,6 +287,119 @@ def test_low_confidence_without_confirmer_lists_top_three_options() -> None:
     assert "the goal is complete (12%)" in result.summary
 
 
+def test_unsure_decider_shares_its_choices_with_the_language_model() -> None:
+    """The M81 probe on an Intel Mac: the decider chose the vision choice at 59 %, and the
+    language model, which cannot see and knew nothing of that, picked a window button with 5 %.
+    """
+    shares = {"eyes": 0.59, "wait": 0.14, "enter": 0.08, "e1": 0.06, "e2": 0.05}
+
+    class PrefersVision(FakeDecider):
+        def decide(
+            self, state: dict[str, object], questions: dict[str, Any], *, image: Any = None
+        ) -> Decision:
+            field = next(iter(questions))
+            if field == "goal_complete":
+                result = FieldResult("yes", {"yes": 1.0, "no": 0.0}, 1.0)
+            else:
+                result = FieldResult("eyes", shares, shares["eyes"])
+            return Decision({field: result}, "fake", 0.0, False)
+
+    class ProvenExecutor:
+        step = 0
+        commands: list[Command] = []
+
+        def run(self, command: Command) -> StepResult:
+            self.commands.append(command)
+            return StepResult(True, "Clicked settings.", changed=True)
+
+    buttons = (
+        Element(1, "button", "close button", None, (128, 128, 16, 16)),
+        Element(
+            2,
+            "button",
+            "this button also has an action to zoom the window",
+            None,
+            (174, 128, 16, 16),
+        ),
+    )
+    answer = '{"action": "click", "target": "this button also has an action to zoom the window"}'
+    brain = FakeBrain(["NONE", answer])
+    loop, _, _ = make_loop(FakeElements(Snapshot("Python", "Probe Notes", buttons, "ax")), ["eyes"])
+    executor = ProvenExecutor()
+    loop.brain = brain
+    loop.decider = PrefersVision(["eyes"], shares["eyes"])
+    loop.executor = executor  # type: ignore[assignment]
+
+    loop.run("find the settings button and click it")
+
+    prompt = brain.calls[-1][0][1]["content"]
+    assert prompt.endswith(
+        "Visible choices, with the share of the decision model:\n"
+        "- click what the vision model points to for the goal (59%)\n"
+        "- wait for the screen to update (14%)\n"
+        "- press enter (8%)\n"
+        '- click button "close button" (6%)\n'
+        '- click button "this button also has an action to zoom the window" (5%)\n'
+        "- scroll down (0%)\n"
+        "- scroll up (0%)\n"
+        "- ask the user a question first (0%)"
+    )
+
+
+def test_vision_choice_when_only_the_window_buttons_are_accessible() -> None:
+    """The M81 probe on macOS: a Tk window shows its three window buttons and nothing else.
+
+    Each of them scored as related to a goal with the word "button" in it, so the vision choice
+    was missing and nothing could reach the Settings button of the window.
+    """
+    buttons = (
+        Element(1, "button", "close button", None, (128, 128, 16, 16)),
+        Element(
+            2,
+            "button",
+            "this button also has an action to zoom the window",
+            None,
+            (174, 128, 16, 16),
+        ),
+        Element(3, "button", "minimize button", None, (151, 128, 16, 16)),
+    )
+    snapshot = Snapshot("Python", "Probe Notes", buttons, "ax")
+
+    options = build_options(snapshot, "find the settings button and click it", "")
+
+    assert "eyes" in {option.value for option in options}
+
+
+def test_vision_choice_when_relevant_controls_are_unnamed() -> None:
+    buttons = tuple(
+        Element(index, "button", "", None, (10, 10 + index * 30, 80, 20))
+        for index in range(3)
+    )
+
+    options = build_options(
+        Snapshot("Practice App", "Practice App", buttons, "ax"),
+        "click the settings button",
+        "",
+    )
+
+    assert "eyes" in {option.value for option in options}
+
+
+def test_no_vision_choice_when_the_goal_names_an_accessible_control() -> None:
+    buttons = tuple(
+        Element(index, "button", name, None, (10, 10 + index * 30, 80, 20))
+        for index, name in enumerate(("Settings", "Todo list", "Canvas", "Files"))
+    )
+
+    options = build_options(
+        Snapshot("Practice App", "Practice App", buttons, "ax"),
+        "find the settings button and click it",
+        "",
+    )
+
+    assert "eyes" not in {option.value for option in options}
+
+
 def test_empty_snapshot_uses_deixis_eyes() -> None:
     source = FakeElements(Snapshot("TestApp", "Canvas", (), "none"))
     grounder = FakeGrounder(Point(40, 50))
@@ -479,3 +593,81 @@ def test_pause_during_completion_never_repeats_the_action() -> None:
     assert result.ok
     assert executor.calls == 1
     assert loop.decider.completion_calls == 2  # type: ignore[attr-defined]
+
+
+def test_proposed_named_click_is_not_rewritten_as_vision_choice() -> None:
+    goal = "find the settings button and click it"
+    commands: list[Command | None] = []
+
+    for target in ("Go", "To", "Vision Model"):
+        snapshot = snapshot_with(Element(0, "button", target, None, (0, 0, 10, 10)))
+        brain = FakeBrain([f'{{"action": "click", "target": "{target}"}}'])
+        loop, _, _ = make_loop(FakeElements(snapshot), ["eyes"], brain=brain)
+
+        commands.append(
+            loop._propose_command(goal, snapshot, build_options(snapshot, goal, ""), {"eyes": 0.5})
+        )
+
+    assert commands == [
+        Command("click", "Go"),
+        Command("click", "To"),
+        Command("click", "Vision Model"),
+    ]
+
+
+def test_proposed_click_without_target_is_not_rewritten_as_vision_choice() -> None:
+    goal = "find the settings button and click it"
+    snapshot = Snapshot("Tk", "Probe Notes", (), "none")
+    brain = FakeBrain(['{"action": "click"}'])
+    loop, _, _ = make_loop(FakeElements(snapshot), ["eyes"], brain=brain)
+
+    command = loop._propose_command(
+        goal,
+        snapshot,
+        build_options(snapshot, goal, ""),
+        {"eyes": 0.5},
+    )
+
+    assert command == Command("click")
+
+
+def test_repeated_vision_choice_clicks_for_the_goal() -> None:
+    """The language model cannot see, so its words for the vision choice name no control.
+
+    The M81 probe: the decider chose the vision choice at 41 %, and qwen3.5:4b answered the
+    request for a command with the words of that choice as the name of a control.
+    """
+    shares = {"eyes": 0.41, "wait": 0.35, "unknown": 0.17, "ask": 0.06, "enter": 0.01}
+
+    class UnsureOfVision(FakeDecider):
+        def decide(
+            self, state: dict[str, object], questions: dict[str, Any], *, image: Any = None
+        ) -> Decision:
+            field = next(iter(questions))
+            if field == "goal_complete":
+                result = FieldResult("yes", {"yes": 1.0, "no": 0.0}, 1.0)
+            else:
+                result = FieldResult("eyes", shares, shares["eyes"])
+            return Decision({field: result}, "fake", 0.0, False)
+
+    class ProvenExecutor:
+        step = 0
+        commands: list[Command] = []
+
+        def run(self, command: Command) -> StepResult:
+            self.commands.append(command)
+            return StepResult(True, "Clicked settings.", changed=True)
+
+    source = FakeElements(Snapshot("Tk", "Probe Notes", (), "none"))
+    brain = FakeBrain(
+        ["NONE", '{\n  "action": "click",\n  "target": "the vision model points to"\n}']
+    )
+    loop, _, _ = make_loop(source, ["eyes"], brain=brain)
+    executor = ProvenExecutor()
+    loop.decider = UnsureOfVision(["eyes"], 0.41)
+    loop.executor = executor  # type: ignore[assignment]
+
+    result = loop.run("find the settings button and click it")
+
+    assert result.ok
+    assert executor.commands == [Command("click", "find the settings button and click it")]
