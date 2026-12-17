@@ -7,6 +7,20 @@ All notable changes to localdive are recorded here. The format follows [Keep a C
 ### Added
 
 - `localdive benchmark duplex` times a duplex session with in-memory components, so CI can check its timing. Add `--real` for a guided run with your own models and microphone (#77, thanks @bferanmi806-sketch).
+- `monitor = N` pins screen capture and grounding to display N on a setup with several monitors. The default `0` follows the display under the cursor as before (#124, thanks @Tretboot).
+- localdive pauses a task when you move the mouse and resumes once the mouse rests. Set `takeover = false` to turn this off (#130, thanks @Tretboot).
+- An optional second grounding model in `[eyes.advisor]` retries a target the first model missed (`mode = "fallback"`), or checks every target in parallel and, when the two disagree, shows both points to a model that picks one (`mode = "parallel"`) (#134, thanks @Tretboot).
+- `prefer_ipv4 = true` on an OpenAI-compatible model connects over IPv4, which avoids slow first connections when a server's IPv6 route drops packets (#135, thanks @Tretboot).
+
+### Changed
+
+- The MCP server uses the MCP Python SDK 2.x (`mcp>=2.3,<3`) (#57, thanks @kanalia7355).
+- The overlay follows the `language` setting. Unset or `auto` keeps the system locale (#129, thanks @Tretboot).
+
+### Fixed
+
+- Ghost cursor glides requested from a worker thread now run on the overlay's Qt timer, which fixes `Signal source has been deleted` errors when a session closes during a glide (#131, thanks @Tretboot).
+- On Windows, opening an app by name also finds it through its Start Menu shortcut, the App Paths registry or a built-in alias, and skips uninstaller shortcuts (#132, thanks @Tretboot).
 
 ## [0.2.2] - 2026-12-17
 
