@@ -101,3 +101,36 @@ def test_calibration_file_and_unknown_builtin(tmp_path: Path) -> None:
     assert load_calibration(path) == {"temperatures": {"default": 1.25}}
     with pytest.raises(ValueError, match="unknown built-in calibration"):
         load_calibration("builtin:missing")
+
+
+@pytest.mark.parametrize("bad_temp", [0, 0.0, -1.5, True, False, float("nan"), float("inf")])
+def test_calibration_rejects_invalid_temperatures(tmp_path: Path, bad_temp: float | bool) -> None:
+    with pytest.raises(ValueError, match="temperature"):
+        rescale([0.7, 0.3], bad_temp)
+
+    assert (
+        temperature_for(
+            {"temperatures": {"choice:en": bad_temp, "default": 1.25}},
+            "choice",
+            "en",
+        )
+        == 1.25
+    )
+    assert temperature_for({"temperatures": {"default": bad_temp}}, "choice", "en") == 1.0
+
+    if isinstance(bad_temp, bool) or math.isfinite(bad_temp):
+        path = tmp_path / "bad_calibration.json"
+        path.write_text(
+            json.dumps({"temperatures": {"default": bad_temp}}),
+            encoding="utf-8",
+        )
+        with pytest.raises(ValueError, match="temperature"):
+            load_calibration(path)
+
+
+def test_load_calibration_rejects_nonfinite_json_temperatures(tmp_path: Path) -> None:
+    for literal in ("NaN", "Infinity", "-Infinity"):
+        path = tmp_path / f"nonfinite_{literal}.json"
+        path.write_text(f'{{"temperatures": {{"default": {literal}}}}}', encoding="utf-8")
+        with pytest.raises(ValueError, match="temperature"):
+            load_calibration(path)

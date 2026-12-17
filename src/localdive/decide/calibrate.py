@@ -12,9 +12,20 @@ from typing import cast
 EPS = 1e-12
 
 
+def _valid_temperature(value: object) -> float | None:
+    """Return a finite positive temperature, or None if invalid."""
+    if isinstance(value, bool) or not isinstance(value, int | float):
+        return None
+    temp = float(value)
+    return temp if math.isfinite(temp) and temp > 0 else None
+
+
 def rescale(probs: Sequence[float], temperature: float) -> list[float]:
     """Rescale probabilities with a fitted temperature."""
-    logs = [math.log(max(prob, EPS)) / temperature for prob in probs]
+    temp = _valid_temperature(temperature)
+    if temp is None:
+        raise ValueError(f"temperature must be a finite positive number, got {temperature!r}")
+    logs = [math.log(max(prob, EPS)) / temp for prob in probs]
     top = max(logs)
     weights = [math.exp(value - top) for value in logs]
     total = sum(weights)
@@ -29,9 +40,9 @@ def temperature_for(calibration: Mapping[str, object] | None, kind: str, languag
     if not isinstance(temperatures, Mapping):
         return 1.0
     for key in (f"{kind}:{language}", kind, "default"):
-        value = temperatures.get(key)
-        if isinstance(value, int | float):
-            return float(value)
+        temp = _valid_temperature(temperatures.get(key))
+        if temp is not None:
+            return temp
     return 1.0
 
 
@@ -51,4 +62,7 @@ def load_calibration(reference: str | Path | None) -> dict[str, object] | None:
             data = json.load(handle)
     if not isinstance(data, dict) or not isinstance(data.get("temperatures"), dict):
         raise ValueError("calibration must contain a temperatures object")
+    for key, value in data["temperatures"].items():
+        if _valid_temperature(value) is None:
+            raise ValueError(f"calibration temperature {key!r} must be a finite positive number")
     return cast("dict[str, object]", data)
