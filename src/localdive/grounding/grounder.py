@@ -88,13 +88,31 @@ class VLMLocator:
         self.adapter = adapter
         self.max_side = max_side
 
-    def locate(self, shot: Shot, target: str, window: Window | None = None) -> Point:
-        """Look closely at the window the user means, then at the whole screen."""
+    def locate(
+        self,
+        shot: Shot,
+        target: str,
+        window: Window | None = None,
+        *,
+        focus: tuple[int, int, int, int] | None = None,
+    ) -> Point:
+        """Look closely at a recent dirty region or target window, then the whole screen."""
         target = clean_target(target)
         looks = [shot]
         view = close_up(shot, window.box) if window is not None else None
+        outside = bool(_OUTSIDE.search(target))
         if view is not None and _area(view) < 0.8 * _area(shot):
-            looks.insert(1 if _OUTSIDE.search(target) else 0, view)
+            looks.insert(1 if outside else 0, view)
+        if focus is not None and not outside:
+            dirty = close_up(shot, focus)
+            if (
+                dirty is not None
+                and dirty.image.width >= 64
+                and dirty.image.height >= 64
+                and _area(dirty) < 0.5 * _area(shot)
+                and (view is None or _area(dirty) < 0.75 * _area(view))
+            ):
+                looks.insert(0, dirty)
         for look in looks:
             point = self._ask(look, target)
             if point.found:

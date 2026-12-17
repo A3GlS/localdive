@@ -1218,3 +1218,65 @@ def test_events_and_the_log_without_the_text(bench: Any) -> None:
     written = desk.log.read_text()
     assert "Rivoli" not in written
     assert json.loads(written.splitlines()[-1])["arguments"]["target"] == "City field"
+
+
+def test_changed_view_crops_to_compact_dirty_region_and_falls_back_on_large_changes() -> None:
+    from PIL import Image, ImageDraw
+
+    from localdive.a11y.types import Snapshot
+    from localdive.agent.executor import _changed_view
+    from localdive.agent.scene import Scene
+    from localdive.interfaces import Shot
+    from localdive.perception.windows import Window
+
+    win = Window(1, title="Editor", app="editor", box=(0, 0, 1200, 800), focused=True)
+    snap = Snapshot(source="test", app="editor", window="Editor", elements=())
+    base = Image.new("RGB", (1200, 800), "white")
+    small = base.copy()
+    ImageDraw.Draw(small).rectangle((100, 100, 220, 160), fill="black")
+    big = base.copy()
+    ImageDraw.Draw(big).rectangle((0, 0, 1199, 799), fill="navy")
+
+    before = Scene(win, (win,), snap, Shot(base, 1, (0, 0), 1.0))
+    after_small = Scene(win, (win,), snap, Shot(small, 1, (0, 0), 1.0))
+    after_big = Scene(win, (win,), snap, Shot(big, 1, (0, 0), 1.0))
+
+    crop = _changed_view(before, after_small)
+    assert crop.size == (185, 125)  # 121x61 dirty rect + 32 px padding on each side
+
+    whole = _changed_view(before, after_big)
+    assert whole.size == (1200, 800)
+
+
+def test_finder_records_compact_dirty_change_and_drops_stale_context(bench: Any) -> None:
+    from PIL import Image, ImageDraw
+
+    from localdive.a11y.types import Snapshot
+    from localdive.agent.scene import Scene
+    from localdive.interfaces import Shot
+    from localdive.perception.windows import Window
+
+    desk = bench(practice())
+    finder = desk.executor().finder
+    win1 = Window(1, title="App", app="app", box=(0, 0, 1200, 800), focused=True)
+    win2 = Window(2, title="Other", app="other", box=(0, 0, 1200, 800), focused=True)
+    snap = Snapshot(source="test", app="app", window="App", elements=())
+    base = Image.new("RGB", (1200, 800), "white")
+    popup = base.copy()
+    ImageDraw.Draw(popup).rectangle((200, 200, 350, 320), fill="black")
+
+    s_before = Scene(win1, (win1,), snap, Shot(base, 1, (0, 0), 1.0))
+    s_after = Scene(win1, (win1,), snap, Shot(popup, 1, (0, 0), 1.0))
+    s_other = Scene(win2, (win2,), snap, Shot(popup, 1, (0, 0), 1.0))
+
+    recorded = finder.record_change(s_before, s_after)
+    assert recorded is not None
+    assert finder.recent_change == recorded
+    # Switching windows invalidates the recorded focus instead of reusing a stale region.
+    assert finder._focus_for(s_other) is None
+    assert finder.recent_change is None
+
+    # Matching window consumes the focus once and clears it.
+    recorded = finder.record_change(s_before, s_after)
+    assert finder._focus_for(s_after) == recorded
+    assert finder.recent_change is None

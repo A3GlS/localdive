@@ -6,7 +6,7 @@ from PIL import ImageChops
 
 from localdive.a11y.types import Element, Snapshot
 from localdive.interfaces import Shot
-from localdive.perception.change import difference
+from localdive.perception.change import changed_box, difference
 from localdive.perception.windows import Window
 
 Box = tuple[int, int, int, int]
@@ -82,6 +82,15 @@ def changed(before: Scene, after: Scene, place: Place | None = None) -> bool:
     outside = before.box is not None and place is not None and not holds(before.box, place)
     pictures = (_without(scene.shot, before.moving) for scene in (before, after))
     return difference(*pictures, None if outside else before.box) > 0
+
+
+def dirty_box(
+    before: Scene, after: Scene, box: Box | None = None, *, padding: int = 32
+) -> Box | None:
+    """The changed region between two scenes in desktop units, ignoring known moving areas."""
+    first = _without(before.shot, before.moving)
+    second = _without(after.shot, before.moving)
+    return changed_box(first, second, box, padding=padding)
 
 
 def same_view(before: Scene, after: Scene) -> bool:

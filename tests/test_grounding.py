@@ -294,3 +294,48 @@ def test_json_grounding_rejects_non_finite_coordinates_and_keeps_valid_boundarie
     assert deixis_frac.found
     assert (deixis_frac.x, deixis_frac.y) == (2420, 350)
 
+
+def test_locate_checks_compact_dirty_focus_before_window_and_maps_coordinates() -> None:
+    # 2000x1000 px at origin=(3840, 200), scale=2.0 -> desktop (1920, 100, 1000, 500)
+    source = shot()
+    brain = FakeBrain('{"x": 500, "y": 500}')
+    window = Window(1, box=(1920, 100, 800, 450))
+    focus = (2020, 150, 200, 100)  # compact 400x200 px dirty region inside window
+
+    point = VLMLocator(brain, adapter_for("deixis")).locate(source, "Export", window, focus=focus)
+
+    assert point.found
+    assert (point.x, point.y) == (2120, 200)
+    assert len(brain.calls) == 1
+
+
+def test_locate_falls_back_from_dirty_focus_to_window_and_full_screen() -> None:
+    source = shot()
+    brain = FakeBrain('{"not_found": true}', '{"x": 500, "y": 500}')
+    window = Window(1, box=(1920, 100, 600, 400))
+    focus = (1940, 120, 150, 100)
+
+    point = VLMLocator(brain, adapter_for("deixis")).locate(source, "Save", window, focus=focus)
+
+    assert point.found
+    assert (point.x, point.y) == (2220, 300)
+    assert len(brain.calls) == 2
+
+
+def test_locate_skips_focus_for_outside_targets_or_large_regions() -> None:
+    source = shot()
+    # Target explicitly outside window ("taskbar") ignores focus
+    brain_outside = FakeBrain('{"x": 500, "y": 500}')
+    pt_outside = VLMLocator(brain_outside, adapter_for("deixis")).locate(
+        source, "taskbar icon", focus=(2020, 150, 200, 100)
+    )
+    assert (pt_outside.x, pt_outside.y) == (2420, 350)
+    assert len(brain_outside.calls) == 1
+
+    # Focus >= 50% of screen area is skipped
+    brain_big = FakeBrain('{"x": 500, "y": 500}')
+    pt_big = VLMLocator(brain_big, adapter_for("deixis")).locate(
+        source, "Save", focus=(1920, 100, 800, 400)
+    )
+    assert (pt_big.x, pt_big.y) == (2420, 350)
+    assert len(brain_big.calls) == 1

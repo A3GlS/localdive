@@ -19,6 +19,7 @@ from localdive.agent.scene import (
     changed,
     control_at,
     desktop_box,
+    dirty_box,
     distance,
     holds,
     moving_area,
@@ -39,6 +40,7 @@ from localdive.agent.targets import (
     window_named,
 )
 from localdive.events import EventBus
+from localdive.grounding.grounder import VLMLocator
 from localdive.interfaces import Grounder, ModelError, Screen, Shot
 from localdive.perception.change import difference, wait_until_still
 from localdive.perception.windows import Window, WindowSource
@@ -92,6 +94,48 @@ class Finder:
         self.clear_ring = clear_ring
         self.capture: Callable[[], Shot] = screen.capture
         self._last_seen: tuple[str, Scene, Spot] | None = None
+        self.recent_change: Box | None = None
+        self._recent_meta: tuple[int, tuple[int, int], tuple[int, int], int | None] | None = None
+
+    def record_change(self, before: Scene, after: Scene) -> Box | None:
+        """Remember a compact dirty region after an action so the next grounding checks it first."""
+        dirty = dirty_box(before, after, padding=32)
+        if dirty is None:
+            self.recent_change = None
+            self._recent_meta = None
+            return None
+        full = desktop_box(after.shot)
+        full_area = max(1, full[2] * full[3])
+        if dirty[2] < 64 or dirty[3] < 64 or dirty[2] * dirty[3] >= 0.5 * full_area:
+            self.recent_change = None
+            self._recent_meta = None
+            return None
+        self.recent_change = dirty
+        self._recent_meta = (
+            after.shot.monitor,
+            after.shot.origin,
+            after.shot.image.size,
+            after.window.id if after.window else None,
+        )
+        return dirty
+
+    def _focus_for(self, scene: Scene) -> Box | None:
+        if self.recent_change is None or self._recent_meta is None:
+            return None
+        meta = (
+            scene.shot.monitor,
+            scene.shot.origin,
+            scene.shot.image.size,
+            scene.window.id if scene.window else None,
+        )
+        if meta != self._recent_meta:
+            self.recent_change = None
+            self._recent_meta = None
+            return None
+        focus = self.recent_change
+        self.recent_change = None
+        self._recent_meta = None
+        return focus
 
     # Looking
 
@@ -234,7 +278,13 @@ class Finder:
             # The same question about the same picture has the same answer.
             if asked == question and same_view(before, scene):
                 return spot, ""
-        point = self.stop.during(lambda: self.eyes.locate(scene.shot, question, scene.window))
+        focus = self._focus_for(scene)
+        if focus is not None and isinstance(self.eyes, VLMLocator):
+            point = self.stop.during(
+                lambda: self.eyes.locate(scene.shot, question, scene.window, focus=focus)
+            )
+        else:
+            point = self.stop.during(lambda: self.eyes.locate(scene.shot, question, scene.window))
         place = (point.x, point.y)
         top = self.window_at(place) if point.found else None
         if point.found and (top is None or same_app(top, scene.window)):

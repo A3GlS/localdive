@@ -41,6 +41,7 @@ from localdive.agent.scene import (
     changed,
     control_at,
     desktop_box,
+    dirty_box,
     distance,
 )
 from localdive.agent.targets import (
@@ -343,6 +344,7 @@ class Executor:
             shot = wait_until_still(self.finder.capture, check=self._unless_stopped, box=before.box)
             after = self.finder.read(self.windows.target(), shot)
             if changed(before, after, place):
+                self.finder.record_change(before, after)
                 if place is not None and not self._approved:
                     self._opening = before, after, act, place
                 return after
@@ -655,8 +657,9 @@ class Executor:
         if difference(before.shot, after.shot, line):
             return True
         # An empty document takes a text at its top, wherever the click was.
+        # Send only the changed dirty-rect crop when compact (~5x fewer vision tokens).
         question = f"Does the picture show the text {_quoted(text)} in a field or a document?"
-        return bool(self._sees(_whole(after), question))
+        return bool(self._sees(_changed_view(before, after), question))
 
     def _write(self, scene: Scene, text: str) -> Scene | None:
         """Type a text once. It does not start again when the user takes over in the middle."""
@@ -1079,6 +1082,18 @@ def _whole(scene: Scene) -> Image.Image:
     """The picture of the window."""
     x, y, width, height = scene.box or desktop_box(scene.shot)
     return downscale(_cut(scene.shot, (x, y, x + width, y + height)), 1280)[0]
+
+
+def _changed_view(before: Scene, after: Scene) -> Image.Image:
+    """Compact dirty-rect crop of what changed in the window, falling back to the whole window."""
+    area = after.box or desktop_box(after.shot)
+    dirty = dirty_box(before, after, area, padding=32)
+    if dirty is not None:
+        x, y, width, height = dirty
+        area_px = max(1, area[2] * area[3])
+        if width >= 32 and height >= 32 and width * height < 0.5 * area_px:
+            return downscale(_cut(after.shot, (x, y, x + width, y + height)), 1280)[0]
+    return _whole(after)
 
 
 def _cut(shot: Shot, area: tuple[int, int, int, int]) -> Image.Image:
