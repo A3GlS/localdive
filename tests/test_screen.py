@@ -1,5 +1,7 @@
 import base64
+import sys
 from io import BytesIO
+from types import ModuleType, SimpleNamespace
 
 import pytest
 from PIL import Image
@@ -28,6 +30,23 @@ class FakeMSS:
     def grab(self, area: dict[str, int]) -> FakeCapture:
         self.grabbed = area
         return FakeCapture(area["width"] * 2, area["height"] * 2)
+
+
+def test_macos_cursor_position_does_not_use_pynput(monkeypatch: pytest.MonkeyPatch) -> None:
+    quartz = ModuleType("Quartz")
+    quartz.CGEventCreate = lambda source: object()
+    quartz.CGEventGetLocation = lambda event: SimpleNamespace(x=123.4, y=567.6)
+    pynput_mouse = ModuleType("pynput.mouse")
+
+    def controller() -> None:
+        raise AssertionError("pynput takes keyboard focus on macOS")
+
+    pynput_mouse.Controller = controller
+    monkeypatch.setattr(screen.sys, "platform", "darwin")
+    monkeypatch.setitem(sys.modules, "Quartz", quartz)
+    monkeypatch.setitem(sys.modules, "pynput.mouse", pynput_mouse)
+
+    assert screen._cursor_position() == (123, 568)
 
 
 def test_capture_monitor_under_cursor_with_retina_scale() -> None:

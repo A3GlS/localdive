@@ -10,6 +10,7 @@ if sys.platform != "darwin":
 
 import Quartz
 
+import localdive.actions.macos as macos
 from localdive.actions.macos import MacBackend
 
 COMMAND, SHIFT = Quartz.kCGEventFlagMaskCommand, Quartz.kCGEventFlagMaskShift
@@ -21,6 +22,8 @@ def sent(monkeypatch: pytest.MonkeyPatch) -> list[Any]:
     events: list[Any] = []
     monkeypatch.setattr(Quartz, "CGPreflightPostEventAccess", lambda: True)
     monkeypatch.setattr(Quartz, "CGEventPost", lambda tap, event: events.append(event))
+    monkeypatch.setattr(Quartz, "CGEventPostToPid", lambda pid, event: events.append(event))
+    monkeypatch.setattr(macos, "_front_pid", lambda: 10)
     return events
 
 
@@ -59,8 +62,20 @@ def test_shortcut_carries_its_modifiers(sent: list[Any]) -> None:
     backend.key_up("c")
     backend.key_up("cmd")
 
-    held = [bool(Quartz.CGEventGetFlags(event) & COMMAND) for event in sent]
-    assert held == [True, True, True, False]
+    flags = [Quartz.CGEventGetFlags(event) for event in sent]
+    assert flags == [COMMAND, COMMAND, COMMAND, 0]
+
+
+def test_keyboard_event_is_posted_to_the_front_app(
+    sent: list[Any], monkeypatch: pytest.MonkeyPatch
+) -> None:
+    targets: list[int] = []
+    monkeypatch.setattr(Quartz, "CGEventPostToPid", lambda pid, event: targets.append(pid))
+    monkeypatch.setattr(macos, "_front_pid", lambda: 42)
+
+    MacBackend().key_down("a")
+
+    assert targets == [42]
 
 
 @pytest.mark.parametrize("key", ["f9", "down", "page_down", "home", "delete"])
@@ -80,6 +95,7 @@ def test_typed_text_is_the_character_itself(sent: list[Any]) -> None:
 
     texts = [Quartz.CGEventKeyboardGetUnicodeString(event, 8, None, None)[1] for event in sent]
     assert texts == ["A", "A", "ğ", "ğ", "👍", "👍"]
+    assert [Quartz.CGEventGetFlags(event) for event in sent] == [0] * 6
 
 
 def test_key_that_the_layout_lacks_is_an_error(sent: list[Any]) -> None:
