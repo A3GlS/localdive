@@ -586,3 +586,86 @@ def test_instance_show_brings_the_pill_forward(qapp, backdrop, pump) -> None:
     pump(0.05)
 
     assert session.stop_count == 1
+
+
+def test_explicit_locale_overrides_system_locale_across_overlay_surfaces(
+    qapp, backdrop, monkeypatch
+) -> None:
+    monkeypatch.setattr(strings, "system_locale", lambda: "en")
+    session = FakeSession()
+    app_de = OverlayApp(
+        session,
+        pill=Pill(palette=theme.Palette.for_mode("dark")),
+        pointer=PointerOverlay(screens=[FakeScreen()], parent=backdrop),
+        hotkeys_factory=FakeHotkeys,
+        locale="de-DE",
+    )
+    assert app_de.locale == "de"
+    assert app_de.tray.show_action.text() == strings.text("de", "show_bar")
+    assert app_de.pill.layoutDirection() is Qt.LayoutDirection.LeftToRight
+    app_de.close()
+
+    app_ar = OverlayApp(
+        FakeSession(),
+        pill=Pill(palette=theme.Palette.for_mode("dark")),
+        pointer=PointerOverlay(screens=[FakeScreen()], parent=backdrop),
+        hotkeys_factory=FakeHotkeys,
+        locale="ar",
+    )
+    assert app_ar.locale == "ar"
+    assert app_ar.pill.layoutDirection() is Qt.LayoutDirection.RightToLeft
+    assert app_ar.tray.menu.layoutDirection() is Qt.LayoutDirection.RightToLeft
+    assert all(
+        layer.layoutDirection() is Qt.LayoutDirection.RightToLeft for layer in app_ar.pointer.layers
+    )
+    app_ar.close()
+
+    app_auto = OverlayApp(
+        FakeSession(),
+        pill=Pill(palette=theme.Palette.for_mode("dark")),
+        pointer=PointerOverlay(screens=[FakeScreen()], parent=backdrop),
+        hotkeys_factory=FakeHotkeys,
+        locale="auto",
+    )
+    assert app_auto.locale == "en"
+    app_auto.close()
+
+
+def test_run_up_forwards_configured_language_to_overlay(monkeypatch) -> None:
+    from localdive import api
+    from localdive.overlay import app as overlay_app
+    from localdive.session import duplex
+
+    captured: dict[str, object] = {}
+
+    class StubApp:
+        def setQuitOnLastWindowClosed(self, value: bool) -> None:
+            pass
+
+        def setApplicationName(self, name: str) -> None:
+            pass
+
+        def exec(self) -> int:
+            return 0
+
+    class StubOverlay:
+        def __init__(self, session, **kwargs) -> None:
+            captured.update(kwargs)
+            self.pointer = object()
+
+        def start(self) -> None:
+            pass
+
+        def close(self) -> None:
+            pass
+
+    monkeypatch.setattr(overlay_app.QApplication, "instance", staticmethod(lambda: StubApp()))
+    monkeypatch.setattr(duplex, "create_local_session", lambda config: FakeSession())
+    monkeypatch.setattr(overlay_app, "OverlayApp", StubOverlay)
+    monkeypatch.setattr(overlay_app, "SessionOverlay", lambda pointer, parent=None: object())
+    monkeypatch.setattr(api, "attach_overlay", lambda overlay: None)
+
+    assert overlay_app.run_up({"language": "de"}) == 0
+    assert captured["locale"] == "de"
+    assert overlay_app.run_up({"language": ""}) == 0
+    assert captured["locale"] is None

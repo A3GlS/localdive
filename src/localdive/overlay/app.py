@@ -279,10 +279,15 @@ class OverlayApp(QObject):
         application_bus: Any | None = None,
         hotkey_settings: dict[str, Any] | None = None,
         hotkeys_factory: Callable[[Callable[[], None], Callable[[], None]], Any] | None = None,
+        locale: str | None = None,
     ) -> None:
         super().__init__()
         self.session = session
-        self.locale = strings.system_locale()
+        selected = str(locale or "").strip()
+        if selected and selected.casefold() not in {"auto", "multi", "multilingual"}:
+            self.locale = strings.resolve_locale(selected)
+        else:
+            self.locale = strings.system_locale()
         self.pill = pill or Pill(palette=palette)
         self.pill.set_locale(self.locale)
         self.pointer = pointer or PointerOverlay(palette=palette)
@@ -649,6 +654,7 @@ def run_up(config: dict[str, Any]) -> int:
         autostart=AutostartManager(),
         application_bus=application_bus,
         hotkey_settings=dict(config.get("hotkeys") or {}),
+        locale=str(config.get("language") or "").strip() or None,
     )
     api.attach_overlay(SessionOverlay(overlay.pointer, parent=overlay))
     overlay.start()
