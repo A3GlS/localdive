@@ -293,6 +293,7 @@ def test_localdive_up_opens_its_bar_with_the_key_it_moved_to(user: User) -> None
         assert bar.pill.is_collapsed
         assert user.press(MOVED["text_box"]) == ["released"]
         assert bar.pill.isVisible() and not bar.pill.is_collapsed
+        assert user.until(bar.pill._field.hasFocus)
         keyboard = PynputActuator()
         keyboard.type_text("hello")
         keyboard.press_keys(["enter"])
