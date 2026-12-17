@@ -21,6 +21,7 @@ from localdive.agent.result import AgentResult, ConfirmationUnavailable, failure
 from localdive.config import load_config, resolve_model
 from localdive.decide.types import Decider
 from localdive.events import EventBus
+from localdive.grounding.ensemble import DEFAULT_AGREE_PX, EnsembleGrounder
 from localdive.grounding.grounder import VLMLocator, adapter_for
 from localdive.interfaces import STT, TTS, Actuator, Brain, Grounder, Overlay, Point, Screen, Shot
 from localdive.perception.screen import MSSScreen, downscale, png_base64
@@ -110,8 +111,47 @@ class Runtime:
                     return self._grounder
                 brain = optional_brain
                 adapter = adapter_for("generic-json")
-            self._grounder = VLMLocator(brain, adapter)
+            primary = VLMLocator(brain, adapter)
+            advisor_cfg = self.config.get("eyes", {}).get("advisor")
+            if isinstance(advisor_cfg, dict) and advisor_cfg.get("enabled", True):
+                advisor_settings = self._advisor_settings(advisor_cfg)
+                if advisor_settings is not None:
+                    advisor_brain = make_brain(
+                        advisor_settings, role="eyes", on_event=self._model_event
+                    )
+                    advisor_adapter = adapter_for(
+                        str(advisor_settings.get("adapter", "generic-json")),
+                        str(advisor_settings.get("model", "")),
+                    )
+                    advisor_locator = VLMLocator(advisor_brain, advisor_adapter)
+                    referee = self.get_optional_brain()
+                    if referee is None or not getattr(referee, "vision", False):
+                        referee = (
+                            advisor_brain if getattr(advisor_brain, "vision", False) else None
+                        )
+                    mode = str(advisor_cfg.get("mode", "fallback")).lower()
+                    agree_px = float(advisor_cfg.get("agree_px", DEFAULT_AGREE_PX))
+                    self._grounder = EnsembleGrounder(
+                        primary,
+                        advisor_locator,
+                        mode=mode,  # type: ignore[arg-type]
+                        agree_px=agree_px,
+                        referee=referee,
+                    )
+                    return self._grounder
+            self._grounder = primary
         return self._grounder
+
+    def _advisor_settings(self, advisor_cfg: dict[str, Any]) -> dict[str, Any] | None:
+        if advisor_cfg.get("model"):
+            return dict(advisor_cfg)
+        if not self.config.get("brain", {}).get("model"):
+            return None
+        base = resolve_model(self.config, "brain")
+        overrides = {
+            k: v for k, v in advisor_cfg.items() if k not in {"enabled", "mode", "agree_px"}
+        }
+        return {**base, **overrides}
 
     def get_decider(self) -> Decider:
         if self._decider is None:

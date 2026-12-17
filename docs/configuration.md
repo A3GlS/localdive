@@ -150,6 +150,8 @@ Known runtime names are `ollama`, `lmstudio`, `llama.cpp`, `mlx-vlm` and `vllm`.
 | `eyes.vision` | Boolean, `true` in shipped profiles | Enables image input for the eyes |
 | `eyes.base_url` | String, runtime default | OpenAI-compatible `/v1` base URL override |
 | `eyes.timeout` | Float, `60.0` | Request timeout in seconds |
+| `eyes.advisor.mode` | String, unset (`fallback` or `parallel`) | Optional second grounding model (`[eyes.advisor]`) that rescues misses (`fallback`) or cross-checks in parallel with visual A/B arbitration (`parallel`); omits `model` to reuse `[brain]` |
+| `eyes.advisor.agree_px` | Float, `64.0` | Pixel radius within which primary and advisor clicks count as consensus in `parallel` mode |
 
 See [models](models.md) for a custom server example. The runtime API can also reuse the brain with `generic-json` when it receives an empty eyes mapping directly.
 

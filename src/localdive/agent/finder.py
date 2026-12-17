@@ -40,6 +40,7 @@ from localdive.agent.targets import (
     window_named,
 )
 from localdive.events import EventBus
+from localdive.grounding.ensemble import EnsembleGrounder
 from localdive.grounding.grounder import VLMLocator
 from localdive.interfaces import Grounder, ModelError, Screen, Shot
 from localdive.perception.change import difference, wait_until_still
@@ -284,7 +285,7 @@ class Finder:
             if asked == question and same_view(before, scene):
                 return spot, ""
         focus = self._focus_for(scene)
-        if focus is not None and isinstance(self.eyes, VLMLocator):
+        if focus is not None and isinstance(self.eyes, (VLMLocator, EnsembleGrounder)):
             point = self.stop.during(
                 lambda: self.eyes.locate(scene.shot, question, scene.window, focus=focus)
             )
