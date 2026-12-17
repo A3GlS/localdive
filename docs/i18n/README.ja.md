@@ -88,16 +88,18 @@ npm install -g localdive
 brew install eschatialabs/tap/localdive
 ```
 
-Node.jsがある場合は、代わりに`npx localdive`または`npm install -g localdive`を実行できます。
+Homebrewがuvも一緒にインストールします。Node.jsがある場合は、代わりに`npx localdive`または`npm install -g localdive`を実行できます。
 
 ### Windows
+
+PowerShellで実行します：
 
 ```powershell
 scoop bucket add eschatialabs https://github.com/EschatiaLabs/scoop-bucket
 scoop install localdive
 ```
 
-Node.jsがある場合は、代わりに`npx localdive`または`npm install -g localdive`を実行できます。
+Scoopがuvも一緒にインストールします。Node.jsがある場合は、代わりに`npx localdive`または`npm install -g localdive`を実行できます。
 
 ### Linux
 
@@ -117,7 +119,7 @@ X11セッションを使ってください。このリリースでは、Wayland�
 
 ### すべてのOS（npm、pnpm、Bun）
 
-Node.js 18以降と、`PATH`上のuvまたはpipxが必要です。どちらもない場合、ランチャーにuvのインストールページへのリンクが表示されます。
+Node.jsのランチャーには、Node.js 18以降と、`PATH`上のuvまたはpipxが必要です。どちらもない場合、ランチャーにuvのインストールページへのリンクが表示されます。
 
 npmで一度だけ実行するか、グローバルにインストールします：
 
@@ -213,7 +215,7 @@ OSの権限、X11とWaylandに関する注意点、インストーラーのオ�
 - **案内モード**は正しいコントロールを指し、円または枠を描いて次の手順を説明します。このモードではクリックしません。
 - **音声**は聞き取りを続け、文字起こしと応答を画面に表示し、必要なときだけ読み上げます。
 - **MCP**は他のエージェントにローカルの画面、入力、音声ツールを提供します。
-- **Hermes Agentプラグイン**は同じツールをネイティブプラグインとして公開します。
+- **Hermes Agentプラグイン**は、Hermes Agent向けに同じMCPサーバーを起動します。
 
 常駐するオーバーレイ、音声入力、グローバルホットキーを表示するには：
 
@@ -306,7 +308,7 @@ mcp_servers:
     args: ["--from", "localdive @ git+https://github.com/EschatiaLabs/localdive", "localdive", "mcp"]
 ```
 
-ネイティブプラグインはこのリポジトリのクローンから利用できます：
+または、このリポジトリのクローンからプラグインを使います：
 
 ```sh
 cp -r integrations/hermes ~/.hermes/plugins/localdive
