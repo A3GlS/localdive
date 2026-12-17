@@ -1,13 +1,16 @@
 import json
 import time
 from collections.abc import Callable
-from dataclasses import dataclass
+from dataclasses import asdict, dataclass, replace
 from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any
 
 from localdive.actions.apps import open_target
-from localdive.agent.prompts import system_prompt
+from localdive.agent.commands import Command
+from localdive.agent.executor import Executor, StepResult
+from localdive.agent.prompts import system_prompt, with_context
+from localdive.agent.result import AgentResult, ConfirmationUnavailable, declined, failure
 from localdive.agent.tools import normalize_mode, tool_names, tool_schemas
 from localdive.events import EventBus
 from localdive.interfaces import (
@@ -16,14 +19,16 @@ from localdive.interfaces import (
     Brain,
     BrainReply,
     Grounder,
+    ModelError,
     Overlay,
     Point,
     Screen,
     Shot,
 )
-from localdive.perception.screen import WindowInfo, active_window, downscale
+from localdive.perception.screen import downscale
+from localdive.perception.windows import Window, WindowSource, make_windows
 from localdive.providers.openai_compat import vision_message
-from localdive.safety.killswitch import KillSwitch, StoppedError
+from localdive.safety.killswitch import KillSwitch, PausedError, StoppedError
 from localdive.safety.policy import SafetyPolicy
 
 
@@ -35,19 +40,29 @@ class TargetNotFound(RuntimeError):
     pass
 
 
+_EXECUTOR_TOOLS = {
+    "click",
+    "type_text",
+    "press_keys",
+    "scroll",
+    "drag",
+    "open",
+    "point",
+    "wait",
+}
+
+
+def _boolean(value: object) -> bool:
+    if isinstance(value, str):
+        return value.strip().lower() in {"1", "true", "yes", "on"}
+    return bool(value)
+
+
 @dataclass(frozen=True)
 class ToolCall:
     name: str
     arguments: dict[str, Any]
     call_id: str = ""
-
-
-@dataclass(frozen=True)
-class AgentResult:
-    ok: bool
-    summary: str
-    steps: int
-    reason: str = ""
 
 
 def _json_value(text: str) -> Any:
@@ -126,8 +141,10 @@ class AgentLoop:
         max_side: int = 1280,
         vision: bool | None = None,
         sleep: Callable[[float], None] = time.sleep,
-        window_info: Callable[[], WindowInfo] = active_window,
+        windows: WindowSource | None = None,
         log_path: Path | None = None,
+        instructions: str = "",
+        executor: Executor | None = None,
     ) -> None:
         self.brain = brain
         self.screen = screen
@@ -143,13 +160,18 @@ class AgentLoop:
         self.max_side = max_side
         self.vision = vision
         self._sleep = sleep
-        self._window_info = window_info
+        self.windows = windows or make_windows()
+        self._window: Window | None = None
         self._log_path = log_path
+        self.instructions = instructions
+        self.executor = executor
         self._history: list[str] = []
         self._grounding_notes: list[str] = []
         self._shot: Shot | None = None
 
-    def run(self, goal: str, mode: str = "do", max_steps: int = 25) -> AgentResult:
+    def run(
+        self, goal: str, mode: str = "do", max_steps: int = 25, context: str = ""
+    ) -> AgentResult:
         normalized = normalize_mode(mode)
         if not goal.strip():
             raise ValueError("A goal is required")
@@ -159,12 +181,14 @@ class AgentLoop:
         self._history = []
         self._grounding_notes = []
         failures = 0
+        proven = 0
+        executed: set[tuple[str, str]] = set()
         schemas = tool_schemas(normalized)
         allowed = tool_names(normalized)
 
         for step in range(1, max_steps + 1):
             try:
-                self.stop.check()
+                self.stop.wait()
                 self.bus.emit("status", status="Thinking")
                 self.bus.emit("step", step=step, max_steps=max_steps)
                 if self.overlay is not None:
@@ -172,12 +196,13 @@ class AgentLoop:
                 shot = self.screen.capture()
                 self._shot = shot
                 model_image, _ = downscale(shot.image, self.max_side)
-                window = self._window_info()
-                active = " ".join(part for part in (window.app, window.title) if part)
+                window = self._window = self.windows.target()
+                active = f"{window.app} {window.title}".strip() if window else ""
                 recent = "\n".join(self._history[-6:]) or "No actions yet."
                 grounding = "\n".join(self._grounding_notes[-6:]) or "No grounding yet."
                 prompt = (
-                    f"Goal: {goal}\nActive window: {active or 'Unavailable'}\n"
+                    f"Goal: {with_context(goal, context)}\n"
+                    f"Active window: {active or 'Unavailable'}\n"
                     f"Recent actions:\n{recent}\nGrounder notes:\n{grounding}"
                 )
                 use_vision = (
@@ -187,74 +212,118 @@ class AgentLoop:
                     "role": "user",
                     "content": prompt,
                 }
-                reply = self.brain.step(
-                    [{"role": "system", "content": system_prompt(normalized)}, message],
-                    schemas,
+                reply = self.stop.during(
+                    lambda message=message: self.brain.step(
+                        [
+                            {
+                                "role": "system",
+                                "content": system_prompt(normalized, self.instructions),
+                            },
+                            message,
+                        ],
+                        schemas,
+                    )
                 )
                 calls = reply_calls(reply)
-            except StoppedError:
-                return self._finish(False, "Task stopped", step - 1)
+            except PausedError:
+                continue
+            except StoppedError as exc:
+                return self._end(failure(exc, step - 1))
             except Exception as exc:
+                # A missing or unreachable model stays so. Only an unusable answer can improve.
+                if isinstance(exc, ModelError) and exc.kind != "invalid":
+                    return self._end(failure(exc, step))
                 failures += 1
                 self._record_failure(f"Could not get a valid action: {exc}", step)
                 if failures >= 3:
-                    return self._finish(False, "Stopped after three failures", step, str(exc))
+                    return self._give_up(exc, step)
                 continue
 
             for call in calls:
                 try:
                     self.stop.check()
-                    self._validate_call(call, normalized, allowed)
+                    call = self._validate_call(call, normalized, allowed)
                     if call.name == "done":
+                        if self.executor is not None and proven == 0:
+                            raise ActionParseError(
+                                "The task cannot be done before an action has been checked"
+                            )
                         summary = str(call.arguments["summary"])
                         self._emit_action("done", call.name, call.arguments, step)
-                        return self._finish(True, summary, step)
+                        return self._end(AgentResult(True, summary, step, code="done"))
                     if call.name == "fail":
                         reason = str(call.arguments["reason"])
                         self._emit_action("failed", call.name, call.arguments, step)
-                        return self._finish(False, reason, step, reason)
+                        return self._end(AgentResult(False, reason, step, reason, "error"))
 
-                    decision = self.policy.evaluate(
-                        call.name,
-                        call.arguments,
-                        active,
-                    )
-                    if decision.confirmation_required and not self.policy.dry_run:
-                        prompt = f"Allow {call.name}? {decision.reason}"
-                        self.bus.emit(
-                            "confirm_request",
-                            prompt=prompt,
-                            action=call.name,
-                            arguments=call.arguments,
-                        )
-                        approved = self._confirm(prompt)
-                        self.bus.emit("confirm_reply", approved=approved, action=call.name)
-                        if not approved:
-                            self._emit_action("denied", call.name, call.arguments, step)
-                            self._history.append(f"{call.name}: denied by user")
-                            continue
+                    if self.executor is not None and call.name in _EXECUTOR_TOOLS:
+                        signature = (call.name, json.dumps(call.arguments, sort_keys=True))
+                        if signature in executed:
+                            reason = (
+                                f"Stopped before repeating {call.name}; "
+                                "the screen was checked again."
+                            )
+                            return self._end(
+                                AgentResult(False, reason, step, reason, "unverified")
+                            )
+                        self.executor.step = step
+                        result = self._execute_proven(call)
+                        if not result.ok:
+                            return self._end(
+                                AgentResult(
+                                    False,
+                                    result.error,
+                                    step,
+                                    result.reason,
+                                    result.code,
+                                    result.fix,
+                                )
+                            )
+                        summary = result.summary
+                        executed.add(signature)
+                        if result.changed or "already" in result.summary.lower():
+                            proven += 1
+                    else:
+                        decision = self.policy.evaluate(call.name, call.arguments, active)
+                        if decision.confirmation_required and not self.policy.dry_run:
+                            prompt = f"Allow {call.name}? {decision.reason}"
+                            self.bus.emit(
+                                "confirm_request",
+                                prompt=prompt,
+                                action=call.name,
+                                arguments=call.arguments,
+                            )
+                            approved = self._confirm(prompt)
+                            self.bus.emit("confirm_reply", approved=approved, action=call.name)
+                            if not approved:
+                                self._emit_action("denied", call.name, call.arguments, step)
+                                return self._end(declined(step, decision.reason))
 
-                    self._emit_action("planned", call.name, call.arguments, step)
-                    summary = self._execute(call)
-                    self._emit_action("done", call.name, call.arguments, step)
+                        self._emit_action("planned", call.name, call.arguments, step)
+                        summary = self._execute(call)
+                        self._emit_action("done", call.name, call.arguments, step)
                     self._history.append(summary)
                     failures = 0
-                except StoppedError:
-                    return self._finish(False, "Task stopped", step)
+                except PausedError:
+                    break
+                except (StoppedError, ModelError, ConfirmationUnavailable) as exc:
+                    return self._end(failure(exc, step))
                 except Exception as exc:
                     failures += 1
                     self._emit_action("error", call.name, call.arguments, step, str(exc))
                     self._record_failure(f"{call.name} failed: {exc}", step)
                     if failures >= 3:
-                        return self._finish(False, "Stopped after three failures", step, str(exc))
+                        return self._give_up(exc, step)
 
-                # Reobserve after typing, even if input failed after changing the field.
-                if call.name == "type_text":
+                # The executor proves one action against one observation. Look again before any
+                # further action, including when a model returned a batch.
+                if self.executor is not None or call.name == "type_text":
                     break
 
-        return self._finish(False, f"Reached the {max_steps}-step limit", max_steps)
+        summary = f"Reached the {max_steps}-step limit"
+        return self._end(AgentResult(False, summary, max_steps, code="limit"))
 
-    def _validate_call(self, call: ToolCall, mode: str, allowed: set[str]) -> None:
+    def _validate_call(self, call: ToolCall, mode: str, allowed: set[str]) -> ToolCall:
         if call.name not in allowed:
             raise ActionParseError(f"Tool {call.name} is unavailable in {mode} mode")
         schema = next(
@@ -262,15 +331,70 @@ class AgentLoop:
             for tool in tool_schemas(mode)
             if tool["function"]["name"] == call.name
         )
-        missing = [name for name in schema["required"] if name not in call.arguments]
-        unknown = set(call.arguments) - set(schema["properties"])
-        if missing or unknown:
-            detail = f"missing={missing}, unknown={unknown}"
+        arguments = {
+            name: value
+            for name, value in call.arguments.items()
+            if name in schema["properties"] and value is not None
+        }
+        missing = [name for name in schema["required"] if name not in arguments]
+        if missing:
+            detail = f"missing={missing}"
             raise ActionParseError(f"Invalid arguments for {call.name}: {detail}")
         if call.name == "click":
-            target = call.arguments["target"]
+            target = arguments["target"]
             if not isinstance(target, str) or not target.strip():
                 raise ActionParseError("Provide a non-empty target for click")
+        return ToolCall(call.name, arguments, call.call_id)
+
+    def _execute_proven(self, call: ToolCall) -> StepResult:
+        """Run one model command through the same proof path as parsed commands and the API."""
+        assert self.executor is not None
+        args = call.arguments
+        if call.name == "click":
+            return self.executor.click_on(
+                str(args["target"]),
+                str(args.get("button") or "left"),
+                _boolean(args.get("double")),
+            )
+        if call.name == "type_text":
+            result = self.executor.run(
+                Command("type", str(args.get("target") or ""), text=str(args["text"]))
+            )
+            if result.ok and _boolean(args.get("enter")):
+                self._history.append(result.summary)
+                pressed = self.executor.run(Command("press", keys=("enter",)))
+                if pressed.ok:
+                    return replace(
+                        pressed,
+                        summary=f"{result.summary} {pressed.summary}",
+                        changed=result.changed or pressed.changed,
+                    )
+                return pressed
+            return result
+        if call.name == "press_keys":
+            return self.executor.run(
+                Command("press", keys=tuple(str(key) for key in args["keys"]))
+            )
+        if call.name == "scroll":
+            return self.executor.run(
+                Command(
+                    "scroll",
+                    str(args.get("target") or ""),
+                    direction=str(args["direction"]),
+                    amount=int(args.get("amount") or 5),
+                )
+            )
+        if call.name == "drag":
+            return self.executor.run(
+                Command("drag", str(args["from_target"]), to=str(args["to_target"]))
+            )
+        if call.name == "open":
+            return self.executor.run(Command("open", str(args["what"])))
+        if call.name == "point":
+            return self.executor.run(Command("point", str(args["target"])))
+        if call.name == "wait":
+            return self.executor.run(Command("wait", seconds=float(args["seconds"])))
+        raise ActionParseError(f"Unknown executor tool: {call.name}")
 
     def _confirm(self, prompt: str) -> bool:
         if self.confirm is not None:
@@ -282,7 +406,7 @@ class AgentLoop:
     def _locate(self, target: str) -> Point:
         if self._shot is None:
             raise RuntimeError("No screenshot is available")
-        point = self.grounder.locate(self._shot, target)
+        point = self.grounder.locate(self._shot, target, self._window)
         self.bus.emit("point", point=point, target=target, note=point.note)
         note = point.note or ("Located" if point.found else "Target not found")
         location = f" at ({point.x}, {point.y})" if point.found else ""
@@ -423,7 +547,12 @@ class AgentLoop:
         with self._log_path.open("a", encoding="utf-8") as handle:
             handle.write(json.dumps(record, ensure_ascii=False) + "\n")
 
-    def _finish(self, ok: bool, summary: str, steps: int, reason: str = "") -> AgentResult:
-        self.bus.emit("status", status="Done" if ok else "Stopped")
-        self.bus.emit("done", ok=ok, summary=summary, steps=steps, reason=reason)
-        return AgentResult(ok=ok, summary=summary, steps=steps, reason=reason)
+    def _give_up(self, exc: Exception, step: int) -> AgentResult:
+        ended = failure(exc, step)
+        summary = "Stopped after three failures"
+        return self._end(AgentResult(False, summary, step, ended.summary, ended.code, ended.fix))
+
+    def _end(self, result: AgentResult) -> AgentResult:
+        self.bus.emit("status", status="Done" if result.ok else "Stopped")
+        self.bus.emit("done", **asdict(result))
+        return result

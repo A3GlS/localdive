@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import threading
 from collections.abc import Callable
 from pathlib import Path
 from typing import Any
@@ -8,9 +9,12 @@ from PIL import Image
 
 from localdive.a11y.types import Element, Snapshot
 from localdive.agent.decision import DecisionLoop
+from localdive.agent.executor import StepResult
 from localdive.decide.types import Decision, FieldResult
 from localdive.events import EventBus
 from localdive.interfaces import BrainReply, Point, Shot
+from localdive.perception.windows import Window
+from localdive.safety.killswitch import KillSwitch
 from localdive.safety.policy import SafetyPolicy
 
 
@@ -23,13 +27,21 @@ class FakeDecider:
         self.choices = choices
         self.confidence = confidence
         self.calls: list[tuple[dict[str, object], dict[str, str]]] = []
+        self.images: list[Image.Image | None] = []
         self.probs: dict[str, float] | None = None
 
-    def decide(self, state: dict[str, object], questions: dict[str, Any]) -> Decision:
+    def decide(
+        self,
+        state: dict[str, object],
+        questions: dict[str, Any],
+        *,
+        image: Image.Image | None = None,
+    ) -> Decision:
         field = next(iter(questions))
         criteria = questions[field].criteria
         assert isinstance(criteria, dict)
         self.calls.append((state, dict(criteria)))
+        self.images.append(image)
         chosen = self.choices(state, criteria) if callable(self.choices) else self.choices.pop(0)
         probs = {value: 0.0 for value in criteria}
         probs.update(self.probs or {chosen: self.confidence, "unknown": 1 - self.confidence})
@@ -54,10 +66,17 @@ class FakeGrounder:
     def __init__(self, point: Point | None = None) -> None:
         self.point = point or Point(40, 50)
         self.targets: list[str] = []
+        self.windows: list[Window | None] = []
 
-    def locate(self, shot: Shot, target: str) -> Point:
+    def locate(self, shot: Shot, target: str, window: Window | None = None) -> Point:
         self.targets.append(target)
+        self.windows.append(window)
         return self.point
+
+
+class FakeWindows:
+    def target(self) -> Window | None:
+        return Window(7, title="Editor", app="TestApp", box=(0, 0, 400, 300))
 
 
 class RecordingActuator:
@@ -158,6 +177,7 @@ def make_loop(
         policy=policy,
         sleep=lambda seconds: None,
         log_path=log_path,
+        windows=FakeWindows(),
     )
     return loop, actuator, decider
 
@@ -180,6 +200,7 @@ def test_dark_mode_switch_uses_accessibility_element() -> None:
     assert decider.calls[0][1]["e0"] == 'turn on switch "Dark mode"'
     assert decider.calls[1][1]["e0"] == 'turn off switch "Dark mode"'
     assert decider.calls[0][0]["step"] == "1 of 25"
+    assert decider.images[0] is not None
 
 
 def test_accessibility_click_publishes_point_before_input() -> None:
@@ -248,7 +269,7 @@ def test_low_confidence_asks_and_no_stops() -> None:
 
     assert not result.ok
     assert actuator.events == []
-    assert prompts == ['Click button "Save"? I am 48% sure.']
+    assert prompts == ['Should I click button "Save"?']
 
 
 def test_low_confidence_without_confirmer_lists_top_three_options() -> None:
@@ -274,6 +295,7 @@ def test_empty_snapshot_uses_deixis_eyes() -> None:
 
     assert result.ok
     assert grounder.targets == ["Click the blue circle"]
+    assert [window.id for window in grounder.windows if window] == [7]
     assert actuator.events == [("click", 40, 50, "left", False)]
 
 
@@ -373,7 +395,8 @@ def test_no_brain_router_omits_answer_and_text_stays_empty() -> None:
     routed = loop.run("What is open?", mode="auto")
     decided = loop.run("Type hello")
 
-    assert routed.ok
+    assert (routed.ok, routed.code) == (False, "needs_user")
+    assert "other words" in routed.summary
     assert decided.ok
     assert set(decider.calls[0][1]) == {"act", "show", "ask"}
     assert decider.calls[1][0]["text_to_type"] == ""
@@ -389,3 +412,70 @@ def test_three_unchanged_steps_stop_the_run() -> None:
     assert not result.ok
     assert result.steps == 3
     assert "without change" in result.summary
+
+
+def test_stop_discards_a_late_decision() -> None:
+    returned = threading.Event()
+    release = threading.Event()
+
+    class BlockingDecider:
+        def decide(self, state: dict, questions: dict[str, Any], **options: Any) -> Decision:
+            release.wait(1)
+            returned.set()
+            result = FieldResult("done", {"done": 1.0}, 1.0)
+            return Decision({next(iter(questions)): result}, "fake", 0.0, False)
+
+    source = FakeElements(snapshot_with(Element(0, "button", "Save", None, (0, 0, 10, 10))))
+    loop, _, _ = make_loop(source, ["done"])
+    switch = KillSwitch()
+    loop.stop = switch
+    loop.decider = BlockingDecider()
+    threading.Timer(0.05, switch.stop).start()
+
+    result = loop.run("Get the document ready")
+
+    assert (result.ok, result.code) == (False, "stopped")
+    assert not returned.is_set()
+    release.set()
+
+
+def test_pause_during_completion_never_repeats_the_action() -> None:
+    switch = KillSwitch()
+
+    class PausingDecider:
+        completion_calls = 0
+
+        def decide(
+            self, state: dict, questions: dict[str, Any], **options: Any
+        ) -> Decision:
+            field = next(iter(questions))
+            if field == "action":
+                result = FieldResult("e0", {"e0": 1.0}, 1.0)
+            else:
+                self.completion_calls += 1
+                if self.completion_calls == 1:
+                    switch.pause()
+                    threading.Timer(0.05, switch.resume).start()
+                result = FieldResult("yes", {"yes": 1.0}, 1.0)
+            return Decision({field: result}, "fake", 0.0, False)
+
+    class ProvenExecutor:
+        step = 0
+        calls = 0
+
+        def run(self, command: object) -> StepResult:
+            self.calls += 1
+            return StepResult(True, "Clicked Save.", changed=True)
+
+    source = FakeElements(snapshot_with(Element(0, "button", "Save", None, (0, 0, 10, 10))))
+    loop, _, _ = make_loop(source, ["e0"])
+    executor = ProvenExecutor()
+    loop.stop = switch
+    loop.decider = PausingDecider()
+    loop.executor = executor  # type: ignore[assignment]
+
+    result = loop.run("Save the document")
+
+    assert result.ok
+    assert executor.calls == 1
+    assert loop.decider.completion_calls == 2  # type: ignore[attr-defined]

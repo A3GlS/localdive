@@ -13,7 +13,7 @@ else:
 
 
 def test_import() -> None:
-    assert localdive.__version__ == "0.1.1"
+    assert localdive.__version__ == "0.2.0"
 
 
 def test_cli_help() -> None:
@@ -25,7 +25,7 @@ def test_cli_help() -> None:
 def test_cli_version_option() -> None:
     result = CliRunner().invoke(app, ["--version"])
     assert result.exit_code == 0
-    assert result.stdout.strip() == "0.1.1"
+    assert result.stdout.strip() == "localdive 0.2.0"
 
 
 def test_every_command_has_one_line_help() -> None:
@@ -36,9 +36,9 @@ def test_every_command_has_one_line_help() -> None:
         (["point", "--help"], "Point at a screen element"),
         (["mcp", "--help"], "Run the MCP server"),
         (["setup", "--help"], "Recommend a profile"),
-        (["doctor", "--help"], "Check local runtimes"),
+        (["doctor", "--help"], "Use every part of localdive"),
         (["models", "list", "--help"], "List available profiles"),
-        (["models", "pull", "--help"], "Install and select"),
+        (["models", "pull", "--help"], "Install, select and check"),
         (["config", "path", "--help"], "Print the configuration file path"),
         (["config", "show", "--help"], "Print the effective configuration"),
         (["config", "edit", "--help"], "Open the configuration file"),
@@ -60,9 +60,12 @@ def test_dependency_markers_and_extras() -> None:
     for dependency in dependencies:
         if dependency.startswith("pyobjc-"):
             assert "sys_platform == 'darwin'" in dependency
-        if dependency.startswith("uiautomation"):
+        if dependency.startswith("comtypes"):
             assert "sys_platform == 'win32'" in dependency
+    # Newer releases have no wheel for Intel Macs, and compiling them fails without OpenSSL.
+    intel = "sys_platform == 'darwin' and platform_machine == 'x86_64'"
+    assert f"cryptography<49; {intel}" in dependencies
     for extra in ("voice", "ui", "macos", "windows"):
         assert set(extras[extra]) <= set(extras["all"])
-    assert set(extras["voice"]) == {"sherpa-onnx>=1.11", "sounddevice>=0.5"}
+    assert set(extras["voice"]) == {"sherpa-onnx>=2.0.4", "sounddevice>=0.5"}
     assert set(extras["ui"]) == {"PySide6>=6.7"}

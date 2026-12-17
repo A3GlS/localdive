@@ -1,15 +1,15 @@
-"""Microphone capture and playback through sounddevice (PortAudio).
+"""Microphone and speaker through sounddevice (PortAudio).
 
-sounddevice opens PortAudio when it is imported, which fails without an audio server
-(headless machines, CI, SSH). The import is deferred until audio is opened, so importing
-localdive never touches the audio hardware. A PortAudio failure surfaces as AudioError.
+sounddevice opens PortAudio when it is imported, which fails without an audio server (headless
+machines, CI, SSH). It is imported when audio is needed, so importing localdive never touches
+the audio hardware. Every failure is an AudioError that says what went wrong.
 """
 
 from __future__ import annotations
 
-import queue
 import threading
 import time
+from collections import deque
 from collections.abc import Callable
 from dataclasses import dataclass
 from types import ModuleType
@@ -18,48 +18,34 @@ import numpy as np
 
 SAMPLE_RATE = 16_000
 BLOCK = 512
-_POLL = 0.02
+_IDLE_SECONDS = 30.0
+"""The output stays open for the next reply, because the echo filter learns its delay. An output
+that never closes would keep laptops awake and headsets busy."""
+_DEAD_SECONDS = 3.0
+_POLL = 0.2
 
-_sd: ModuleType | None = None
-_SD_ERROR: BaseException | None = None
-_sd_loaded = False
+_devices = threading.RLock()
+"""Held while a device opens or the list of devices is read again."""
+_outputs: set[AudioPlayer] = set()
+"""Players with an open output stream."""
 
 
 class AudioError(RuntimeError):
     """Audio I/O is unavailable on this machine."""
 
 
-def _load_sounddevice() -> None:
-    """Import sounddevice once. Its import opens PortAudio, so it stays out of module import."""
-    global _sd, _SD_ERROR, _sd_loaded
-    if _sd_loaded:
-        return
-    _sd_loaded = True
+def _portaudio() -> ModuleType:
     try:
         import sounddevice
-    except Exception as exc:  # a missing library or a dead audio server
-        _sd = None
-        _SD_ERROR = exc
-    else:
-        _sd = sounddevice
-        _SD_ERROR = None
-
-
-def _portaudio() -> ModuleType:
-    _load_sounddevice()
-    if _sd is None:
-        raise AudioError(_audio_unavailable_text()) from _SD_ERROR
-    return _sd
-
-
-def _audio_unavailable_text() -> str:
-    if isinstance(_SD_ERROR, ImportError):
-        return (
+    except ImportError as exc:
+        raise AudioError(
             "audio is unavailable: sounddevice is not installed. "
             "Install localdive[voice] from source: "
             "https://github.com/EschatiaLabs/localdive#install"
-        )
-    return f"audio is unavailable: {_SD_ERROR}"
+        ) from exc
+    except Exception as exc:  # no PortAudio library or no audio server
+        raise AudioError(f"audio is unavailable: {exc}") from exc
+    return sounddevice
 
 
 @dataclass(frozen=True)
@@ -71,6 +57,21 @@ class Device:
     sample_rate: float
     host_api: str = "unknown"
     default_input: bool = False
+
+
+def refresh_devices() -> None:
+    """See devices that were plugged in since the start. PortAudio lists them only once.
+
+    Nothing happens while a reply plays, because this would cut it off.
+    """
+    with _devices:
+        if any(player._stream.active and not player._idle for player in _outputs):
+            return
+        for player in list(_outputs):
+            player._close_stream()
+        pa = _portaudio()
+        pa._terminate()
+        pa._initialize()
 
 
 def list_devices() -> list[Device]:
@@ -108,148 +109,157 @@ def measure_latency(device: int | None = None) -> float:
     return (time.monotonic() - started) * 1000.0
 
 
-class Recorder:
-    """Mono capture at a fixed sample rate.
+class Microphone:
+    """Hands mono float32 blocks at 16 kHz to ``on_block`` while it is open.
 
-    The stream stays open between takes so a take starts without device latency. Audio is only
-    kept while a take is active. ``on_chunk`` sees every block while the stream is open, which
-    is what the hands-free VAD needs.
+    ``on_block`` runs on the audio thread and must return at once.
+    """
+
+    def __init__(
+        self, on_block: Callable[[np.ndarray], None], device: int | str | None = None
+    ) -> None:
+        self.on_block = on_block
+        self.device = device
+        self._stream: object | None = None
+
+    def open(self) -> None:
+        with _devices:
+            if self._stream is not None:
+                return
+            try:
+                self._stream = _portaudio().InputStream(
+                    samplerate=SAMPLE_RATE,
+                    channels=1,
+                    dtype="float32",
+                    blocksize=BLOCK,
+                    device=self.device,
+                    callback=self._on_data,
+                )
+                self._stream.start()
+            except Exception as exc:
+                self.close()
+                raise AudioError(str(exc)) from exc
+
+    def close(self) -> None:
+        with _devices:
+            stream, self._stream = self._stream, None
+            if stream is not None:
+                stream.close()
+
+    def _on_data(self, indata: np.ndarray, frames: int, time_info: object, status: object) -> None:
+        self.on_block(np.array(indata[:, 0], dtype=np.float32))
+
+
+class AudioPlayer:
+    """Plays chunks in order and without gaps on an output device.
+
+    ``stop()`` is heard within one audio block. ``on_play`` gets every block that the device
+    takes and its sample rate, also the silent ones. It runs on the audio thread.
     """
 
     def __init__(
         self,
-        device: int | None = None,
-        *,
-        sample_rate: int = SAMPLE_RATE,
-        block: int = BLOCK,
-        max_seconds: float = 30.0,
+        device: int | str | None = None,
+        on_play: Callable[[np.ndarray, int], None] = lambda block, rate: None,
     ) -> None:
         self.device = device
-        self.sample_rate = sample_rate
-        self.block = block
-        self.max_seconds = max_seconds
-        self.on_chunk: Callable[[np.ndarray], None] | None = None
-        self._stream: object | None = None
-        self._chunks: list[np.ndarray] = []
-        self._count = 0
-        self._limit = int(max_seconds * sample_rate)
-        self._active = False
+        self._on_play = on_play
+        self._chunks: deque[np.ndarray] = deque()
         self._lock = threading.Lock()
-
-    @property
-    def active(self) -> bool:
-        return self._active
-
-    def open(self) -> None:
-        if self._stream is not None:
-            return
-        self._stream = _portaudio().InputStream(
-            samplerate=self.sample_rate,
-            channels=1,
-            dtype="float32",
-            blocksize=self.block,
-            device=self.device,
-            callback=self._on_data,
-        )
-        self._stream.start()
-
-    def close(self) -> None:
-        stream, self._stream = self._stream, None
-        if stream is not None:
-            stream.stop()
-            stream.close()
-        with self._lock:
-            self._active = False
-            self._chunks = []
-            self._count = 0
-
-    def start(self, max_seconds: float | None = None) -> None:
-        """Start a new take. Audio captured before this call is discarded."""
-        self.open()
-        with self._lock:
-            self._chunks = []
-            self._count = 0
-            self._limit = int((max_seconds or self.max_seconds) * self.sample_rate)
-            self._active = True
-
-    def stop(self) -> tuple[np.ndarray, int]:
-        """End the take and return its samples as float32 in [-1, 1]."""
-        with self._lock:
-            self._active = False
-            chunks, self._chunks = self._chunks, []
-        samples = np.concatenate(chunks) if chunks else np.zeros(0, dtype=np.float32)
-        return samples, self.sample_rate
-
-    def _on_data(self, indata: np.ndarray, frames: int, time_info: object, status: object) -> None:
-        block = np.asarray(indata, dtype=np.float32)[:, 0]
-        if self.on_chunk is not None:
-            self.on_chunk(block)
-        if not self._active:
-            return
-        with self._lock:
-            if not self._active or self._count >= self._limit:
-                return
-            self._chunks.append(block.copy())
-            self._count += block.size
-
-
-class AudioPlayer:
-    """Plays chunks in order on an output device.
-
-    ``stop()`` cuts the chunk that is playing within one poll interval, so speech can be
-    interrupted mid-sentence.
-    """
-
-    def __init__(self, device: int | None = None) -> None:
-        self.device = device
-        self._queue: queue.Queue[tuple[np.ndarray, int] | None] = queue.Queue()
+        self._ended = False
+        self._played = threading.Event()
         self._stopped = threading.Event()
-
-    @property
-    def stopped(self) -> bool:
-        return self._stopped.is_set()
+        self._stream: object | None = None
+        self._rate = 0
+        self._idle = 0
+        self._beat = 0.0
 
     def begin(self) -> None:
-        """Prepare a new utterance: drop stale chunks and clear the stop flag."""
-        while True:
-            try:
-                self._queue.get_nowait()
-            except queue.Empty:
-                break
+        """Prepare a new utterance."""
+        with self._lock:
+            self._chunks.clear()
+            self._ended = False
+        self._played.clear()
         self._stopped.clear()
 
     def enqueue(self, samples: np.ndarray, sample_rate: int) -> None:
-        self._queue.put((np.asarray(samples, dtype=np.float32), int(sample_rate)))
+        if self._stopped.is_set():
+            return
+        with self._lock:
+            self._chunks.append(np.asarray(samples, dtype=np.float32).reshape(-1))
+        self._open(int(sample_rate))
 
     def end(self) -> None:
-        """Mark the end of the utterance so drain() returns once everything has played."""
-        self._queue.put(None)
+        """No more chunks follow, so drain() returns once everything has played."""
+        with self._lock:
+            self._ended = True
+            if not self._chunks:
+                self._played.set()
 
     def stop(self) -> None:
         """Interrupt playback. Safe from any thread."""
         self._stopped.set()
+        with self._lock:
+            self._chunks.clear()
+        self._played.set()
 
-    def drain(self, should_stop: Callable[[], bool] | None = None) -> None:
-        """Play until end() or stop(). Blocks the calling thread."""
-        pa = _portaudio()
-        while not self._stopped.is_set():
+    def drain(self) -> None:
+        """Block until the user has heard everything or stop() was called."""
+        while not self._played.wait(_POLL):
+            if self._chunks and time.monotonic() - self._beat > _DEAD_SECONDS:
+                self.close()
+                raise AudioError("the speaker does not take any sound")
+        # The device still holds what was handed over last.
+        self._stopped.wait(getattr(self._stream, "latency", 0.0))
+
+    def close(self) -> None:
+        self.stop()
+        self._close_stream()
+
+    def _close_stream(self) -> None:
+        with _devices:
+            stream, self._stream = self._stream, None
+            if stream is not None:
+                _outputs.discard(self)
+                stream.close()
+
+    def _open(self, sample_rate: int) -> None:
+        with _devices:
+            if self._stream is not None and self._stream.active and sample_rate == self._rate:
+                return
+            self._close_stream()
+            self._rate, self._idle, self._beat = sample_rate, 0, time.monotonic()
             try:
-                item = self._queue.get(timeout=_POLL)
-            except queue.Empty:
-                if should_stop is not None and should_stop():
-                    return
-                continue
-            if item is None:
-                return
-            samples, rate = item
-            if samples.size == 0:
-                continue
-            pa.play(samples, samplerate=rate, device=self.device)
-            stream = pa.get_stream()
-            while stream is not None and stream.active:
-                if self._stopped.is_set():
-                    pa.stop()
-                    break
-                time.sleep(_POLL)
-            if self._stopped.is_set() or (should_stop is not None and should_stop()):
-                return
+                self._stream = _portaudio().OutputStream(
+                    samplerate=sample_rate,
+                    channels=1,
+                    dtype="float32",
+                    device=self.device,
+                    callback=self._fill,
+                )
+                _outputs.add(self)
+                self._stream.start()
+            except Exception as exc:
+                self.close()
+                raise AudioError(str(exc)) from exc
+
+    def _fill(self, outdata: np.ndarray, frames: int, time_info: object, status: object) -> None:
+        self._beat = time.monotonic()
+        outdata.fill(0)
+        filled = 0
+        with self._lock:
+            while filled < frames and self._chunks:
+                chunk = self._chunks[0]
+                part = chunk[: frames - filled]
+                outdata[filled : filled + part.size, 0] = part
+                filled += part.size
+                if part.size == chunk.size:
+                    self._chunks.popleft()
+                else:
+                    self._chunks[0] = chunk[part.size :]
+            if self._ended and not self._chunks:
+                self._played.set()
+        self._on_play(outdata[:, 0].copy(), self._rate)
+        self._idle = 0 if filled else self._idle + frames
+        if self._idle > _IDLE_SECONDS * self._rate:
+            raise _portaudio().CallbackStop

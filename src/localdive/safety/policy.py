@@ -1,64 +1,267 @@
+"""Which actions need a yes from the user, and which ones localdive leaves to the user.
+
+What counts is the control that gets pressed, not the title of the window or the text to type:
+"Back" in a window called "Order status" is harmless, and so is the todo "buy milk".
+"""
+
 import re
 from dataclasses import dataclass
-from typing import Any
+from typing import Any, Literal
 
-_RISK_WORDS = (
-    "send",
-    "submit",
-    "post",
-    "delete",
-    "discard",
-    "remove",
-    "erase",
-    "empty trash",
-    "pay",
-    "purchase",
-    "buy",
-    "transfer",
-    "install",
-    "uninstall",
-    "publish",
-    "order",
-    "checkout",
-)
-_TERMINAL_WORDS = (
-    "terminal",
-    "iterm",
-    "konsole",
-    "xterm",
-    "powershell",
-    "alacritty",
-    "wezterm",
-    "command prompt",
-)
-_KEY_ALIASES = {
-    "control": "ctrl",
-    "command": "cmd",
-    "option": "alt",
+from localdive.agent.targets import fold
+from localdive.perception.windows import Window
+
+Deed = Literal["press", "type", "keys", "open", "close"]
+
+_DELETE = "This can delete something for good."
+_SEND = "This sends something to other people."
+_PAY = "This can cost money."
+_INSTALL = "This installs or removes software."
+_QUIT = "This can close programs with unsaved work."
+_UNSAVED = "This can close work that is not saved."
+
+# What a button says that does it. Latin words stand without accents and match as whole words.
+# English, German, Spanish, French, Italian, Portuguese, Turkish, Swahili, then other scripts.
+_VERBS = {
+    _DELETE: r"""
+        delete|remove|erase|wipe|discard|empty (?:the )?(?:trash|bin|recycle bin)
+        |move to (?:the )?(?:trash|bin|recycle bin)|(?:don'?t|without|do not) sav(?:e|ing)
+        |clear (?:all|history|data|browsing data|everything)|factory reset
+        |format (?:disk|drive|volume|partition)
+        |loschen|entfernen|verwerfen|papierkorb leeren|nicht speichern|ohne (?:zu )?speichern
+        |in den papierkorb(?: verschieben)?
+        |eliminar|borrar|suprimir|descartar|vaciar (?:la )?papelera|no guardar|sin guardar
+        |supprimer|effacer|vider la corbeille|ne pas enregistrer|sans enregistrer|retirer
+        |elimina(?:re)?|cancella(?:re)?|rimuov(?:i|ere)|scarta(?:re)?|svuota(?: il)? cestino
+        |non salvare|senza salvare
+        |excluir|apagar|remover|esvaziar (?:a )?lixeira
+        |nao (?:salvar|guardar)|sem (?:salvar|guardar)
+        |sil|kaldir|cop(?: kutusunu)? bosalt|(?:cop kutusunu|geri donusum kutusunu) bosalt
+        |cop(?: kutusuna|e) tasi|kaydetme|kaydetmeden(?: kapat)?|degisiklikleri at
+        |futa|ondoa|usihifadhi
+        """,
+    _SEND: r"""
+        send|submit|publish|tweet|^post(?: (?:now|comment|reply|message|update|tweet|this|it))?$
+        |senden|absenden|abschicken|verschicken|posten|veroffentlichen|ubermitteln
+        |enviar|publicar|postear|postar|envoyer|publier|poster|soumettre
+        |invia(?:re)?|pubblica(?:re)?|gonder|yayinla|tuma|chapisha|wasilisha
+        """,
+    _PAY: r"""
+        pay|buy|purchase|donate|transfer|check ?out|place (?:your |the |my )?order|order now
+        |(?:complete|confirm|submit) (?:your |the |my )?(?:order|purchase|payment)|book now
+        |(?:be)?zahlen|kaufen|bestellen|uberweisen|spenden|jetzt buchen
+        |pagar|comprar|(?:realizar|hacer|confirmar|finalizar|fazer) (?:el |o )?(?:pedido|compra)
+        |transferir|donar|doar
+        |payer|acheter|(?:passer|valider|confirmer) (?:la |ma )?commande
+        |paga(?:re)?|acquista(?:re)?|compra(?:re)?|(?:effettua|conferma|invia)(?: l')? ?ordine
+        |ode|satin al|siparis(?:i)? (?:ver|onayla|tamamla)|odeme(?:yi)? (?:yap|onayla|tamamla)
+        |lipa|nunua|agiza sasa
+        """,
+    _INSTALL: r"""
+        (?:un)?install|(?:de)?installieren|(?:des)?instalar|(?:des)?installer
+        |(?:dis)?installa(?:re)?|kur|^yukle$|sakinisha|sanidua
+        """,
+    _QUIT: r"""
+        shut ?down|restart(?: now| (?:the )?computer)?$|reboot|log off
+        |herunterfahren|neu ?starten|apagar el equipo|reiniciar|eteindre|redemarrer
+        |arresta(?: il sistema)?|riavvia|desligar|bilgisayari kapat|yeniden baslat
+        """,
 }
-_CLOSE_SHORTCUTS = (
-    frozenset({"alt", "f4"}),
-    frozenset({"cmd", "q"}),
-    frozenset({"ctrl", "q"}),
-    frozenset({"mod", "q"}),
-    frozenset({"cmd", "w"}),
-    frozenset({"ctrl", "w"}),
-    frozenset({"mod", "w"}),
+_OTHER_SCRIPTS = {
+    _DELETE: (
+        "حذف|احذف|إزالة|امسح|إفراغ سلة|عدم الحفظ|हटा|मिटा|डिलीट|ट्रैश खाली|মুছ|সরান|ডিলিট"
+        "|削除(?!済|した|され)|消去|破棄|ゴミ箱を空|保存しない"
+        "|삭제(?!된)|제거(?!된)|지우기|휴지통 비우기|저장 안"
+        "|(?<!已)(?:删除|刪除)|移除|清空|抹掉|丢弃|捨棄|不保存|不儲存"
+    ),
+    _SEND: (
+        "إرسال|أرسل|نشر|انشر|भेज|पोस्ट कर|प्रकाशित कर|सबमिट|পাঠান|পোস্ট কর|প্রকাশ কর|জমা দিন"
+        "|送信(?!済|元|者|箱|履歴)|投稿(?:する)?$|公開する|보내기|전송|게시(?!판|물|글)|발행|제출"
+        "|(?<!已)(?:发送|發送|傳送)|发布|發佈|发表|發表|提交"
+    ),
+    _PAY: (
+        "ادفع|دفع|شراء|اشتر|تأكيد الطلب|إتمام الطلب|تحويل الأموال|भुगतान|खरीद|ख़रीद|ऑर्डर कर"
+        "|পেমেন্ট|পরিশোধ|কিনুন|অর্ডার কর"
+        "|購入(?!履歴|済)|支払[うい]|注文(?:する|を?確定)|振込|送金"
+        "|결제|구매(?! ?내역)|주문하기|송금|이체"
+        "|支付|付款|购买|購買|下单|下單|转账|轉帳|汇款|匯款"
+    ),
+    _INSTALL: "تثبيت|इंस्टॉल|ইনস্টল|インストール|설치|(?<!已)(?:安装|安裝)|卸载|卸載",
+    _QUIT: (
+        "إيقاف التشغيل|إعادة التشغيل|शट डाउन|रीस्टार्ट|শাট ডাউন|রিস্টার্ট|シャットダウン|再起動"
+        "|시스템 종료|다시 시작|关机|關機|重启|重新啟動"
+    ),
+}
+_RISKS = [
+    (reason, re.compile(rf"(?<![\w'])(?:{latin})(?![\w'])|{_OTHER_SCRIPTS[reason]}"))
+    for reason, words in _VERBS.items()
+    for latin in [re.sub(r"\s*\n\s*", "", words)]
+]
+#: Pressing one of these chooses something. Only buttons, links and menus do what they say.
+_CHOICES = {
+    "checkbox", "radio", "switch", "tab", "textbox", "combobox", "slider", "listitem", "treeitem"
+}  # fmt: skip
+_LINK_WORDS = 4  # a longer link is a headline, "How to delete your account"
+
+_SECRET = re.compile(
+    r"(?<!\w)(?:pass ?(?:word|code|phrase)|pin(?: code)?|cvv|cvc|card number|security code"
+    r"|(?:social security|iban|account) number|iban|passwor[dt]|kennwort|kartennummer"
+    r"|contrasena|clave|numero de tarjeta|mot de passe|numero de carte|parola|numero di carta"
+    r"|senha|palavra-passe|numero do cartao|sifre|kart numarasi|nenosiri)(?!\w)"
+    r"|كلمة المرور|पासवर्ड|পাসওয়ার্ড|パスワード|暗証番号|비밀번호|암호|密码|密碼"
 )
+_COMMANDS = re.compile(r"(?:^|\s)(?:sudo|rm\s+-[a-z]*r|mkfs|shutdown|reboot)(?:\s|$)", re.I)
+_PROGRAM = re.compile(r"\.(?:exe|msi|msix|bat|cmd|ps1|deb|rpm|run|appimage|dmg|pkg|sh)$", re.I)
+
+_TERMINALS = re.compile(
+    r"(?<!\w)(?:(?:[\w-]*[\s.-])?terminal|iterm2?|konsole|xterm|uxterm|urxvt|alacritty|kitty|wezterm"
+    r"|ghostty|tilix|terminator|powershell|command prompt|windows command processor|cmd)(?!\w)"
+)
+_MESSENGERS = re.compile(
+    r"(?<!\w)(?:g?mail|outlook|thunderbird|proton mail|spark|slack|discord|teams|telegram|whatsapp"
+    r"|signal|messages|messenger|skype|element|wechat|line|viber|zoom)(?!\w)"
+)
+# Dialogs of the system that ask for a permission, a password or an installation.
+_SYSTEM_APPS = re.compile(
+    r"^(?:usernotificationcenter|securityagent|universalaccessauthwarn|coreservicesuiagent"
+    r"|loginwindow|installer|consent.*|credential.*|windows.? installer|msiexec.*|setup/uninstall"
+    r"|.*polkit.*|.*policykit.*|lxpolkit|pinentry.*|gcr-prompter|gksu.*|kdesu.*|.*askpass)$"
+)
+_SYSTEM_TITLES = re.compile(
+    r"^(?:user account control|benutzerkontensteuerung|kullanici hesabi denetimi|windows security"
+    r"|windows-sicherheit|windows guvenligi|authenticat(?:e|ion required)|authentifizierung.*"
+    r"|kimlik dogrulama.*|.* (?:setup|installer|setup wizard|installationsassistent|kurulumu))$"
+)
+
+_KEY_ALIASES = {"control": "ctrl", "command": "cmd", "option": "alt"}
+_CLOSING = (
+    {"alt", "f4"}, {"cmd", "q"}, {"command", "q"}, {"mod", "q"}, {"ctrl", "q"},
+    {"cmd", "w"}, {"command", "w"}, {"mod", "w"}, {"ctrl", "w"},
+)  # fmt: skip
+_ENTER = {"enter", "return"}
 
 
 @dataclass(frozen=True)
 class PolicyDecision:
+    """forbidden means that only the user may do it, also when risky actions are allowed."""
+
     risky: bool
     confirmation_required: bool
     reason: str = ""
+    forbidden: bool = False
 
 
-def _contains_word(text: str, words: tuple[str, ...]) -> str | None:
-    for word in words:
-        if re.search(rf"(?<![a-z0-9]){re.escape(word)}(?![a-z0-9])", text, re.IGNORECASE):
-            return word
-    return None
+def press_risk(name: str, role: str = "") -> str:
+    """What pressing a control with this name can do, or nothing when it is harmless."""
+    plain = " ".join(fold(name).split())
+    if role in _CHOICES or (role == "link" and len(plain.split()) > _LINK_WORDS):
+        return ""
+    return next((reason for reason, verbs in _RISKS if verbs.search(plain)), "")
+
+
+def is_system_dialog(window: Window | None) -> bool:
+    if window is None:
+        return False
+    return bool(
+        _SYSTEM_APPS.match(fold(window.app).strip())
+        or _SYSTEM_TITLES.match(fold(window.title).strip())
+    )
+
+
+class SafetyPolicy:
+    def __init__(self, *, yolo: bool = False, dry_run: bool = False) -> None:
+        self.yolo = yolo
+        self.dry_run = dry_run
+
+    def judge(
+        self,
+        deed: Deed,
+        *,
+        name: str = "",
+        role: str = "",
+        text: str = "",
+        keys: tuple[str, ...] = (),
+        window: Window | None = None,
+    ) -> PolicyDecision:
+        """Judge what is about to happen.
+
+        name and role belong to the control that is pressed or typed into, or that has the focus
+        while keys are pressed. window is the one that gets the input.
+        """
+        if deed != "open" and is_system_dialog(window):
+            reason = "Only you may answer a system window that asks for a permission or a password."
+            return PolicyDecision(True, True, reason, forbidden=True)
+        raw_keys = keys if isinstance(keys, (list, tuple, set)) else ()
+        normalized_keys = {
+            _KEY_ALIASES.get(normalized, normalized)
+            for key in raw_keys
+            if (normalized := str(key).strip().lower())
+        }
+        reason = getattr(self, f"_{deed}")(name, role, text, normalized_keys, window)
+        return PolicyDecision(bool(reason), bool(reason) and not self.yolo, reason)
+
+    def _press(self, name: str, role: str, *_: Any) -> str:
+        return press_risk(name, role)
+
+    def _type(self, name: str, role: str, text: str, _: set[str], window: Window | None) -> str:
+        if _SECRET.search(fold(name)):
+            return "This types into a field for a password or a payment."
+        if _valid_card_number(text):
+            return "The text contains the number of a payment card."
+        if _COMMANDS.search(text):
+            return "The text is a command that changes the whole system."
+        if _in(_TERMINALS, window) or _TERMINALS.search(fold(name)):
+            return "This types into a terminal, where text can run as a command."
+        if "\n" in text and _in(_MESSENGERS, window):
+            return _SEND
+        return ""
+
+    def _keys(self, name: str, role: str, text: str, keys: set[str], window: Window | None) -> str:
+        if keys in _CLOSING:
+            return _UNSAVED
+        if _in(_TERMINALS, window):
+            return "Keys in a terminal can run a command."
+        if keys & _ENTER and _in(_MESSENGERS, window) and "search" not in fold(name):
+            return _SEND
+        if keys <= _ENTER | {"space"}:
+            return press_risk(name, role)
+        if "delete" in keys and role in {"listitem", "treeitem"}:
+            return _DELETE
+        return ""
+
+    def _open(self, name: str, *_: Any) -> str:
+        if _PROGRAM.search(name.strip()):
+            return "This starts a program or an installer from a file."
+        return press_risk(name)
+
+    def _close(self, name: str, role: str, text: str, _: set[str], window: Window | None) -> str:
+        title = window.title if window else ""
+        unsaved = re.match(r"[*•●]", title) or re.search(
+            r"(?:\*|\((?:unsaved|modified)\)| [-–] (?:edited|bearbeitet))$", title, re.I
+        )
+        return _UNSAVED if unsaved else ""
+
+    def evaluate(
+        self, action: str, arguments: dict[str, Any], window_title: str = ""
+    ) -> PolicyDecision:
+        """Judge a tool call of a model that names what it wants to use."""
+        target = str(arguments.get("target") or arguments.get("what") or "")
+        deed: dict[str, Deed] = {
+            "click": "press", "type_text": "type", "press_keys": "keys", "open": "open"
+        }  # fmt: skip
+        if action not in deed:
+            return PolicyDecision(False, False)
+        return self.judge(
+            deed[action],
+            name=target,
+            text=str(arguments.get("text") or ""),
+            keys=arguments.get("keys"),
+            window=Window(0, title=window_title),
+        )
+
+
+def _in(apps: re.Pattern[str], window: Window | None) -> bool:
+    return window is not None and bool(apps.search(fold(f"{window.app} | {window.title}")))
 
 
 def _valid_card_number(text: str) -> bool:
@@ -78,75 +281,3 @@ def _valid_card_number(text: str) -> bool:
         if total % 10 == 0:
             return True
     return False
-
-
-class SafetyPolicy:
-    def __init__(self, *, yolo: bool = False, dry_run: bool = False) -> None:
-        self.yolo = yolo
-        self.dry_run = dry_run
-
-    def evaluate(
-        self,
-        action: str,
-        arguments: dict[str, Any],
-        window_title: str = "",
-    ) -> PolicyDecision:
-        reason = self.risk_reason(action, arguments, window_title)
-        return PolicyDecision(
-            risky=reason is not None,
-            confirmation_required=reason is not None and not self.yolo,
-            reason=reason or "",
-        )
-
-    def risk_reason(
-        self,
-        action: str,
-        arguments: dict[str, Any],
-        window_title: str = "",
-    ) -> str | None:
-        text = " ".join(
-            str(value)
-            for value in (
-                arguments.get("target", ""),
-                arguments.get("from_target", ""),
-                arguments.get("to_target", ""),
-                arguments.get("text", ""),
-                arguments.get("what", ""),
-                window_title,
-            )
-        )
-        word = _contains_word(text, _RISK_WORDS)
-        if word is not None:
-            return f"This action may {word} data or start an external transaction."
-
-        if _contains_word(text, ("password", "passcode", "passphrase", "card number", "cvv")):
-            return "This action involves authentication or payment credentials."
-        if _valid_card_number(str(arguments.get("text", ""))):
-            return "The typed text contains a payment card number."
-
-        target_and_window = f"{arguments.get('target', '')} {window_title}"
-        if action in {"type_text", "press_keys"} and _contains_word(
-            target_and_window, _TERMINAL_WORDS
-        ):
-            return "Typing or pressing keys in a terminal can execute commands."
-        if action == "type_text" and re.search(
-            r"(?:^|\s)(?:sudo|rm\s+-[a-z]*r|mkfs|shutdown|reboot)(?:\s|$)",
-            str(arguments.get("text", "")),
-            re.IGNORECASE,
-        ):
-            return "The typed text contains a command with system-wide effects."
-
-        raw_keys = arguments.get("keys")
-        if isinstance(raw_keys, (list, tuple, set)):
-            keys = {
-                _KEY_ALIASES.get(normalized, normalized)
-                for key in raw_keys
-                if (normalized := str(key).strip().lower())
-            }
-            if keys in _CLOSE_SHORTCUTS:
-                return "This shortcut can close work without saving it."
-        if "close" in text.lower() and re.search(
-            r"(?:unsaved|\*|modified|without saving)", text, re.IGNORECASE
-        ):
-            return "This action can close work without saving it."
-        return None

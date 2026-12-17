@@ -4,6 +4,57 @@ All notable changes to localdive are recorded here. The format follows [Keep a C
 
 ## [Unreleased]
 
+## [0.2.0] - 2026-12-17
+
+### Added
+
+- `localdive doctor` uses every part the way a task does and tells `OK`, `FIX`, `NOTE` and `NOT CHECKED` apart. It asks each model a real question, reads the front window, moves the mouse by a pixel, names the app that needs a macOS permission, and shows how long the models take to load and to answer. `--quick` leaves the models out.
+- `localdive setup --yes` and `localdive models pull` download only what is missing, show the progress, and prove at the end that the models work.
+- `localdive models pull voice` downloads the speech models.
+- `--verbose` shows every decision, how a control was found and the seconds per model call. `localdive logs` prints the last run for a bug report.
+- MCP tools describe every argument, report progress, can be cancelled, and answer errors with a reason and a fix.
+- Plain desktop commands in seven languages can run without a language model and verify each action.
+- Voice sessions listen, act and reply together, accept follow-ups, and support stop, clear, restart, yes and no in every overlay language.
+- Global shortcuts register with Windows, macOS and X11 and move to a free default when another application has claimed one.
+- Window discovery can list, choose and activate windows on Windows, macOS and X11.
+
+### Changed
+
+- Failed commands end with an exit code that tells the reason, from `3` for a target that was not found to `130` for a stop. See [the list](docs/cli.md#when-something-fails).
+- `localdive doctor` ends with exit code `1` when something needs a fix.
+- Changing the profile keeps your hotkeys and other settings. Before, the whole file was replaced.
+- A computer with 16 GB of memory gets the `balanced` profile, and a graphics card with 24 GB gets `max`. Systems report slightly less than that, so both got a smaller one.
+- The Hermes plugin starts the MCP server in place of native tools and needs Hermes Agent 1.0.0 or newer. Its tools are now called `mcp__localdive__click` and so on.
+- `localdive mcp --http` accepts only `127.0.0.1`, `localhost` and `::1`.
+- A risky action over MCP needs an explicit yes from the person. An accepted but empty answer counts as no.
+- The voice extra needs sherpa-onnx 2.0.4 or newer.
+- Decision models use the selected brain runtime and now work with Ollama, LM Studio, llama.cpp, mlx-vlm, vLLM and custom endpoints.
+- Model discovery asks servers concurrently and distinguishes llama.cpp from mlx-vlm.
+- Visual grounding starts with the active window and uses a larger image when the window is small.
+- The overlay and tray show the global text shortcut that is actually active.
+
+### Fixed
+
+- Intel Macs install a ready-made cryptography package and need no Rust compiler.
+- `localdive up --no-voice` starts without the speech models (#59).
+- The npm launcher runs on systems with an older Python, names the command that installs uv on your system, and passes Ctrl+C on only once.
+- The decision planner rechecks completion after a successful action before asking another question (#81).
+- Both planners verify completed actions and preserve the reason when an action fails (#82).
+- Typed characters and shortcuts reach X11 applications through the X server, including with Caps Lock (#83).
+- The text shortcut opens a folded overlay instead of hiding it on the first press (#84).
+- Windows accessibility initializes UI Automation correctly and reads the active window (#61).
+- Empty model answers are reported instead of being treated as valid replies.
+- Model loops can be interrupted without leaving a request or confirmation running.
+- Voice echo filtering learns the first spoken reply without dropping new speech.
+- On macOS, typed text and shortcuts reach the front app (#95).
+- On macOS, a key press with no visible effect is reported as unverified, so a run no longer claims a result it could not see (#96).
+- On macOS, a control that is missing from accessibility is found with the vision model (#97).
+- On macOS, a combo box change counts as done once the new state shows (#98).
+- Close shortcuts written with aliases such as control or option, or with spaces around a key, now ask for confirmation (#99).
+- Closing and minimizing windows use native system actions and preserve control state.
+- llama.cpp startup reports that its model is still loading instead of reporting a missing server.
+- Dict-form deciders inherit the matching catalog prompt and calibration while keeping explicit overrides.
+
 ## [0.1.1] - 2026-12-17
 
 ### Added
@@ -60,3 +111,8 @@ All notable changes to localdive are recorded here. The format follows [Keep a C
 
 - `point` and Show me tasks open a temporary pointer when `localdive up` is absent. Headless runs print the coordinates, target box and a hint about starting the overlay.
 - Qt import and startup failures print one warning with an install hint. `do` and `point` continue without the overlay, `up` exits cleanly, and `doctor` reports the failure.
+
+[Unreleased]: https://github.com/EschatiaLabs/localdive/compare/v0.2.0...HEAD
+[0.2.0]: https://github.com/EschatiaLabs/localdive/compare/v0.1.1...v0.2.0
+[0.1.1]: https://github.com/EschatiaLabs/localdive/compare/v0.1.0...v0.1.1
+[0.1.0]: https://github.com/EschatiaLabs/localdive/releases/tag/v0.1.0

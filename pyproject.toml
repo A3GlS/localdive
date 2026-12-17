@@ -4,7 +4,7 @@ build-backend = "hatchling.build"
 
 [project]
 name = "localdive"
-version = "0.1.1"
+version = "0.2.0"
 description = "The fully local, free and open source alternative to OpenAI Skydive: audio computer use for Mac, Windows and Linux with local voice, Deixis, decision and language models."
 dynamic = ["readme"]
 license = "Apache-2.0"
@@ -53,19 +53,23 @@ dependencies = [
   "tomli-w>=1.0",
   "tomli>=2.0; python_version < '3.11'",
   "mcp>=1.30,<2",
+  # The last release with a wheel for Intel Macs. mcp needs it only for signed logins, and
+  # localdive never loads it, so the advisories fixed in 49 and 50 do not apply here.
+  "cryptography<49; sys_platform == 'darwin' and platform_machine == 'x86_64'",
   "numpy>=1.26",
   "pyobjc-framework-Cocoa>=10.0; sys_platform == 'darwin'",
   "pyobjc-framework-Quartz>=10.0; sys_platform == 'darwin'",
   "pyobjc-framework-ApplicationServices>=10.0; sys_platform == 'darwin'",
-  "uiautomation>=2.0; sys_platform == 'win32'",
+  "comtypes>=1.4; sys_platform == 'win32'",
+  "jeepney>=0.9; sys_platform == 'linux'",
 ]
 
 [project.optional-dependencies]
-voice = ["sherpa-onnx>=1.11", "sounddevice>=0.5"]
+voice = ["sherpa-onnx>=2.0.4", "sounddevice>=0.5"]
 voxcpm = ["voxcpm>=2.0.3"]
 ui = ["PySide6>=6.7"]
 a11y = [
-  "comtypes>=1.2; sys_platform == 'win32'",
+  "comtypes>=1.4; sys_platform == 'win32'",
   "pyobjc-framework-ApplicationServices>=10.0; sys_platform == 'darwin'",
 ]
 macos = [
@@ -73,20 +77,29 @@ macos = [
   "pyobjc-framework-Quartz>=10.0; sys_platform == 'darwin'",
   "pyobjc-framework-ApplicationServices>=10.0; sys_platform == 'darwin'",
 ]
-windows = ["uiautomation>=2.0; sys_platform == 'win32'"]
+windows = ["comtypes>=1.4; sys_platform == 'win32'"]
 all = [
-  "sherpa-onnx>=1.11",
+  "sherpa-onnx>=2.0.4",
   "sounddevice>=0.5",
   "PySide6>=6.7",
   "pyobjc-framework-Cocoa>=10.0; sys_platform == 'darwin'",
   "pyobjc-framework-Quartz>=10.0; sys_platform == 'darwin'",
   "pyobjc-framework-ApplicationServices>=10.0; sys_platform == 'darwin'",
-  "uiautomation>=2.0; sys_platform == 'win32'",
-  "comtypes>=1.2; sys_platform == 'win32'",
+  "comtypes>=1.4; sys_platform == 'win32'",
 ]
 
 [dependency-groups]
-dev = ["pytest>=8.0", "pytest-qt>=4.4", "ruff>=0.8", "mypy>=1.13"]
+dev = [
+  "pytest>=8.0",
+  "pytest-qt>=4.4",
+  "ruff>=0.8",
+  "mypy>=1.13",
+  # Linux backend unit tests are collected on every supported platform.
+  "jeepney>=0.9",
+  "python-xlib>=0.33",
+  # Reads Calculator in the desktop tests.
+  "uiautomation>=2.0; sys_platform == 'win32'",
+]
 
 [project.urls]
 Homepage = "https://localdive.mertkayacs.com"
@@ -119,6 +132,12 @@ replacement = '](https://github.com/EschatiaLabs/localdive/blob/main/\1)'
 pattern = '(src|srcset)="(?!https?://)([^"]+)"'
 replacement = '\1="https://raw.githubusercontent.com/EschatiaLabs/localdive/main/\2"'
 
+[tool.uv]
+# voxcpm 2.0.3 asks for datasets below 4 and imports it only to train. Older releases have open
+# security advisories (datasets before 5.0.1, fsspec before 2026.6.0). The lock file would also
+# give Linux the older cryptography that only Intel Macs need.
+override-dependencies = ["datasets>=5.0.1", "fsspec>=2026.6.0", "cryptography>=50"]
+
 [tool.ruff]
 target-version = "py310"
 line-length = 100
@@ -128,9 +147,11 @@ src = ["src", "tests"]
 select = ["E", "F", "I", "UP", "B", "SIM"]
 
 [tool.pytest.ini_options]
-testpaths = ["tests"]
+testpaths = ["tests", "integrations/tests"]
 addopts = "--strict-markers -p no:pytest-qt"
 markers = ["integration: tests that use a real desktop"]
+# A test that hangs prints every thread's stack instead of stalling CI without a trace.
+faulthandler_timeout = 120
 
 [tool.mypy]
 python_version = "3.10"

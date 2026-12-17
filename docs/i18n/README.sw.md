@@ -82,8 +82,6 @@ Ili kuendelea kutumia amri ya `localdive`, isakinishe kwa mfumo mzima:
 npm install -g localdive
 ```
 
-`npx localdive` na `npm install -g localdive` zinahitaji toleo la npm la localdive. Hadi litakapochapishwa, tumia amri za Homebrew, Scoop, uv au pipx hapa chini.
-
 ### macOS
 
 ```sh
@@ -437,7 +435,7 @@ Ukitumia endpoints za ndani, picha za skrini, sauti na prompts hubaki kwenye kom
 
 ### Claude au Hermes wanaweza kuitumia?
 
-Ndiyo. Claude Desktop, Claude Code na Hermes Agent wanaweza kuunganisha kupitia MCP. Hermes Agent pia ina plugin asili yenye zana 12. Soma [MCP](../mcp.md) na [Hermes](../hermes.md).
+Ndiyo. Claude Desktop, Claude Code na Hermes Agent wanaweza kuunganisha kupitia MCP. Hermes Agent pia ina plugin yenye zana 12. Soma [MCP](../mcp.md) na [Hermes](../hermes.md).
 
 ### Inatofautianaje na Clicky?
 

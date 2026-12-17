@@ -1,0 +1,9 @@
+{
+  "$schema": "https://agent-plugins.org/schemas/1.0.0/plugin.schema.json",
+  "name": "localdive",
+  "version": "0.2.0",
+  "description": "localdive in Hermes Agent: see the screen, point, click, type, speak and listen with models on your own machine.",
+  "license": "Apache-2.0",
+  "homepage": "https://github.com/EschatiaLabs/localdive",
+  "extensions": {"com.nousresearch.hermes": {"servers": {"localdive": {"timeout": 1800}}}}
+}

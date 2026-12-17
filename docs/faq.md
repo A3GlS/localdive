@@ -40,7 +40,7 @@ After the application, Ollama models and required voice assets are downloaded, l
 
 ## Can Claude, Codex, OpenCode or Hermes use localdive?
 
-Yes. They can start localdive as a local MCP server. Claude Desktop, Cursor, VS Code, Windsurf, Zed, Goose, Continue and LM Studio also have snippets indexed in [docs/integrations](integrations/README.md). Hermes Agent has an additional native plugin documented in [hermes](hermes.md).
+Yes. They can start localdive as a local MCP server. Claude Desktop, Cursor, VS Code, Windsurf, Zed, Goose, Continue and LM Studio also have snippets indexed in [docs/integrations](integrations/README.md). Hermes Agent also has a plugin, documented in [hermes](hermes.md).
 
 ## How is localdive different from Clicky?
 

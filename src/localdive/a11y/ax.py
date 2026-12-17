@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import re
 import time
 from collections.abc import Callable
 from typing import Any
@@ -10,11 +11,13 @@ from localdive.a11y.base import (
     AX_ROLES,
     TraversalBudget,
     clean_name,
+    clip,
     keep_element,
     map_box,
     normalize_role,
 )
 from localdive.a11y.types import Element, Snapshot
+from localdive.perception.windows import Window, WindowSource, make_windows
 
 _CHECKED_ROLES = {"checkbox", "radio", "switch"}
 _VALUE_ROLES = {"combobox", "slider", "textbox"}
@@ -24,114 +27,99 @@ _PERMISSION_NOTE = (
 )
 
 
-def _load_ax() -> tuple[Any, Any]:
-    from AppKit import NSWorkspace
-    from ApplicationServices import (  # type: ignore[attr-defined]
-        AXIsProcessTrusted,
-        AXUIElementCopyAttributeValue,
-        AXUIElementCreateApplication,
-        AXValueGetValue,
-        kAXValueTypeCGPoint,
-        kAXValueTypeCGSize,
-    )
+def _load_ax() -> Any:
+    import ApplicationServices
 
-    services = {
-        "AXIsProcessTrusted": AXIsProcessTrusted,
-        "AXUIElementCopyAttributeValue": AXUIElementCopyAttributeValue,
-        "AXUIElementCreateApplication": AXUIElementCreateApplication,
-        "AXValueGetValue": AXValueGetValue,
-        "kAXValueTypeCGPoint": kAXValueTypeCGPoint,
-        "kAXValueTypeCGSize": kAXValueTypeCGSize,
-    }
-    return NSWorkspace, services
+    return ApplicationServices
+
+
+def _window_id(element: Any) -> int:
+    from localdive.perception.macos import window_id
+
+    return window_id(element)
 
 
 class AxSource:
-    """Read the frontmost application's focused accessibility window."""
+    """Read the accessibility tree of one window."""
 
     def __init__(
         self,
-        workspace: Any | None = None,
-        services: Any | None = None,
+        windows: WindowSource | None = None,
         *,
-        origin: tuple[int, int] = (0, 0),
-        scale: float = 1.0,
         clock: Callable[[], float] | None = None,
     ) -> None:
-        if workspace is None or services is None:
-            workspace, services = _load_ax()
-        self._workspace = workspace
-        self._services = services
-        self._origin = origin
-        self._scale = scale
+        self._services = _load_ax()
+        self._windows = windows or make_windows()
         self._clock = clock or time.monotonic
 
-    def snapshot(self, max_elements: int = 200, timeout_s: float = 1.5) -> Snapshot:
+    def snapshot(
+        self,
+        max_elements: int = 200,
+        timeout_s: float = 1.5,
+        window: Window | None = None,
+    ) -> Snapshot:
+        if not self._services.AXIsProcessTrusted():
+            return Snapshot(app="", window="", elements=(), source="none", note=_PERMISSION_NOTE)
+        window = window or self._windows.target()
+        if window is None:
+            return Snapshot(app="", window="", elements=(), source="ax", note="no window is open")
         try:
-            if not self._call("AXIsProcessTrusted"):
-                return Snapshot(
-                    app="", window="", elements=(), source="none", note=_PERMISSION_NOTE
-                )
-            application = self._workspace.sharedWorkspace().frontmostApplication()
-            if application is None:
-                return Snapshot(
-                    app="", window="", elements=(), source="ax", note="no frontmost application"
-                )
-            app_name = clean_name(application.localizedName())
-            ax_application = self._call(
-                "AXUIElementCreateApplication", application.processIdentifier()
-            )
-            window = self._attribute(ax_application, "AXFocusedWindow")
-            if window is None:
-                return Snapshot(
-                    app=app_name,
-                    window="",
-                    elements=(),
-                    source="ax",
-                    note="no focused accessibility window",
-                )
-            window_name = clean_name(self._attribute(window, "AXTitle"))
             budget = TraversalBudget(max_elements, timeout_s, self._clock)
-            elements, note = self._walk(window, budget)
+            root = self._root(window)
+            if root is None:
+                elements, note = [], "the window has no accessibility information"
+            else:
+                elements, note = self._walk(root, budget, window.box)
         except Exception as exc:
-            return Snapshot(
-                app="",
-                window="",
-                elements=(),
-                source="ax",
-                note=f"Accessibility snapshot failed: {exc}",
-            )
+            elements, note = [], f"Accessibility snapshot failed: {exc}"
         if not elements and not note:
             note = "no actionable elements"
         return Snapshot(
-            app=app_name,
-            window=window_name,
+            app=window.app,
+            window=clean_name(window.title),
             elements=tuple(elements),
             source="ax",
             note=note,
         )
 
-    def _call(self, name: str, *args: Any) -> Any:
-        if isinstance(self._services, dict):
-            return self._services[name](*args)
-        return getattr(self._services, name)(*args)
+    def _root(self, window: Window) -> Any:
+        application = self._services.AXUIElementCreateApplication(window.pid)
+        for element in self._attribute(application, "AXWindows") or []:
+            if _window_id(element) == window.id:
+                return element
+        return self._attribute(application, "AXFocusedWindow")
 
     def _attribute(self, element: Any, name: str) -> Any:
-        error, value = self._call("AXUIElementCopyAttributeValue", element, name, None)
+        error, value = self._services.AXUIElementCopyAttributeValue(element, name, None)
         return value if error == 0 else None
 
-    def _walk(self, window: Any, budget: TraversalBudget) -> tuple[list[Element], str]:
+    def _walk(
+        self,
+        window: Any,
+        budget: TraversalBudget,
+        area: tuple[int, int, int, int],
+    ) -> tuple[list[Element], str]:
         elements: list[Element] = []
-        stack = [window]
+        stack = [(window, area)]
         partial = False
         while stack:
-            node = stack.pop()
+            node, area = stack.pop()
             if not budget.visit():
                 break
-            children = self._attribute(node, "AXChildren") or []
-            stack.extend(reversed(children))
             try:
-                element = self._element(node, len(elements))
+                box = self._box(node)
+            except Exception:
+                box = None
+                partial = True
+            inside = clip(box, area) if box is not None else area
+            children = self._attribute(node, "AXChildren") or []
+            child_areas = self._child_areas(children, inside)
+            stack.extend(
+                (child, child_area)
+                for child, child_area in reversed(list(zip(children, child_areas, strict=True)))
+            )
+            try:
+                element = self._element(node, len(elements), box, area)
             except Exception:
                 partial = True
                 continue
@@ -140,7 +128,62 @@ class AxSource:
         note = budget.note or ("some accessibility nodes could not be read" if partial else "")
         return elements, note
 
-    def _element(self, node: Any, element_id: int) -> Element | None:
+    def _child_areas(
+        self,
+        children: list[Any],
+        area: tuple[int, int, int, int],
+    ) -> list[tuple[int, int, int, int]]:
+        """Use a vertical scrollbar to find the viewport of its aligned sibling content."""
+        boxes = []
+        for child in children:
+            try:
+                boxes.append(self._box(child))
+            except Exception:
+                boxes.append(None)
+        areas = [area] * len(children)
+        for bar_index, (child, bar) in enumerate(zip(children, boxes, strict=True)):
+            if (
+                self._attribute(child, "AXRole") != "AXScrollBar"
+                or bar is None
+                or bar[3] <= bar[2]
+            ):
+                continue
+            anchors = [
+                box
+                for index, box in enumerate(boxes)
+                if index != bar_index
+                and box is not None
+                and box[0] + box[2] <= bar[0]
+                and box[1] < bar[1] + bar[3]
+                and bar[1] < box[1] + box[3]
+            ]
+            if not anchors:
+                continue
+            left = min(box[0] for box in anchors)
+            right = max(box[0] + box[2] for box in anchors)
+            viewport = clip(area, (area[0], bar[1], bar[0] + bar[2] - area[0], bar[3]))
+            for index, box in enumerate(boxes):
+                if (
+                    box is not None
+                    and box[0] < right
+                    and left < box[0] + box[2]
+                    and box[0] + box[2] <= bar[0]
+                ):
+                    areas[index] = viewport
+        return areas
+
+    def _box(self, node: Any) -> tuple[int, int, int, int] | None:
+        position = self._value_ref(self._attribute(node, "AXPosition"), "kAXValueTypeCGPoint")
+        size = self._value_ref(self._attribute(node, "AXSize"), "kAXValueTypeCGSize")
+        return None if position is None or size is None else map_box((*position, *size))
+
+    def _element(
+        self,
+        node: Any,
+        element_id: int,
+        box: tuple[int, int, int, int] | None,
+        area: tuple[int, int, int, int],
+    ) -> Element | None:
         role = normalize_role(
             self._attribute(node, "AXRole"),
             AX_ROLES,
@@ -148,24 +191,21 @@ class AxSource:
         )
         enabled = bool(self._attribute(node, "AXEnabled"))
         focused = bool(self._attribute(node, "AXFocused"))
-        position = self._value_ref(self._attribute(node, "AXPosition"), "kAXValueTypeCGPoint")
-        size = self._value_ref(self._attribute(node, "AXSize"), "kAXValueTypeCGSize")
-        if position is None or size is None:
+        if box is None:
             return None
-        box = map_box((*position, *size), self._origin, self._scale)
         visible = self._attribute(node, "AXVisible")
+        shown = not bool(self._attribute(node, "AXHidden"))
+        shown = shown and (visible is None or bool(visible))
+        seen = clip(box, area)
+        shown = shown and seen[2] >= min(4, box[2]) and seen[3] >= min(4, box[3])
         if not keep_element(
             role,
             box,
-            enabled=enabled,
+            enabled=True,
             focused=focused,
-            offscreen=bool(self._attribute(node, "AXHidden")),
-            visible=True if visible is None else bool(visible),
         ):
             return None
-        name = clean_name(self._attribute(node, "AXTitle"))
-        if not name:
-            name = clean_name(self._attribute(node, "AXDescription"))
+        name = self._name(node)
         raw_value = self._attribute(node, "AXValue")
         value = str(raw_value) if role in _VALUE_ROLES and raw_value is not None else None
         checked = self._checked(raw_value) if role in _CHECKED_ROLES else None
@@ -178,13 +218,38 @@ class AxSource:
             enabled=enabled,
             focused=focused,
             checked=checked,
+            visible=shown,
         )
+
+    def _name(self, node: Any) -> str:
+        title = clean_name(self._attribute(node, "AXTitle"))
+        title_element = self._attribute(node, "AXTitleUIElement")
+        label = ""
+        if title_element is not None:
+            label = clean_name(
+                self._attribute(title_element, "AXValue")
+                or self._attribute(title_element, "AXTitle")
+            )
+        for value in (
+            title,
+            label,
+            clean_name(self._attribute(node, "AXDescription")),
+            clean_name(self._attribute(node, "AXHelp")),
+            clean_name(self._attribute(node, "AXPlaceholderValue")),
+        ):
+            if value:
+                return value
+        subrole = clean_name(self._attribute(node, "AXSubrole"))
+        words = re.sub(r"(?<=[a-z0-9])(?=[A-Z])", " ", subrole.removeprefix("AX"))
+        return words.lower()
 
     def _value_ref(self, value: Any, value_type: str) -> tuple[float, float] | None:
         if value is None:
             return None
         if not isinstance(value, tuple | list):
-            result = self._call("AXValueGetValue", value, self._constant(value_type), None)
+            result = self._services.AXValueGetValue(
+                value, getattr(self._services, value_type), None
+            )
             if not isinstance(result, tuple) or len(result) != 2 or not result[0]:
                 return None
             value = result[1]
@@ -195,11 +260,6 @@ class AxSource:
         if first is not None:
             return float(first), float(value.height)
         return float(value[0]), float(value[1])
-
-    def _constant(self, name: str) -> Any:
-        if isinstance(self._services, dict):
-            return self._services[name]
-        return getattr(self._services, name)
 
     @staticmethod
     def _checked(value: Any) -> bool | None:

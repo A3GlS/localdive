@@ -1,23 +1,38 @@
-"""Shared normalization, filtering, and traversal limits."""
+"""What the accessibility sources share: roles, names, labels and the snapshot itself."""
 
 from __future__ import annotations
 
+import math
 import re
-from collections.abc import Callable
+import time
+from collections.abc import Callable, Iterable, Iterator
+from dataclasses import dataclass, field, replace
 from typing import Any
 
-from localdive.a11y.types import Snapshot
+from localdive.a11y.types import Element, Snapshot
+from localdive.perception.windows import Window, WindowSource, make_windows
+
+Box = tuple[int, int, int, int]
+ANYWHERE = (-(10**6), -(10**6), 2 * 10**6, 2 * 10**6)
+_NO_WINDOW = "no window is open"
+#: Without a name these say nothing. A field or a button can still be found by its place.
+_NAMED_ONLY = {"text", "menuitem", "listitem", "treeitem"}
 
 ATSPI_ROLES: dict[Any, str] = {
     "button": "button",
     "pushbutton": "button",
-    "togglebutton": "switch",
+    "togglebutton": "button",
+    "pushbuttonmenu": "button",
+    "tablecolumnheader": "button",
     "switch": "switch",
     "hyperlink": "link",
     "link": "link",
+    "menu": "menuitem",
     "menuitem": "menuitem",
     "checkmenuitem": "checkbox",
     "radiomenuitem": "radio",
+    "menuitemradio": "radio",
+    "menuitemcheckbox": "checkbox",
     "pagetab": "tab",
     "tab": "tab",
     "checkbox": "checkbox",
@@ -25,13 +40,25 @@ ATSPI_ROLES: dict[Any, str] = {
     "radio": "radio",
     "entry": "textbox",
     "text": "textbox",
+    "textbox": "textbox",
+    "searchbox": "textbox",
+    "autocomplete": "textbox",
+    "dateeditor": "textbox",
+    "terminal": "textbox",
+    "documenttext": "textbox",
     "passwordtext": "textbox",
     "combobox": "combobox",
+    "icon": "listitem",
     "listitem": "listitem",
+    "tablecell": "listitem",
     "treeitem": "treeitem",
     "slider": "slider",
-    "scrollbar": "slider",
     "spinbutton": "slider",
+    "label": "text",
+    "static": "text",
+    "heading": "text",
+    "caption": "text",
+    "statusbar": "text",
 }
 
 UIA_ROLES: dict[Any, str] = {
@@ -123,6 +150,177 @@ def normalize_role(role: object, table: dict[Any, str], subrole: object = None) 
     return "other"
 
 
+@dataclass(eq=False)
+class Node:
+    """One object of an accessibility tree. area is the part of the screen where it can show."""
+
+    element: Element = Element(0, "other", "", None, (0, 0, 0, 0))
+    area: Box = ANYWHERE
+    #: A piece of the text of its parent.
+    piece: bool = False
+    children: list[Any] = field(default_factory=list)
+
+    def texts(self) -> Iterator[str]:
+        """Yield the texts inside, which name a button or a row that has no name itself."""
+        for child in self.children:
+            if child.element.role == "text":
+                yield child.element.name
+            else:
+                yield from child.texts()
+
+
+def clip(box: Box, area: Box) -> Box:
+    """Return the part of box inside area. Its width or height is 0 when there is none."""
+    left, top = max(box[0], area[0]), max(box[1], area[1])
+    right = min(box[0] + box[2], area[0] + area[2])
+    bottom = min(box[1] + box[3], area[1] + area[3])
+    return left, top, max(0, right - left), max(0, bottom - top)
+
+
+def flatten(node: Node, owner: Element | None = None) -> Iterator[Element]:
+    """Yield what a tree holds in the order of the app, each thing once."""
+    element = node.element
+    if element.role != "other" or element.focused:
+        element = _seen(_named(element, node), node.area)
+        if owner is None or not _repeats(element, owner, node.piece):
+            yield element
+            if element.role not in {"other", "tab"}:
+                owner = element
+    for child in node.children:
+        yield from flatten(child, owner)
+
+
+def _named(element: Element, node: Node) -> Element:
+    if element.name or element.role in {"textbox", "combobox", "slider", "other"}:
+        return element
+    texts = list(dict.fromkeys(filter(None, node.texts())))
+    if texts and element.role in {"listitem", "treeitem"}:
+        # The first column of a row is what people call it.
+        rest = clean_name(" ".join(texts[1:]))
+        return replace(element, name=texts[0], description=element.description or rest)
+    return replace(element, name=clean_name(" ".join(texts)) or element.description)
+
+
+def _seen(element: Element, area: Box) -> Element:
+    """Cut the box of a control to the part that can be clicked, or mark it as out of sight."""
+    seen = clip(element.box, area)
+    if not element.visible or any(seen[side] < min(4, element.box[side]) for side in (2, 3)):
+        return replace(element, visible=False)
+    return replace(element, box=seen)
+
+
+def _repeats(element: Element, owner: Element, piece: bool) -> bool:
+    """Tell whether something belongs to the control around it: its text, or the same once more."""
+    if element.role == "text":
+        return owner.role != "text" or piece
+    return element.name == owner.name and math.dist(element.center, owner.center) < 8
+
+
+def name_fields(elements: list[Element]) -> list[Element]:
+    """Name fields that have no name by the text beside or above them, as a person would."""
+    return [
+        replace(element, name=_label(element, elements))
+        if element.role in {"textbox", "combobox", "slider"} and not element.name
+        else element
+        for element in elements
+    ]
+
+
+def _label(field: Element, elements: list[Element]) -> str:
+    x, y, width, height = field.box
+    beside, above = [], []
+    for other in elements:
+        left, top, wide, high = other.box
+        if other is field or not other.visible:
+            continue
+        if abs(top + high / 2 - y - height / 2) < max(height, high) / 2:
+            beside.append((x - left - wide, other))
+        elif left < x + width and left + wide > x:
+            above.append((y - top - high, other))
+    # With another control in between, the text belongs to that one. A sentence is no label.
+    for near, furthest in ((beside, 100), (above, 30)):
+        gap, other = min((pair for pair in near if pair[0] >= -5), default=(0, field), key=_gap)
+        if other.role == "text" and gap <= furthest and len(other.name) <= 40:
+            return other.name.rstrip(" :*")
+    return ""
+
+
+def _gap(pair: tuple[int, Element]) -> int:
+    return pair[0]
+
+
+def arrange(elements: Iterable[Element], limit: int) -> tuple[list[Element], str]:
+    """Number what the user sees, in the order of the app, then what is out of sight."""
+    kept = name_fields(
+        [
+            element
+            for element in elements
+            if element.box[2] > 0
+            and element.box[3] > 0
+            and (element.role != "other" or element.focused)
+            and (element.name or element.role not in _NAMED_ONLY and element.visible)
+        ]
+    )
+    visible = [
+        element
+        for element in kept
+        if element.visible and (element.role == "text" or element.enabled)
+    ]
+    disabled = [
+        element
+        for element in kept
+        if element.role != "text" and element.visible and not element.enabled
+    ]
+    hidden = [element for element in kept if element.role != "text" and not element.visible]
+    ordered = [*visible, *disabled, *hidden]
+    note = f"the first {limit} of {len(ordered)} elements" if len(ordered) > limit else ""
+    return [
+        replace(element, id=number) for number, element in enumerate(ordered[:limit])
+    ], note
+
+
+class TreeSource:
+    """Reads the controls of one window from the accessibility tree of the platform."""
+
+    name = ""
+
+    def __init__(
+        self,
+        windows: WindowSource | None = None,
+        *,
+        clock: Callable[[], float] = time.monotonic,
+    ) -> None:
+        self._windows = windows or make_windows()
+        self._clock = clock
+
+    def read(self, window: Window, deadline: float) -> tuple[list[Element], str]:
+        """Return controls and texts in reading order and what went wrong."""
+        raise NotImplementedError
+
+    def snapshot(
+        self,
+        max_elements: int = 200,
+        timeout_s: float = 1.5,
+        window: Window | None = None,
+    ) -> Snapshot:
+        window = window or self._windows.target()
+        if window is None:
+            # Where windows cannot be listed at all, the source says why.
+            return Snapshot("", "", (), self.name, getattr(self._windows, "note", _NO_WINDOW))
+        try:
+            found, note = self.read(window, self._clock() + timeout_s)
+            elements, cut = arrange(found, max_elements)
+        except Exception as exc:
+            elements, note, cut = [], f"The controls of this window cannot be read: {exc}", ""
+        return Snapshot(
+            app=window.app,
+            window=clean_name(window.title),
+            elements=tuple(elements),
+            source=self.name,
+            note=note or cut or ("" if elements else "no controls found"),
+        )
+
+
 def map_box(
     box: tuple[float, float, float, float],
     origin: tuple[int, int] = (0, 0),
@@ -198,5 +396,10 @@ class NullSource:
     def __init__(self, note: str) -> None:
         self.note = note
 
-    def snapshot(self, max_elements: int = 200, timeout_s: float = 1.5) -> Snapshot:
+    def snapshot(
+        self,
+        max_elements: int = 200,
+        timeout_s: float = 1.5,
+        window: Window | None = None,
+    ) -> Snapshot:
         return Snapshot(app="", window="", elements=(), source="none", note=self.note)

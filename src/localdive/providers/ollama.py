@@ -1,12 +1,219 @@
 import json
-from collections.abc import Callable
+import time
+from collections.abc import Callable, Iterator
+from contextlib import contextmanager
 from typing import Any
 
 import httpx
 
-from localdive.providers.openai_compat import ProviderError
+from localdive.interfaces import BrainReply
+from localdive.providers.openai_compat import (
+    CONNECT_TIMEOUT,
+    ModelEvent,
+    ProviderError,
+    error_text,
+    model_error,
+    parse_tool_call,
+    request_errors,
+    strip_reasoning,
+    token_table,
+)
 
 ProgressCallback = Callable[[dict[str, Any]], None]
+
+KEEP_ALIVE = "30m"
+
+
+def _native_messages(messages: list[dict]) -> list[dict[str, Any]]:
+    """Convert OpenAI style messages: images, tool arguments and tool names differ."""
+    names: dict[str, str] = {}
+    converted: list[dict[str, Any]] = []
+    for message in messages:
+        content = message.get("content") or ""
+        item: dict[str, Any] = {"role": message["role"], "content": content}
+        if isinstance(content, list):
+            item["content"] = "\n".join(p["text"] for p in content if p["type"] == "text")
+            item["images"] = [
+                p["image_url"]["url"].partition(",")[2] for p in content if p["type"] == "image_url"
+            ]
+        for call in message.get("tool_calls") or []:
+            name, arguments = parse_tool_call(call)
+            names[str(call.get("id"))] = name
+            item.setdefault("tool_calls", []).append(
+                {"function": {"name": name, "arguments": arguments}}
+            )
+        if message["role"] == "tool":
+            item["tool_name"] = names.get(str(message.get("tool_call_id")), "")
+        converted.append(item)
+    return converted
+
+
+class OllamaBrain:
+    """One model on Ollama's own API, the only one that takes a context size and think."""
+
+    def __init__(
+        self,
+        base_url: str,
+        model: str,
+        *,
+        role: str = "brain",
+        vision: bool = True,
+        context: int = 8192,
+        timeout: float = 60.0,
+        load_timeout: float = 600.0,
+        on_event: ModelEvent | None = None,
+        transport: httpx.BaseTransport | None = None,
+    ) -> None:
+        self.base_url = base_url.rstrip("/").removesuffix("/v1")
+        self.model = model
+        self.role = role
+        self.vision = vision
+        self.context = context
+        self.timeout = timeout
+        self.load_timeout = load_timeout
+        self._on_event = on_event
+        self._client = httpx.Client(
+            timeout=httpx.Timeout(timeout, connect=CONNECT_TIMEOUT), transport=transport
+        )
+
+    def load(self) -> float:
+        """Load the model if it is not in memory with this context. Returns the seconds it took."""
+        name = self.model if ":" in self.model else f"{self.model}:latest"
+        with self._errors("checking its loaded models", self.timeout):
+            response = self._client.get(f"{self.base_url}/api/ps")
+            response.raise_for_status()
+            for entry in response.json()["models"]:
+                # Servers before 0.10 do not report the context, so trust that it fits.
+                if entry["name"] == name and entry.get("context_length") in (None, self.context):
+                    return 0.0
+        self._emit("loading")
+        started = time.monotonic()
+        limit = httpx.Timeout(self.load_timeout, connect=CONNECT_TIMEOUT)
+        with self._errors(f"loading {self.model}", self.load_timeout):
+            response = self._client.post(
+                f"{self.base_url}/api/chat", json=self._payload([], None), timeout=limit
+            )
+            response.raise_for_status()
+        seconds = time.monotonic() - started
+        self._emit("ready", seconds)
+        return seconds
+
+    def step(
+        self,
+        messages: list[dict],
+        tools: list[dict],
+        *,
+        schema: dict[str, Any] | None = None,
+        max_tokens: int | None = None,
+    ) -> BrainReply:
+        self.load()
+        payload = self._payload(_native_messages(messages), max_tokens)
+        if tools:
+            payload["tools"] = tools
+        if schema is not None:
+            payload["format"] = schema
+        started = time.monotonic()
+        with self._errors(f"waiting for {self.model} to answer", self.timeout):
+            response = self._client.post(f"{self.base_url}/api/chat", json=payload)
+            response.raise_for_status()
+            data = response.json()
+            message = data["message"]
+            content = strip_reasoning(message.get("content") or "")
+            if schema is not None:
+                json.loads(content)
+        self._emit("call", time.monotonic() - started)
+        return BrainReply(
+            content=content or None, tool_calls=message.get("tool_calls") or [], raw=data
+        )
+
+    def first_token(self, prompt: list[dict] | str) -> dict[str, float]:
+        """Log probabilities of the 20 likeliest first tokens. A string is sent as it is."""
+        self.load()
+        payload = self._payload([], 1)
+        if isinstance(prompt, str):
+            del payload["messages"]
+            payload.update(prompt=prompt, raw=True)
+        else:
+            payload["messages"] = _native_messages(prompt)
+        path = "generate" if isinstance(prompt, str) else "chat"
+        payload.update(logprobs=True, top_logprobs=20)
+        started = time.monotonic()
+        with self._errors(f"waiting for {self.model} to answer", self.timeout):
+            response = self._client.post(f"{self.base_url}/api/{path}", json=payload)
+            response.raise_for_status()
+            table = token_table(response.json().get("logprobs"))
+        self._emit("call", time.monotonic() - started)
+        return table
+
+    def stream(self, messages: list[dict], tools: list[dict]) -> Iterator[str]:
+        """Yield the text of the answer while it is written."""
+        self.load()
+        payload = {**self._payload(_native_messages(messages), None), "stream": True}
+        if tools:
+            payload["tools"] = tools
+        started = time.monotonic()
+        with (
+            self._errors(f"waiting for {self.model} to answer", self.timeout),
+            self._client.stream("POST", f"{self.base_url}/api/chat", json=payload) as response,
+        ):
+            if response.is_error:
+                response.read()
+            response.raise_for_status()
+            for line in response.iter_lines():
+                data = json.loads(line)
+                if data.get("error"):
+                    raise ProviderError(f"{self.model} stopped with an error: {data['error']}")
+                if content := data["message"].get("content"):
+                    yield content
+        self._emit("call", time.monotonic() - started)
+
+    def _payload(self, messages: list[dict[str, Any]], max_tokens: int | None) -> dict[str, Any]:
+        return {
+            "model": self.model,
+            "messages": messages,
+            "stream": False,
+            "think": False,
+            "keep_alive": KEEP_ALIVE,
+            "truncate": False,
+            "options": {
+                "temperature": 0,
+                "num_ctx": self.context,
+                "num_predict": max_tokens or 1024,
+            },
+        }
+
+    def _emit(self, phase: str, seconds: float = 0.0) -> None:
+        if self._on_event is not None:
+            self._on_event(
+                {"role": self.role, "model": self.model, "phase": phase, "seconds": seconds}
+            )
+
+    @contextmanager
+    def _errors(self, doing: str, limit: float) -> Iterator[None]:
+        with request_errors(f"Ollama at {self.base_url}", doing, limit):
+            try:
+                yield
+            except httpx.HTTPStatusError as exc:
+                raise self._status_error(exc.response) from exc
+
+    def _status_error(self, response: httpx.Response) -> ProviderError:
+        detail = error_text(response)
+        if response.status_code == 404 and "model" in detail.lower():
+            return ProviderError(
+                f"The model {self.model} is not installed in Ollama.",
+                "missing",
+                f"Run 'ollama pull {self.model}'.",
+            )
+        if response.status_code == 404:
+            return ProviderError(
+                f"The server at {self.base_url} is not Ollama.",
+                "unreachable",
+                "Set base_url to the Ollama address, or set runtime to the server you use.",
+            )
+        return model_error(detail, self.model, self.role, f"HTTP {response.status_code}")
+
+    def close(self) -> None:
+        self._client.close()
 
 
 class OllamaClient:

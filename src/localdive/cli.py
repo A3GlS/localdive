@@ -9,22 +9,43 @@ import subprocess
 import sys
 import threading
 import time
-from collections.abc import Callable
-from dataclasses import dataclass
+from collections.abc import Callable, Iterator
+from contextlib import contextmanager, suppress
 from typing import Any, TextIO
 
 import typer
 
 from localdive import __version__, api
+from localdive.agent.result import ConfirmationUnavailable
 from localdive.config import (
     available_profiles,
     config_path,
     load_config,
     profile_config,
+    resolve_decider,
     save_config,
 )
+from localdive.doctor import Check, prove, prove_models
+from localdive.install import (
+    NoRuntime,
+    keep_settings,
+    models_of,
+    plan,
+    recommend_profile,
+    too_large,
+)
 from localdive.interfaces import Point
+from localdive.linux_session import NO_DESKTOP
+from localdive.providers import OllamaClient, ProviderError
 from localdive.providers.detect import detect_runtimes
+from localdive.report import (
+    describe_error,
+    failure,
+    log_path,
+    logged_run,
+    print_events,
+    use_safe_output,
+)
 from localdive.session.autostart import AutostartManager
 from localdive.session.instance import InstanceControl, notify_instance
 
@@ -112,13 +133,16 @@ def up(
             on_stop=stop_existing,
         )
     except OSError as error:
-        typer.echo(f"Could not start instance control: {error}")
+        typer.echo(describe_error(error), err=True)
         raise typer.Exit(1) from None
     if not owned:
         typer.echo("localdive is already running; brought its bar forward.")
         return
 
     try:
+        # An old login entry must not keep localdive from starting.
+        with suppress(OSError):
+            _autostart_manager().refresh()
         config = load_config()
         if listen is not None:
             config["listen"]["mode"] = listen
@@ -135,6 +159,7 @@ def up(
                 config,
                 listen_mode=str(config["listen"]["mode"]),
                 reply_voice=voice,
+                can_ask=False,
             )
             run_headless(session, stop_requested=stop_requested)
             return
@@ -151,18 +176,11 @@ def up(
             _warn_qt(error)
             raise typer.Exit(1) from None
 
-        try:
-            run_up(config)
-        except Exception as error:
-            if isinstance(error, RuntimeError) and "voice models are missing:" in str(error):
-                typer.echo(str(error))
-                raise typer.Exit(1) from None
-            _warn_qt(error)
-            raise typer.Exit(1) from None
+        run_up(config)
     except typer.Exit:
         raise
     except Exception as error:
-        typer.echo(str(error))
+        typer.echo(describe_error(error), err=True)
         raise typer.Exit(1) from None
     finally:
         control.close()
@@ -179,7 +197,7 @@ def root(
     ),
 ) -> None:
     if show_version:
-        typer.echo(__version__)
+        version()
         raise typer.Exit
     if ctx.invoked_subcommand is None:
         up()
@@ -187,9 +205,15 @@ def root(
 
 @app.command("up")
 def up_command(
-    headless: bool = typer.Option(False, "--headless"),
-    listen: str | None = typer.Option(None, "--listen"),
-    voice: bool | None = typer.Option(None, "--voice/--no-voice"),
+    headless: bool = typer.Option(
+        False, "--headless", help="No overlay. Print every event as one JSON line."
+    ),
+    listen: str | None = typer.Option(
+        None, "--listen", help="Microphone: always, push_to_talk or off."
+    ),
+    voice: bool | None = typer.Option(
+        None, "--voice/--no-voice", help="Speak the replies aloud, or only show them."
+    ),
 ) -> None:
     """Start the overlay, voice input, and hotkeys."""
     up(headless=headless, listen=listen, voice=voice)
@@ -210,7 +234,7 @@ def autostart_enable() -> None:
     try:
         path = _autostart_manager().enable()
     except (OSError, RuntimeError) as error:
-        typer.echo(str(error))
+        typer.echo(describe_error(error), err=True)
         raise typer.Exit(1) from None
     location = f" at {path}" if path is not None else ""
     typer.echo(f"Autostart enabled{location}.")
@@ -222,7 +246,7 @@ def autostart_disable() -> None:
     try:
         _autostart_manager().disable()
     except (OSError, RuntimeError) as error:
-        typer.echo(str(error))
+        typer.echo(describe_error(error), err=True)
         raise typer.Exit(1) from None
     typer.echo("Autostart disabled.")
 
@@ -233,16 +257,38 @@ def autostart_status() -> None:
     try:
         enabled = _autostart_manager().status()
     except (OSError, RuntimeError) as error:
-        typer.echo(str(error))
+        typer.echo(describe_error(error), err=True)
         raise typer.Exit(1) from None
     typer.echo("enabled" if enabled else "disabled")
+
+
+# Scripts rely on these numbers. docs/cli.md lists them.
+EXIT_CODES = {
+    "not_found": 3,
+    "unverified": 4,
+    "needs_user": 5,
+    "declined": 6,
+    "model_error": 7,
+    "limit": 8,
+    "stopped": 130,
+}
 
 
 def _exit_with_error(result: dict[str, Any]) -> None:
     if result.get("ok"):
         return
-    typer.echo(str(result.get("error", "The command failed")))
-    raise typer.Exit(1)
+    for line in failure(result):
+        typer.echo(line, err=True)
+    raise typer.Exit(EXIT_CODES.get(str(result.get("code")), 1))
+
+
+@contextmanager
+def _stop_on_interrupt() -> Iterator[None]:
+    try:
+        yield
+    except KeyboardInterrupt:
+        typer.echo("Stopped with Ctrl+C.", err=True)
+        raise typer.Exit(EXIT_CODES["stopped"]) from None
 
 
 TEMPORARY_POINTER_SECONDS = 3.0
@@ -261,10 +307,6 @@ def _qt_application() -> Any:
     return QApplication.instance() or QApplication([])
 
 
-def _qt_detail(error: Exception) -> str:
-    return " ".join(str(error).split()) or type(error).__name__
-
-
 def _qt_fix(detail: str) -> str:
     if "No module named" in detail and "PySide6" in detail:
         return f"Install localdive[ui] from source: {_INSTALL_URL}"
@@ -277,7 +319,7 @@ def _qt_fix(detail: str) -> str:
 
 
 def _warn_qt(error: Exception) -> None:
-    detail = _qt_detail(error)
+    detail = describe_error(error)
     typer.echo(f"Warning: Qt is unavailable: {detail} Fix: {_qt_fix(detail)}")
 
 
@@ -333,7 +375,7 @@ class _TemporaryOverlay:
         pass
 
     def ask_confirm(self, prompt: str) -> bool:
-        return typer.confirm(prompt, default=False)
+        return _ask_terminal(prompt)
 
     def close(self, linger: bool = True) -> None:
         if self.failed:
@@ -383,128 +425,131 @@ def _echo_target_box(box: Any) -> None:
         typer.echo(f"Target box: {tuple(box)}")
 
 
-def _attach_live_log(runtime: api.Runtime) -> None:
-    def step(**data: Any) -> None:
-        typer.echo(f"Step {data['step']}/{data['max_steps']}")
-
-    def action(**data: Any) -> None:
-        if data["status"] in {"planned", "done", "denied", "error", "failed"}:
-            typer.echo(f"{data['action']}: {data['status']}")
-
-    def point(**data: Any) -> None:
-        located = data["point"]
-        if located.found:
-            typer.echo(f"Grounded {data['target']} at {located.x},{located.y}")
-            _echo_target_box(located.box)
-
-    runtime.bus.on("step", step)
-    runtime.bus.on("action", action)
-    runtime.bus.on("point", point)
+def _ask_terminal(prompt: str) -> bool:
+    try:
+        return input(f"{prompt} [y/N]: ").strip().lower() in {"y", "yes"}
+    except (EOFError, RuntimeError, OSError):
+        typer.echo()
+        raise ConfirmationUnavailable(
+            f"No terminal is connected to answer this question: {prompt}"
+        ) from None
 
 
 def _terminal_confirm(prompt: str) -> bool:
     runtime = api._get_runtime()
     if runtime.overlay is not None:
         return runtime.overlay.ask_confirm(prompt)
-    return typer.confirm(prompt, default=False)
+    return _ask_terminal(prompt)
+
+
+_VERBOSE = typer.Option(
+    False,
+    "--verbose",
+    "-v",
+    help="Show the plan, every decision, how a control was found, and the time per model call.",
+)
+
+
+def _run_task(
+    request: str,
+    mode: str,
+    config: dict[str, Any],
+    *,
+    verbose: bool,
+    linger: bool,
+) -> bool:
+    """Run one request with live output. Returns whether a pointer could be drawn."""
+    api.configure(config)
+    runtime = api._get_runtime()
+    print_events(runtime.bus, typer.echo, verbose=verbose)
+    said: list[str] = []
+    runtime.bus.on("say", lambda **data: said.append(str(data.get("text"))))
+    had_overlay = runtime.overlay is not None
+    temporary = None if had_overlay else _attach_temporary_overlay(runtime)
+    finished = False
+    try:
+        with _stop_on_interrupt(), api._with_task_confirmer(_terminal_confirm):
+            result = api.run_task(request, mode=mode, max_steps=int(config.get("max_steps", 25)))
+        _exit_with_error(result)
+        summary = str(result.get("summary") or "Done")
+        if summary not in said:
+            typer.echo(summary)
+        finished = True
+    finally:
+        if temporary is not None:
+            _detach_temporary_overlay(runtime, temporary, linger=linger and finished)
+    return had_overlay or (temporary is not None and not temporary.failed)
+
+
+def _task_config(
+    profile: str | None, decider: str | None, dry_run: bool, yolo: bool
+) -> dict[str, Any]:
+    config = profile_config(profile) if profile else load_config()
+    if decider is not None:
+        if not decider.strip():
+            raise typer.BadParameter("decider cannot be empty")
+        config["decider"] = decider.strip()
+    config["dry_run"] = dry_run
+    config["yolo"] = yolo
+    return config
 
 
 @app.command()
 def do(
     task: str,
-    show: bool = typer.Option(False, "--show"),
-    dry_run: bool = typer.Option(False, "--dry-run"),
-    yolo: bool = typer.Option(False, "--yolo"),
-    profile: str | None = typer.Option(None, "--profile"),
+    show: bool = typer.Option(False, "--show", help="Point at what to use and do not click."),
+    dry_run: bool = typer.Option(False, "--dry-run", help="Say what would happen. No input."),
+    yolo: bool = typer.Option(False, "--yolo", help="Do risky actions without asking."),
+    profile: str | None = typer.Option(None, "--profile", help="Use this model profile once."),
     planner: str | None = typer.Option(None, "--planner", help="Planner: decision or llm."),
     decider: str | None = typer.Option(None, "--decider", help="Catalog name or raw Ollama tag."),
+    verbose: bool = _VERBOSE,
 ) -> None:
     """Carry out a task or guide you with live step logs."""
-    config = profile_config(profile) if profile else load_config()
+    config = _task_config(profile, decider, dry_run, yolo)
     if planner is not None:
         if planner not in {"decision", "llm"}:
             raise typer.BadParameter("planner must be decision or llm")
         config["planner"] = planner
-    if decider is not None:
-        if not decider.strip():
-            raise typer.BadParameter("decider cannot be empty")
-        config["decider"] = decider.strip()
-    config["dry_run"] = dry_run
-    config["yolo"] = yolo
-    api.configure(config)
-    runtime = api._get_runtime()
-    _attach_live_log(runtime)
-    had_overlay = runtime.overlay is not None
-    temporary = _attach_temporary_overlay(runtime) if not had_overlay else None
-    try:
-        with api._with_task_confirmer(_terminal_confirm):
-            result = api.run_task(
-                task,
-                mode="show" if show else "do",
-                max_steps=int(config.get("max_steps", 25)),
-            )
-        _exit_with_error(result)
-        typer.echo(str(result.get("summary", "Done")))
-        if show and not had_overlay and (temporary is None or temporary.failed):
-            typer.echo(HEADLESS_POINTER_HINT)
-    finally:
-        if temporary is not None:
-            _detach_temporary_overlay(runtime, temporary, linger=show)
+    drawn = _run_task(task, "show" if show else "do", config, verbose=verbose, linger=show)
+    if show and not drawn:
+        typer.echo(HEADLESS_POINTER_HINT)
 
 
 @app.command()
 def run(
     request: str,
-    dry_run: bool = typer.Option(False, "--dry-run"),
-    yolo: bool = typer.Option(False, "--yolo"),
-    profile: str | None = typer.Option(None, "--profile"),
+    dry_run: bool = typer.Option(False, "--dry-run", help="Say what would happen. No input."),
+    yolo: bool = typer.Option(False, "--yolo", help="Do risky actions without asking."),
+    profile: str | None = typer.Option(None, "--profile", help="Use this model profile once."),
     decider: str | None = typer.Option(None, "--decider", help="Catalog name or raw Ollama tag."),
+    verbose: bool = _VERBOSE,
 ) -> None:
     """Route a request to act, show, answer, or ask."""
-    config = profile_config(profile) if profile else load_config()
-    if decider is not None:
-        if not decider.strip():
-            raise typer.BadParameter("decider cannot be empty")
-        config["decider"] = decider.strip()
-    config["dry_run"] = dry_run
-    config["yolo"] = yolo
-    api.configure(config)
-    runtime = api._get_runtime()
-    _attach_live_log(runtime)
-    temporary = _attach_temporary_overlay(runtime)
-    try:
-        with api._with_task_confirmer(_terminal_confirm):
-            result = api.run_task(
-                request,
-                mode="auto",
-                max_steps=int(config.get("max_steps", 25)),
-            )
-        _exit_with_error(result)
-        typer.echo(str(result.get("summary", "Done")))
-    finally:
-        if temporary is not None:
-            _detach_temporary_overlay(runtime, temporary, linger=True)
+    config = _task_config(profile, decider, dry_run, yolo)
+    _run_task(request, "auto", config, verbose=verbose, linger=True)
 
 
 @app.command()
 def point(
     what: str,
-    dry_run: bool = typer.Option(False, "--dry-run"),
-    yolo: bool = typer.Option(False, "--yolo"),
-    profile: str | None = typer.Option(None, "--profile"),
+    dry_run: bool = typer.Option(False, "--dry-run", help="Say what would happen. No input."),
+    yolo: bool = typer.Option(False, "--yolo", help="Do risky actions without asking."),
+    profile: str | None = typer.Option(None, "--profile", help="Use this model profile once."),
+    verbose: bool = _VERBOSE,
 ) -> None:
     """Point at a screen element without clicking it."""
-    config = profile_config(profile) if profile else load_config()
-    config["dry_run"] = dry_run
-    config["yolo"] = yolo
+    config = _task_config(profile, None, dry_run, yolo)
     api.configure(config)
     runtime = api._get_runtime()
-    _attach_live_log(runtime)
+    print_events(runtime.bus, typer.echo, verbose=verbose)
     had_overlay = runtime.overlay is not None
     temporary = _attach_temporary_overlay(runtime) if not had_overlay else None
+    finished = False
     try:
         typer.echo(f"Locating {what}")
-        result = api.locate(what)
+        with _stop_on_interrupt(), logged_run(runtime.bus, f"point at {what}", config):
+            result = api.locate(what)
         _exit_with_error(result)
         box = result.get("box")
         located = Point(
@@ -519,20 +564,40 @@ def point(
         _echo_target_box(located.box)
         if not had_overlay and (temporary is None or temporary.failed):
             typer.echo(HEADLESS_POINTER_HINT)
+        finished = True
     finally:
         if temporary is not None:
-            _detach_temporary_overlay(runtime, temporary, linger=True)
+            _detach_temporary_overlay(runtime, temporary, linger=finished)
+
+
+@app.command()
+def logs() -> None:
+    """Print the last run for a bug report. Typed text is left out."""
+    try:
+        typer.echo(log_path().read_text(encoding="utf-8"), nl=False)
+    except FileNotFoundError:
+        typer.echo('Nothing has been run yet. Try: localdive do "Click the Back button"')
+        raise typer.Exit(1) from None
 
 
 @app.command()
 def mcp(
-    http: str | None = typer.Option(None, "--http"),
-    allow_risky: bool = typer.Option(False, "--allow-risky"),
+    http: str | None = typer.Option(
+        None, "--http", help="Serve HTTP on this loopback address, for example 127.0.0.1:8765."
+    ),
+    allow_risky: bool = typer.Option(
+        False, "--allow-risky", help="Do risky actions without asking."
+    ),
 ) -> None:
     """Run the MCP server on stdio or loopback HTTP."""
     from localdive.mcp_server import main
 
-    main(http, allow_risky)
+    try:
+        main(http, allow_risky)
+    except ValueError as error:
+        raise typer.BadParameter(str(error), param_hint="--http") from None
+    except KeyboardInterrupt:
+        raise typer.Exit(EXIT_CODES["stopped"]) from None
 
 
 def system_ram_gb() -> float:
@@ -581,63 +646,102 @@ def gpu_memory_gb() -> float:
         return 0.0
 
 
-def recommend_profile(ram_gb: float, gpu_gb: float = 0.0, apple_silicon: bool = False) -> str:
-    if gpu_gb >= 24 or (apple_silicon and ram_gb >= 32):
-        return "max"
-    if ram_gb < 16:
-        return "tiny"
-    return "balanced"
+def _computer() -> tuple[float, float, bool]:
+    apple = sys.platform == "darwin" and platform.machine() == "arm64"
+    return system_ram_gb(), gpu_memory_gb(), apple
 
 
-def _profile_models(profile: str) -> list[str]:
-    config = profile_config(profile)
-    return list(dict.fromkeys([config["brain"]["model"], config["eyes"]["model"]]))
-
-
-def _pull_models(profile: str) -> None:
-    executable = shutil.which("ollama")
-    if executable is None:
-        typer.echo("Ollama is missing. Install it, then run this command again.")
+def _install(profile: str, *, whole: bool) -> None:
+    """Download what is missing, save the profile, and prove that the models work."""
+    try:
+        chosen = plan(profile, detect_runtimes())
+    except ValueError as error:
+        raise typer.BadParameter(str(error), param_hint="PROFILE") from None
+    except NoRuntime as error:
+        typer.echo(f"{error}\n  Fix: {error.fix}", err=True)
+        raise typer.Exit(1) from None
+    if chosen.loading:
+        typer.echo(chosen.loading, err=True)
         raise typer.Exit(1)
-    for model in _profile_models(profile):
-        typer.echo(f"Running ollama pull {model}")
-        result = subprocess.run([executable, "pull", model], check=False)
-        if result.returncode:
-            raise typer.Exit(result.returncode)
+    if chosen.missing and not chosen.pulls:
+        typer.echo(
+            f"{chosen.server.runtime} does not have every model of {profile}.\n  Fix: {chosen.fix}",
+            err=True,
+        )
+        raise typer.Exit(1)
+    with OllamaClient(chosen.server.base_url.removesuffix("/v1")) as client:
+        for model in chosen.missing:
+            try:
+                client.pull(model, _show_download(model))
+            except ProviderError as error:
+                typer.echo(f"Failed: {describe_error(error)}", err=True)
+                typer.echo("  Fix: Run the command again. It goes on where it stopped.", err=True)
+                raise typer.Exit(1) from None
+    aside = keep_settings(chosen.config)
+    if aside is not None:
+        typer.echo(f"The old configuration could not be read. It is now {aside}")
+    typer.echo(f"Saved {profile} on {chosen.server.runtime} in {save_config(chosen.config)}")
+    if whole:
+        _report(doctor_checks())
+        return
+    runtime = api.Runtime(load_config())
+    print_events(runtime.bus, typer.echo)
+    _report(prove_models(runtime))
+
+
+def _show_download(model: str) -> Callable[[dict[str, Any]], None]:
+    shown: dict[str, int] = {}
+
+    def show(update: dict[str, Any]) -> None:
+        part, total = update.get("digest"), update.get("total") or 0
+        if not part or total < 50_000_000:  # Small parts are there at once.
+            return
+        if part not in shown:
+            number = f", part {len(shown) + 1}" if shown else ""
+            typer.echo(f"Downloading {model}{number} ({total / 1e9:.1f} GB)")
+            shown[part] = 0
+        tenth = 10 * update.get("completed", 0) // total
+        if tenth > shown[part]:
+            shown[part] = tenth
+            typer.echo(f"  {10 * tenth} %")
+
+    return show
 
 
 @app.command()
-def setup(yes: bool = typer.Option(False, "--yes")) -> None:
-    """Recommend a profile and install its models with --yes."""
-    runtimes = detect_runtimes()
-    if runtimes:
-        for runtime in runtimes:
-            count = len(runtime.models)
-            typer.echo(f"Runtime {runtime.runtime}: {count} models at {runtime.base_url}")
-    else:
-        typer.echo("No local runtime detected. Start Ollama or another compatible server.")
-    ram = system_ram_gb()
-    gpu = gpu_memory_gb()
-    apple = sys.platform == "darwin" and platform.machine() == "arm64"
+def setup(
+    yes: bool = typer.Option(
+        False, "--yes", help="Download the models, save the profile and check everything."
+    ),
+) -> None:
+    """Recommend a profile for this computer and install its models with --yes."""
+    ram, gpu, apple = _computer()
     profile = recommend_profile(ram, gpu, apple)
-    commands = [f"ollama pull {model}" for model in _profile_models(profile)]
+    servers = detect_runtimes()
+    for server in servers:
+        typer.echo(f"Runtime {server.runtime}: {len(server.models)} models at {server.base_url}")
     typer.echo(f"Recommended profile: {profile} ({ram:.1f} GB RAM, {gpu:.1f} GB GPU)")
-    for command in commands:
-        typer.echo(f"Command: {command}")
-    if not yes:
-        typer.echo("Review the commands, then run 'localdive setup --yes' to run them.")
+    if yes:
+        _install(profile, whole=True)
         return
-    _pull_models(profile)
-    path = save_config(profile_config(profile))
-    typer.echo(f"Saved {path}")
-
-
-@dataclass(frozen=True)
-class Check:
-    name: str
-    ok: bool
-    detail: str
-    fix: str = ""
+    try:
+        chosen = plan(profile, servers)
+    except NoRuntime as error:
+        typer.echo(f"{error}\n  Fix: {error.fix}")
+        missing, pulls = models_of(profile_config(profile)), True
+    else:
+        missing, pulls = chosen.missing, chosen.pulls
+        if not missing:
+            names = ", ".join(models_of(chosen.config))
+            typer.echo(f"It uses {names} on {chosen.server.runtime}. Nothing has to be downloaded.")
+        elif chosen.loading:
+            typer.echo(chosen.loading)
+        elif not pulls:
+            typer.echo(f"Missing on {chosen.server.runtime}. {chosen.fix}")
+    if pulls:
+        for model in missing:
+            typer.echo(f"Command: ollama pull {model}")
+    typer.echo("Nothing was changed. Run 'localdive setup --yes' to do all of it.")
 
 
 def _overlay_check() -> Check:
@@ -645,212 +749,179 @@ def _overlay_check() -> Check:
         if importlib.util.find_spec("PySide6") is None:
             return Check(
                 "Overlay",
-                True,
-                "Optional extra ui is not installed",
+                "note",
+                "The optional extra ui is not installed",
                 f"Install localdive[ui] from source: {_INSTALL_URL}",
             )
         if not _display_available():
-            return Check(
-                "Overlay",
-                True,
-                "PySide6 is installed; Qt startup was not checked without a display",
-            )
+            return Check("Overlay", "not checked", "Qt needs a display to start")
         _qt_application()
     except Exception as error:
-        detail = _qt_detail(error)
-        return Check("Overlay", False, f"Qt could not start: {detail}", _qt_fix(detail))
-    return Check("Overlay", True, "PySide6 and Qt startup are available")
+        detail = describe_error(error)
+        return Check("Overlay", "fix", f"Qt could not start: {detail}", _qt_fix(detail))
+    return Check("Overlay", "ok", "Qt starts")
 
 
-def _permission_checks() -> list[Check]:
-    if sys.platform == "win32":
-        import ctypes
+def _voice_checks(config: dict[str, Any]) -> Iterator[Check]:
+    from localdive.voice.setup import VoiceSetup, VoiceUnavailable
 
-        elevated = bool(ctypes.windll.shell32.IsUserAnAdmin())
-        return [
-            Check(
-                "Windows input",
-                True,
-                "Running elevated" if elevated else "Standard process permissions",
-                "" if elevated else "Run localdive elevated only when the target app is elevated.",
-            )
-        ]
-    if sys.platform == "darwin":
-        try:
-            from ApplicationServices import AXIsProcessTrusted
-            from Quartz import CGPreflightScreenCaptureAccess
-
-            screen = bool(CGPreflightScreenCaptureAccess())
-            accessibility = bool(AXIsProcessTrusted())
-            return [
-                Check(
-                    "Screen Recording",
-                    screen,
-                    "Granted" if screen else "Missing",
-                    "Enable Screen Recording for the host app in System Settings > "
-                    "Privacy & Security.",
-                ),
-                Check(
-                    "Accessibility",
-                    accessibility,
-                    "Granted" if accessibility else "Missing",
-                    "Enable Accessibility for the host app in System Settings > "
-                    "Privacy & Security.",
-                ),
-            ]
-        except ImportError:
-            return [
-                Check(
-                    "macOS permissions",
-                    False,
-                    "pyobjc is missing",
-                    f"Install localdive[macos] from source: {_INSTALL_URL}",
-                )
-            ]
-    return []
-
-
-def _voice_checks() -> list[Check]:
-    if (
-        importlib.util.find_spec("sounddevice") is None
-        or importlib.util.find_spec("sherpa_onnx") is None
-    ):
-        return [
-            Check(
-                "Voice",
-                False,
-                "Voice extras are missing",
-                f"Install localdive[voice] from source: {_INSTALL_URL}",
-            )
-        ]
+    try:
+        missing = VoiceSetup(config).missing()
+    except VoiceUnavailable as error:
+        yield Check("Voice", "fix", describe_error(error))
+        return
+    names = ", ".join(model.name for model in missing)
+    yield Check(
+        "Speech models",
+        "fix" if missing else "ok",
+        f"Missing: {names}" if missing else "Downloaded",
+        "Run 'localdive models pull voice'." if missing else "",
+    )
     from localdive.voice import audio
 
-    checks: list[Check] = []
     try:
-        devices = audio.list_devices()
-        inputs = [device for device in devices if device.inputs > 0]
-        checks.append(
-            Check(
-                "Microphone",
-                bool(inputs),
-                f"{len(inputs)} input devices: "
-                + ", ".join(
-                    f"{device.name} ({device.host_api})"
-                    + (" [default]" if device.default_input else "")
-                    for device in inputs
-                ),
-                "Connect a microphone and grant microphone permission to the host app.",
+        inputs = [device for device in audio.list_devices() if device.inputs > 0]
+        yield Check(
+            "Microphone",
+            "ok" if inputs else "fix",
+            ", ".join(
+                f"{device.name} ({device.host_api})"
+                + (" [default]" if device.default_input else "")
+                for device in inputs
             )
+            or "No microphone found",
+            ""
+            if inputs
+            else "Connect a microphone and give the app that runs localdive the microphone "
+            "permission.",
         )
         if inputs:
             default = next((device for device in inputs if device.default_input), inputs[0])
             latency = audio.measure_latency(device=default.index)
-            checks.append(Check("Audio latency", True, f"{latency:.1f} ms round trip"))
-    except audio.AudioError as exc:
-        checks.append(
-            Check(
-                "Audio devices",
-                False,
-                str(exc),
-                "Start the audio service (PulseAudio or PipeWire on Linux, WASAPI on Windows), "
-                "then check microphone permissions and drivers.",
-            )
+            yield Check("Audio latency", "ok", f"{latency:.1f} ms round trip")
+    except audio.AudioError as error:
+        yield Check(
+            "Audio devices",
+            "fix",
+            str(error),
+            "Start the audio service (PulseAudio or PipeWire on Linux, WASAPI on Windows), "
+            "then check microphone permissions and drivers.",
         )
-    return checks
 
 
-def doctor_checks(voice: bool = False) -> list[Check]:
-    checks = [
-        Check(
-            "Python",
-            sys.version_info >= (3, 11),
-            platform.python_version(),
-            "Install Python 3.11 or newer.",
-        ),
-        Check("Operating system", sys.platform in {"win32", "darwin", "linux"}, sys.platform),
-    ]
+def _system_checks() -> Iterator[Check]:
+    supported = sys.platform in {"win32", "darwin", "linux"}
+    yield Check(
+        "System",
+        "ok" if supported else "fix",
+        f"{platform.platform()}, Python {platform.python_version()}, localdive {__version__}",
+        "" if supported else "localdive runs on Windows, macOS and Linux.",
+    )
     if sys.platform == "linux":
-        wayland = bool(os.environ.get("WAYLAND_DISPLAY"))
-        x11 = bool(os.environ.get("DISPLAY"))
-        if wayland:
-            display = "Wayland with X11 input limits"
-        else:
-            display = "X11" if x11 else "No display detected"
-        checks.append(
-            Check(
+        if os.environ.get("WAYLAND_DISPLAY"):
+            yield Check(
                 "Display",
-                x11 or wayland,
-                display,
-                "Use an X11 session or XWayland, and set DISPLAY.",
+                "note",
+                "Wayland lets localdive see and control only a part of the desktop",
+                "Choose an X11 session at the login screen.",
             )
-        )
-    checks.extend(_permission_checks())
-    runtimes = detect_runtimes()
-    if runtimes:
-        for runtime in runtimes:
-            models = ", ".join(runtime.models) or "No models"
-            checks.append(Check(f"Runtime {runtime.runtime}", True, models))
-    else:
-        checks.append(
-            Check(
-                "Local runtime",
-                False,
-                "No server detected",
-                "Start Ollama or an OpenAI-compatible local server.",
-            )
-        )
+        elif os.environ.get("DISPLAY"):
+            yield Check("Display", "ok", "X11")
+        else:
+            yield Check("Display", "fix", "No display detected", NO_DESKTOP)
+    if sys.platform == "win32":
+        import ctypes
 
+        if not ctypes.windll.shell32.IsUserAnAdmin():
+            yield Check(
+                "Windows input",
+                "note",
+                "Standard process permissions, so apps that run as administrator ignore localdive",
+                "Run localdive elevated only when the target app is elevated.",
+            )
+
+
+def _runtime_checks(config: dict[str, Any], quick: bool) -> Iterator[Check]:
+    runtimes = detect_runtimes()
+    for runtime in runtimes:
+        yield Check(f"Runtime {runtime.runtime}", "ok", ", ".join(runtime.models) or "No models")
+    if not runtimes:
+        yield Check(
+            "Runtime",
+            "note",
+            "No model server answers at its usual address",
+            "Start Ollama, LM Studio, llama.cpp, vLLM or MLX-VLM, or set base_url.",
+        )
+    if not quick:
+        return
+    roles = {"brain": config["brain"], "eyes": config.get("eyes"), "decider": None}
+    roles["decider"] = resolve_decider(config)
+    for role, settings in roles.items():
+        if not settings or settings.get("base_url"):
+            continue
+        name = str(settings.get("model"))
+        server = next((item for item in runtimes if item.runtime == settings["runtime"]), None)
+        if server is not None and not {name, f"{name}:latest"} & set(server.models):
+            yield Check(
+                f"Model of the {role}",
+                "fix",
+                f"{name} is not installed",
+                f"Run 'localdive models pull {config.get('profile', 'balanced')}'.",
+            )
+
+
+def doctor_checks(voice: bool = False, quick: bool = False) -> Iterator[Check]:
+    yield from _system_checks()
+    yield _overlay_check()
     try:
         config = load_config()
-        ollama = next((item for item in runtimes if item.runtime == "ollama"), None)
-        for role in ("brain", "eyes"):
-            model = config[role]["model"]
-            present = ollama is not None and model in ollama.models
-            checks.append(
-                Check(
-                    f"Model {role}",
-                    present,
-                    model if present else f"{model} is not installed",
-                    f"Run 'localdive models pull {config['profile']}'.",
-                )
-            )
-    except (OSError, ValueError, KeyError) as exc:
-        checks.append(Check("Configuration", False, str(exc), "Run 'localdive setup'."))
-
-    for name, module, extra in (
-        ("MCP", "mcp", ""),
-        ("Overlay", "PySide6", "ui"),
-        ("Voice runtime", "sherpa_onnx", "voice"),
-    ):
-        if name == "Overlay":
-            checks.append(_overlay_check())
-            continue
-        installed = importlib.util.find_spec(module) is not None
-        optional = bool(extra)
-        checks.append(
-            Check(
-                name,
-                installed or optional,
-                "Installed" if installed else f"Optional extra {extra} is not installed",
-                f'Install "localdive[{extra}]".' if extra else "Reinstall localdive.",
-            )
+    except (OSError, ValueError) as error:
+        yield Check(
+            "Configuration",
+            "fix",
+            f"{config_path()} cannot be read: {describe_error(error)}",
+            "Correct the file, or run 'localdive setup --yes' to write a new one.",
         )
+        return
+    yield from _runtime_checks(config, quick)
+    runtime = api.Runtime(config)
+    print_events(runtime.bus, typer.echo)
+    yield from prove(runtime, models=not quick)
     if voice:
-        checks.extend(_voice_checks())
-    return checks
+        yield from _voice_checks(config)
+    else:
+        yield Check("Voice", "not checked", "Run 'localdive doctor --voice'")
 
 
 @app.command()
-def doctor(voice: bool = typer.Option(False, "--voice")) -> None:
-    """Check local runtimes, models, permissions, and optional voice devices."""
-    for check in doctor_checks(voice):
-        line = f"{'OK' if check.ok else 'FIX'} {check.name}: {check.detail}"
-        show_fix = (
-            not check.ok or check.detail.startswith("Optional") or check.name == "Windows input"
-        )
-        if check.fix and show_fix:
-            line += f" Fix: {check.fix}"
-        typer.echo(line)
+def doctor(
+    voice: bool = typer.Option(
+        False, "--voice", help="Also check the speech models and the microphone."
+    ),
+    quick: bool = typer.Option(False, "--quick", help="Do not ask the models."),
+) -> None:
+    """Use every part of localdive once and say what works and how to fix the rest."""
+    _report(doctor_checks(voice, quick))
+
+
+def _report(checks: Iterator[Check]) -> None:
+    """Print each check as it ends, then what is left to do. Exit code 1 when something is."""
+    found: list[Check] = []
+    fixes: set[str] = set()
+    for check in checks:
+        found.append(check)
+        typer.echo(f"{check.status.upper()} {check.name}: {check.detail}")
+        if check.fix and check.fix not in fixes:
+            typer.echo(f"  Fix: {check.fix}")
+            fixes.add(check.fix)
+    broken = [check.name for check in found if check.status == "fix"]
+    unchecked = [check.name for check in found if check.status == "not checked"]
+    if unchecked:
+        typer.echo(f"Not checked: {', '.join(unchecked)}")
+    if broken:
+        typer.echo(f"To fix: {', '.join(broken)}")
+        raise typer.Exit(1)
+    typer.echo("Everything that was checked works.")
 
 
 @models_app.command("list")
@@ -868,12 +939,44 @@ def models_list() -> None:
         typer.echo(f"Installed at {runtime.runtime}: {', '.join(runtime.models) or 'no models'}")
 
 
+def _pull_voice(config: dict[str, Any]) -> None:
+    from localdive.voice.models import format_size
+    from localdive.voice.setup import VoiceSetup, VoiceUnavailable
+
+    shown: dict[str, int] = {}
+
+    def show(event: dict[str, Any]) -> None:
+        if event["phase"] != "download":
+            return
+        name, total = event["model"], event.get("total")
+        if name not in shown:
+            size = f" ({format_size(total)})" if total else ""
+            typer.echo(f"Downloading {name}{size}")
+            shown[name] = 0
+        quarter = 4 * event["done"] // total if total else 0
+        if quarter > shown[name]:
+            shown[name] = quarter
+            typer.echo(f"  {25 * quarter} %")
+
+    try:
+        VoiceSetup(config).download(on_model=show)
+    except VoiceUnavailable as error:
+        typer.echo(f"Failed: {describe_error(error)}", err=True)
+        raise typer.Exit(1) from None
+    typer.echo("The speech models are installed.")
+
+
 @models_app.command("pull")
-def models_pull(profile: str) -> None:
-    """Install and select every model in a profile."""
-    _pull_models(profile)
-    save_config(profile_config(profile))
-    typer.echo(f"Installed and selected {profile}")
+def models_pull(
+    profile: str = typer.Argument(help="A profile name, or voice for the speech models."),
+) -> None:
+    """Install, select and check every model of a profile, or install the speech models."""
+    if profile == "voice":
+        _pull_voice(load_config())
+        return
+    if profile in available_profiles() and (warning := too_large(profile, *_computer())):
+        typer.echo(f"Warning: {warning}")
+    _install(profile, whole=False)
 
 
 @config_app.command("path")
@@ -895,7 +998,12 @@ def config_edit() -> None:
     """Open the configuration file in your editor."""
     path = config_path()
     if not path.exists():
-        save_config(load_config(), path)
+        config = load_config()
+        save_config(config, path)
+        typer.echo(
+            f"{path} holds only what differs from the {config['profile']} profile. "
+            "'localdive config show' prints every setting."
+        )
     editor = shlex.split(os.environ.get("EDITOR", "vi"))
     result = subprocess.run([*editor, str(path)], check=False)
     if result.returncode:
@@ -905,8 +1013,9 @@ def config_edit() -> None:
 @app.command()
 def version() -> None:
     """Print the localdive version."""
-    typer.echo(__version__)
+    typer.echo(f"localdive {__version__}")
 
 
 def main() -> None:
+    use_safe_output()
     app(prog_name="localdive")

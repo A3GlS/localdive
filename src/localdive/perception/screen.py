@@ -1,19 +1,16 @@
 import base64
-import re
-import shutil
-import subprocess
 import sys
 from collections.abc import Callable
 from contextlib import suppress
 from dataclasses import dataclass
 from io import BytesIO
-from pathlib import Path
 from typing import Any
 
 import mss
 from PIL import Image
 
 from localdive.interfaces import Shot
+from localdive.perception.windows import make_windows
 
 
 @dataclass(frozen=True)
@@ -32,6 +29,11 @@ def enable_dpi_awareness() -> None:
 
 
 def _cursor_position() -> tuple[int, int]:
+    if sys.platform == "darwin":
+        import Quartz
+
+        place = Quartz.CGEventGetLocation(Quartz.CGEventCreate(None))
+        return round(place.x), round(place.y)
     from pynput.mouse import Controller
 
     x, y = Controller().position
@@ -108,89 +110,12 @@ class MSSScreen:
 
 
 def active_window() -> WindowInfo:
+    """Return the window to work in: the front one that is neither localdive nor its terminal."""
     try:
-        if sys.platform == "win32":
-            return _windows_active_window()
-        if sys.platform == "darwin":
-            return _macos_active_window()
-        return _linux_active_window()
+        window = make_windows().target()
     except Exception:
-        return WindowInfo()
-
-
-def _windows_active_window() -> WindowInfo:
-    import ctypes
-
-    user32 = ctypes.windll.user32
-    hwnd = user32.GetForegroundWindow()
-    if not hwnd:
-        return WindowInfo()
-    length = user32.GetWindowTextLengthW(hwnd)
-    title_buffer = ctypes.create_unicode_buffer(length + 1)
-    user32.GetWindowTextW(hwnd, title_buffer, length + 1)
-    path_buffer = ctypes.create_unicode_buffer(1024)
-    user32.GetWindowModuleFileNameW(hwnd, path_buffer, len(path_buffer))
-    return WindowInfo(title=title_buffer.value, app=Path(path_buffer.value).stem)
-
-
-def _macos_active_window() -> WindowInfo:
-    from AppKit import NSWorkspace
-    from Quartz import (
-        CGWindowListCopyWindowInfo,
-        kCGNullWindowID,
-        kCGWindowListExcludeDesktopElements,
-        kCGWindowListOptionOnScreenOnly,
-    )
-
-    app = NSWorkspace.sharedWorkspace().frontmostApplication()
-    if app is None:
-        return WindowInfo()
-    options = kCGWindowListOptionOnScreenOnly | kCGWindowListExcludeDesktopElements
-    windows = CGWindowListCopyWindowInfo(options, kCGNullWindowID) or []
-    title = ""
-    for window in windows:
-        if window.get("kCGWindowOwnerPID") == app.processIdentifier() and window.get(
-            "kCGWindowLayer"
-        ) == 0:
-            title = str(window.get("kCGWindowName", ""))
-            if title:
-                break
-    return WindowInfo(title=title, app=str(app.localizedName() or ""))
-
-
-def _linux_active_window() -> WindowInfo:
-    if shutil.which("xprop") is None:
-        return WindowInfo()
-    root = subprocess.run(
-        ["xprop", "-root", "_NET_ACTIVE_WINDOW"],
-        capture_output=True,
-        text=True,
-        timeout=1,
-        check=False,
-    )
-    match = re.search(r"window id # (0x[0-9a-fA-F]+)", root.stdout)
-    if match is None:
-        return WindowInfo()
-    details = subprocess.run(
-        ["xprop", "-id", match.group(1), "WM_NAME", "WM_CLASS"],
-        capture_output=True,
-        text=True,
-        timeout=1,
-        check=False,
-    )
-    title_match = re.search(r'WM_NAME\([^)]*\) = "((?:[^"\\]|\\.)*)"', details.stdout)
-    if title_match is None:
-        title_match = re.search(r'WM_NAME = "((?:[^"\\]|\\.)*)"', details.stdout)
-    classes = re.search(r'WM_CLASS\([^)]*\) = (.+)', details.stdout)
-    app = ""
-    if classes:
-        names = re.findall(r'"((?:[^"\\]|\\.)*)"', classes.group(1))
-        if names:
-            app = names[-1]
-    return WindowInfo(
-        title=title_match.group(1) if title_match else "",
-        app=app,
-    )
+        window = None
+    return WindowInfo() if window is None else WindowInfo(title=window.title, app=window.app)
 
 
 enable_dpi_awareness()

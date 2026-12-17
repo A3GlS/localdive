@@ -73,7 +73,7 @@ OpenCode takes one command array:
 }
 ```
 
-Ready-to-paste files and client-specific locations are indexed in [docs/integrations](integrations/README.md). Hermes also has a [native plugin](hermes.md).
+Ready-to-paste files and client-specific locations are indexed in [docs/integrations](integrations/README.md). For Hermes there is also a [plugin](hermes.md) that does this.
 
 ## Risk confirmation
 

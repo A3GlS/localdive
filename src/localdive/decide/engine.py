@@ -1,175 +1,190 @@
-"""One-token-per-field decision engine for local completion runtimes."""
+"""Decision engine: one constrained answer per field, on every runtime."""
 
 from __future__ import annotations
 
+import json
 import time
-from collections.abc import Mapping
+from collections import Counter
+from collections.abc import Callable
+from dataclasses import replace
 from pathlib import Path
-from typing import Literal, cast
+from typing import Any, Literal, cast
 
 import httpx
+from PIL import Image
+
+from localdive.providers import OllamaBrain, OpenAICompatBrain, make_brain, vision_message
 
 from .calibrate import load_calibration, rescale, temperature_for
-from .prompt import DECISION_TOKEN, Language, compile_request, render_prompt
+from .prompt import (
+    DECISION_TOKEN,
+    CompiledField,
+    CompiledPrompt,
+    Language,
+    chat_messages,
+    compile_request,
+    render_prompt,
+)
 from .readout import answer_logits, softmax
 from .types import UNKNOWN, Decider, Decision, FieldResult, Question
 
-Runtime = Literal["ollama", "openai"]
+MAX_OPTIONS = 20
 
 
 class JevDecider:
-    """Decide each field from the first generated token's legal logprobs."""
+    """Decide each field from the probabilities of the first answer token.
+
+    Models trained on the Jev format get it as a raw ChatML prompt. Every other model gets a chat
+    message in its own template. A server without token probabilities is asked for a schema answer.
+    """
 
     def __init__(
         self,
-        runtime: Runtime,
-        model: str,
-        base_url: str | None = None,
+        client: OllamaBrain | OpenAICompatBrain,
+        *,
+        prompt: Literal["chat", "jev"] = "chat",
         calibration: str | Path | None = None,
-        timeout_s: float = 30,
         language: Language = "en",
-        transport: httpx.BaseTransport | None = None,
     ) -> None:
-        if runtime not in ("ollama", "openai"):
-            raise ValueError(f"unsupported decision runtime: {runtime}")
-        if runtime == "openai" and not base_url:
-            raise ValueError("base_url is required for the openai decision runtime")
-        self.runtime = runtime
-        self.model = model
-        self.base_url = (base_url or "http://127.0.0.1:11434").rstrip("/")
-        self.timeout_s = timeout_s
+        self.client = client
+        self.model = client.model
+        self.prompt = prompt
         self.language = language
         self._calibration = load_calibration(calibration)
-        self._transport = transport
+        self._probabilities = True
 
-    @property
-    def _url(self) -> str:
-        path = "/api/generate" if self.runtime == "ollama" else "/v1/completions"
-        return self.base_url + path
+    def load(self) -> float:
+        """Load the model ahead of the first decision. Returns the seconds it took."""
+        return self.client.load()
 
-    def _request_body(self, prompt: str) -> dict[str, object]:
-        if self.runtime == "ollama":
-            return {
-                "model": self.model,
-                "raw": True,
-                "stream": False,
-                "prompt": prompt,
-                "logprobs": True,
-                "top_logprobs": 20,
-                "options": {"num_predict": 1, "temperature": 0, "seed": 0},
-                "keep_alive": "10m",
-            }
-        return {
-            "model": self.model,
-            "prompt": prompt,
-            "max_tokens": 1,
-            "temperature": 0,
-            "seed": 0,
-            "logprobs": 20,
-        }
-
-    def _has_logprobs(self, payload: Mapping[str, object]) -> bool:
-        if self.runtime == "ollama":
-            rows = payload.get("logprobs")
-            return bool(
-                isinstance(rows, list)
-                and rows
-                and isinstance(rows[0], Mapping)
-                and isinstance(rows[0].get("top_logprobs"), list)
-            )
-        choices = payload.get("choices")
-        if not (isinstance(choices, list) and choices and isinstance(choices[0], Mapping)):
-            return False
-        logprobs = choices[0].get("logprobs")
-        if not isinstance(logprobs, Mapping):
-            return False
-        raw = logprobs.get("top_logprobs")
-        content = logprobs.get("content")
-        return bool(
-            (isinstance(raw, list) and raw)
-            or (
-                isinstance(content, list)
-                and content
-                and isinstance(content[0], Mapping)
-                and isinstance(content[0].get("top_logprobs"), list)
-            )
-        )
-
-    def _read_row(self, symbols: list[str], payload: object) -> list[float]:
-        if not isinstance(payload, Mapping) or not self._has_logprobs(payload):
-            message = f"{self.runtime} runtime response has no logprobs; logprobs are required"
-            if self.runtime == "ollama":
-                message += " (Ollama 0.12.11 or newer)"
-            raise RuntimeError(message)
-        return answer_logits(symbols, payload)
-
-    def decide(self, state: dict[str, object], questions: dict[str, Question]) -> Decision:
-        """Answer questions in insertion order with one completion per field."""
+    def decide(
+        self,
+        state: dict[str, object],
+        questions: dict[str, Question],
+        *,
+        image: Image.Image | None = None,
+    ) -> Decision:
+        """Answer the questions in order. image is used when the model can see."""
         started = time.perf_counter()
         compiled = compile_request(state, questions, language=self.language)
         for field in compiled.fields:
-            option_count = sum(value != UNKNOWN for value in field.values)
-            if option_count > 20:
+            count = sum(value != UNKNOWN for value in field.values)
+            if count > MAX_OPTIONS:
                 raise ValueError(
-                    f"question {field.name!r} has {option_count} options; "
-                    "the limit is 20 options plus unknown"
+                    f"question {field.name!r} has {count} options; "
+                    f"the limit is {MAX_OPTIONS} options plus unknown"
                 )
-
-        prompt = render_prompt(compiled)
+        seen = image if self.client.vision and self.prompt == "chat" else None
         results: dict[str, FieldResult] = {}
-        with httpx.Client(timeout=self.timeout_s, transport=self._transport) as client:
-            for field in compiled.fields:
-                marker = prompt.find(DECISION_TOKEN)
-                if marker < 0:
-                    raise RuntimeError(f"missing decision marker for {field.name}")
-                prefix = prompt[:marker]
-                response = client.post(self._url, json=self._request_body(prefix))
-                response.raise_for_status()
-                row = self._read_row(field.symbols, response.json())
-                selected = max(range(len(row)), key=row.__getitem__)
-                probs = softmax(row)
-                if self._calibration is not None:
-                    probs = rescale(
-                        probs, temperature_for(self._calibration, field.kind, self.language)
-                    )
-                value = field.values[selected]
-                results[field.name] = FieldResult(
-                    value=value,
-                    probs=dict(zip(field.values, probs, strict=True)),
-                    confidence=probs[selected],
-                )
-                prompt = prefix + field.symbols[selected] + prompt[marker + len(DECISION_TOKEN) :]
-
+        for field in compiled.fields:
+            probs = self._from_tokens(compiled, field, results, seen)
+            if probs is None:
+                probs = self._from_answers(field, seen)
+            selected = max(range(len(probs)), key=probs.__getitem__)
+            results[field.name] = FieldResult(
+                value=field.values[selected],
+                probs=dict(zip(field.values, probs, strict=True)),
+                confidence=probs[selected],
+            )
         return Decision(
             fields=results,
             model=self.model,
             latency_s=time.perf_counter() - started,
-            calibrated=self._calibration is not None,
+            calibrated=self._calibration is not None and self._probabilities,
         )
 
+    def _from_tokens(
+        self,
+        compiled: CompiledPrompt,
+        field: CompiledField,
+        results: dict[str, FieldResult],
+        image: Image.Image | None,
+    ) -> list[float] | None:
+        if not self._probabilities:
+            return None
+        if self.prompt == "jev":
+            text = render_prompt(compiled)
+            for done in compiled.fields[: len(results)]:
+                symbol = done.symbols[done.values.index(results[done.name].value)]
+                text = text.replace(DECISION_TOKEN, symbol, 1)
+            table = self.client.first_token(text.partition(DECISION_TOKEN)[0])
+        else:
+            table = self.client.first_token(self._messages(field, image))
+        if not table:
+            self._probabilities = False
+            return None
+        logits = answer_logits(field.symbols, table)
+        if logits is None:
+            return None
+        probs = softmax(logits)
+        if self._calibration is not None:
+            probs = rescale(probs, temperature_for(self._calibration, field.kind, self.language))
+        return probs
 
-def make_decider(settings: dict[str, object]) -> Decider:
+    def _from_answers(self, field: CompiledField, image: Image.Image | None) -> list[float]:
+        """Ask for a schema answer, again with the options reversed, and a third time on a tie.
+
+        The share of equal answers is the only evidence, so two equal answers of five options give
+        73 %, and answers that depend on the order of the options stay below 60 %.
+        """
+        votes: Counter[str] = Counter()
+        schema = {
+            "type": "object",
+            "properties": {"answer": {"type": "string", "enum": field.symbols}},
+            "required": ["answer"],
+            "additionalProperties": False,
+        }
+        count = len(field.values)
+        orders = [list(range(count)), list(range(count))[::-1]]
+        rotated = orders[0][count // 2 :] + orders[0][: count // 2]
+        if rotated not in orders:
+            orders.append(rotated)
+        for order in orders:
+            if len(votes) == 1 and votes.total() == 2:
+                break
+            shuffled = replace(
+                field,
+                values=[field.values[index] for index in order],
+                lines=[field.lines[index] for index in order],
+            )
+            reply = self.client.step(
+                self._messages(shuffled, image), [], schema=schema, max_tokens=32
+            )
+            answer = json.loads(reply.content or "{}").get("answer")
+            if answer in field.symbols:
+                votes[shuffled.values[field.symbols.index(answer)]] += 1
+        total = votes.total() + 1
+        return [(votes[value] + 1 / count) / total for value in field.values]
+
+    def _messages(self, field: CompiledField, image: Image.Image | None) -> list[dict[str, Any]]:
+        system, user = chat_messages(field)
+        if image is not None:
+            return [system, vision_message(user["content"], image, image_first=True)]
+        return [system, user]
+
+
+def make_decider(
+    settings: dict[str, Any],
+    *,
+    on_event: Callable[[dict[str, Any]], None] | None = None,
+    transport: httpx.BaseTransport | None = None,
+) -> Decider:
     """Build a decision engine from the shared configuration contract."""
-    runtime = settings.get("runtime")
-    model = settings.get("model")
-    if not isinstance(runtime, str) or runtime not in ("ollama", "openai"):
-        raise ValueError("runtime must be 'ollama' or 'openai'")
-    if not isinstance(model, str) or not model:
-        raise ValueError("model must be a non-empty string")
-    base_url = settings.get("base_url")
-    calibration = settings.get("calibration")
     language = settings.get("language", "en")
-    if base_url is not None and not isinstance(base_url, str):
-        raise ValueError("base_url must be a string")
-    if calibration is not None and not isinstance(calibration, str | Path):
-        raise ValueError("calibration must be a JSON path or built-in name")
     if language not in ("en", "tr", "de"):
         raise ValueError("language must be 'en', 'tr', or 'de'")
+    prompt = settings.get("prompt", "chat")
+    if prompt not in ("chat", "jev"):
+        raise ValueError("prompt must be 'chat' or 'jev'")
+    client = make_brain(
+        {"timeout": settings.get("timeout_s", 60), "vision": False, **settings},
+        role="decider",
+        on_event=on_event,
+        transport=transport,
+    )
     return JevDecider(
-        runtime=cast("Runtime", runtime),
-        model=model,
-        base_url=base_url,
-        calibration=calibration,
-        timeout_s=float(settings.get("timeout_s", 30)),
+        cast("OllamaBrain | OpenAICompatBrain", client),
+        prompt=cast("Literal['chat', 'jev']", prompt),
+        calibration=settings.get("calibration"),
         language=cast("Language", language),
     )

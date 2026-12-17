@@ -6,7 +6,7 @@ const path = require("node:path");
 const { spawnSync } = require("node:child_process");
 
 const packageJson = require("../package.json");
-const { buildCommand } = require("../bin/localdive.js");
+const { buildCommand, installHelp } = require("../bin/localdive.js");
 
 const launcherPath = path.join(__dirname, "..", "bin", "localdive.js");
 const userArgs = ["mcp", "--allow-risky", "argument with a space"];
@@ -16,7 +16,7 @@ const commandCases = [
   {
     tool: "uvx",
     command: "uvx",
-    args: ["--from", requirement, "localdive", ...userArgs],
+    args: ["--python", ">=3.11", "--from", requirement, "localdive", ...userArgs],
     exitCode: 23,
   },
   {
@@ -25,6 +25,8 @@ const commandCases = [
     args: [
       "tool",
       "run",
+      "--python",
+      ">=3.11",
       "--from",
       requirement,
       "localdive",
@@ -84,7 +86,7 @@ test("npm and Python wheel versions are independently pinned", () => {
   const match = pyproject.match(/^version = "([^"]+)"$/m);
 
   assert.ok(match, "pyproject.toml has a version line");
-  assert.strictEqual(packageJson.version, "0.1.1");
+  assert.strictEqual(packageJson.version, "0.2.0");
   assert.strictEqual(packageJson.localdiveVersion, match[1]);
 });
 
@@ -101,5 +103,11 @@ test("an empty PATH reports the uv install page on stderr", () => {
   assert.ok(
     result.stderr.includes("https://docs.astral.sh/uv/getting-started/installation/"),
   );
-  assert.strictEqual(result.stderr.trim().split(/\r?\n/).length, 2);
+  assert.strictEqual(result.stderr, installHelp(process.platform));
+});
+
+test("the install command fits the system", () => {
+  assert.match(installHelp("win32"), /powershell .*install\.ps1/);
+  assert.match(installHelp("darwin"), /curl .*install\.sh/);
+  assert.match(installHelp("linux"), /curl .*install\.sh/);
 });

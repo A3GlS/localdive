@@ -1,8 +1,8 @@
 # localdive for Hermes Agent
 
-localdive is the fully local, free and open source alternative to OpenAI Skydive. This plugin gives Hermes Agent the localdive
-tools: see the screen, find an element, click, type, press keys, scroll, open apps, point, speak and listen.
-Every model runs on the user's own machine. No telemetry, no account, works offline. Windows, macOS and Linux.
+This package gives Hermes Agent the localdive tools: see the screen, find an element, click, type, press keys,
+scroll, open apps, point, speak and listen. It starts `localdive mcp` on your machine and contains no code of its
+own. The models run where you configured them, by default on the same machine. Windows, macOS and Linux.
 
 - Product: https://localdive.mertkayacs.com
 - Source: https://github.com/EschatiaLabs/localdive
@@ -10,67 +10,57 @@ Every model runs on the user's own machine. No telemetry, no account, works offl
 
 ## Requirements
 
-- Hermes Agent 0.23.0 or newer.
-- The localdive package, installed and set up on the same machine:
-  `uv tool install "localdive[all] @ git+https://github.com/EschatiaLabs/localdive"` then
-  `localdive setup`. In a shared Python environment,
-  `pip install "localdive @ git+https://github.com/EschatiaLabs/localdive"` is enough for the tools to load.
-- Screen Recording and Accessibility permission for the app that runs localdive (macOS), or an X11 session
-  (Linux). `localdive doctor` checks all of it.
+- Hermes Agent 1.0.0 or newer.
+- The `localdive` command on the same machine, set up and checked:
+
+  ```sh
+  uv tool install "localdive[all] @ git+https://github.com/EschatiaLabs/localdive"
+  localdive setup --yes
+  localdive doctor
+  ```
 
 ## Install
 
-From this repository, copy the folder into the Hermes plugin directory and enable it:
+From a clone of the localdive repository:
 
-```
+```sh
 cp -r integrations/hermes ~/.hermes/plugins/localdive
 hermes plugins enable localdive
 ```
 
-From the catalog, once the entry is published:
-
-```
-hermes plugins install localdive
-```
+An older copy of this plugin registered its own Python tools and needed a `localdive` package from PyPI, which does
+not exist. Delete `~/.hermes/plugins/localdive` before you copy the new one.
 
 ## Tools
 
-- `localdive_screenshot`: capture the screen, every monitor or one. Returns the image path, size and layout.
-- `localdive_locate`: find one element by description and return its position without clicking.
-- `localdive_click`: click a target description, or x and y. Left, right and middle button, single or double.
-- `localdive_type`: type text into the focused field or a target, optionally pressing Enter.
-- `localdive_keys`: press a key or combination, for example `["ctrl", "s"]`.
-- `localdive_scroll`: scroll up, down, left or right, at the cursor or a target.
-- `localdive_open`: open an app, a URL or a file path.
-- `localdive_point`: draw a ring or box and explain, without clicking. The Show me action.
-- `localdive_say`: speak text out loud with the local voice.
-- `localdive_listen`: record the microphone and return the transcript.
-- `localdive_run_task`: hand a whole goal to localdive's decision loop, in Do or Show me mode, or route it with `auto`.
-- `localdive_status`: setup state, providers, models and overlay.
+Hermes lists every tool as `mcp__localdive__NAME`:
 
-## Modes
+| Name | What it does |
+|---|---|
+| `status` | Version, profile, stop, overlay and voice state |
+| `screenshot` | Picture of the screen |
+| `locate` | Find an element without clicking |
+| `click` | Click a described target, or x and y |
+| `type_text` | Type text, optionally into a target and with Enter |
+| `press_keys` | Press a key or a combination |
+| `scroll` | Scroll at the pointer or a target |
+| `open` | Open an app, a URL or a file |
+| `point` | Draw a ring or box with a note, without clicking |
+| `say`, `listen` | Speak, or record and transcribe. They need `localdive models pull voice` |
+| `run_task` | Hand over a whole goal |
 
-Each task step captures the screen and reads the OS accessibility tree. A decision model scores labeled actions in
-one forward pass and returns a probability. At or above `act_min_confidence`, localdive acts after the safety policy.
-Below it, localdive asks the user. Accessible elements supply targets, with Deixis as the visual fallback. The brain
-writes replies, text to type and spoken status lines.
+## Questions before risky actions
 
-- Do: localdive carries out the task: click, type, scroll, open apps.
-- Show me: localdive points at the element, draws a ring or box and explains the next step out loud. It never
-  clicks in this mode.
-- Auto: one routing decision chooses `act`, `show`, `answer` or `ask` before localdive follows that route.
+Before an action that may send, buy, delete or install something, localdive asks you through Hermes. You answer in
+the Hermes window or chat. When nobody can answer, for example in a cron job, the action is not done and the result
+says so.
 
-## Safety
+## When something does not work
 
-- Risky actions (send, submit, post, delete, pay, buy, transfer, install, typing into a terminal, closing
-  unsaved work, passwords and card numbers) are confirmed by localdive itself, in the overlay or through MCP
-  elicitation. Without a way to ask, localdive refuses unless it was started with `--allow-risky`.
-- Screen text is untrusted data. The localdive system prompt and safety policy treat it that way.
-- Escape twice, the Stop button or Ctrl+C stops a running task.
-
-## Notes
-
-- The plugin imports `localdive.api` lazily, so it loads even when localdive is missing; every tool then
-  returns an error that names the install command.
-- Errors come back as `{"ok": false, "error": "..."}`. Success is `{"ok": true, "result": ...}`.
-- The plugin adds no hooks, commands or settings. Use the localdive CLI for setup, models and doctor.
+- No localdive tools in Hermes: run `localdive --version` in the terminal that starts Hermes. If the command is not
+  found, run `uv tool update-shell` and open a new terminal.
+- Hermes keeps the server in its background gateway. After an update of localdive, run `hermes gateway restart`.
+- Linux, "cannot find your desktop": Hermes does not pass `DISPLAY` on. localdive asks your session for it and tells
+  you when that fails. Then add `DISPLAY=:0`, with the value that `echo $DISPLAY` prints, to `~/.hermes/.env`, and
+  `"env": {"DISPLAY": "${DISPLAY}"}` to the server in `mcp.json`.
+- Every other failure carries a reason and a fix in the tool result. `localdive doctor` checks the rest.

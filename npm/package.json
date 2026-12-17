@@ -1,7 +1,7 @@
 {
   "name": "localdive",
-  "version": "0.1.1",
-  "localdiveVersion": "0.1.1",
+  "version": "0.2.0",
+  "localdiveVersion": "0.2.0",
   "description": "The fully local, free and open source alternative to OpenAI Skydive. Runs the localdive Python CLI through uv.",
   "license": "Apache-2.0",
   "homepage": "https://localdive.mertkayacs.com",

@@ -1,3 +1,4 @@
+import re
 import sys
 from copy import deepcopy
 from functools import lru_cache
@@ -13,6 +14,11 @@ if sys.version_info >= (3, 11):
 else:
     import tomli as tomllib
 
+ROLES = ("brain", "eyes", "decider", "stt", "tts")
+# Enough for a screenshot, or for a plan with a long list of controls. Larger sizes cost memory:
+# qwen3.5:4b needs 3.7 GB with 8,192 tokens and 5.6 GB with 32,768.
+CONTEXTS = {"brain": 8192, "decider": 8192, "eyes": 4096}
+
 _DEFAULTS: dict[str, Any] = {
     "profile": "balanced",
     "max_side": 1280,
@@ -22,10 +28,14 @@ _DEFAULTS: dict[str, Any] = {
     "cursor_speed": 0.2,
     "dry_run": False,
     "allow_risky": False,
+    # Empty: the language of the system.
+    "language": "",
+    # Free text of the user that every plan and answer follows.
+    "instructions": "",
     "listen": {
         "mode": "always",
         "barge_in": "auto",
-        "partial_transcripts": False,
+        "partial_transcripts": True,
         "partial_interval": 0.6,
     },
     "reply": {"voice": True},
@@ -59,21 +69,77 @@ def available_deciders() -> dict[str, Any]:
 
 
 def resolve_decider(config: dict[str, Any]) -> dict[str, Any]:
-    selected = config.get("decider", "")
-    if isinstance(selected, dict):
-        settings = deepcopy(selected)
-    elif selected:
-        name = str(selected)
-        settings = available_deciders().get(name, {"runtime": "ollama", "model": name})
-    else:
-        settings = {}
+    """The decider's settings. Without its own it is the brain, so no second model is loaded."""
+    selected = config.get("decider") or {}
     brain = config.get("brain", {})
-    settings.setdefault("runtime", brain.get("runtime", "ollama"))
-    settings.setdefault("model", brain.get("model"))
+    runtime = str(brain.get("runtime", "ollama"))
+    if isinstance(selected, str):
+        settings = available_deciders().get(selected, {"model": selected})
+        if runtime != "ollama" and selected in available_deciders():
+            settings["model"] = model_stem(settings["model"])
+        settings["runtime"] = runtime
+    else:
+        catalog = available_deciders()
+        model = selected.get("model")
+        entry = catalog.get(model) or next(
+            (settings for settings in catalog.values() if settings.get("model") == model), {}
+        )
+        settings = {**deepcopy(entry), **deepcopy(selected)}
+        settings.setdefault("runtime", runtime)
+    if settings["runtime"] == runtime:
+        if not settings.get("model"):
+            settings = {**_connection(brain), "vision": brain.get("vision", True), **settings}
+            settings["model"] = brain.get("model")
+        else:
+            settings = {**_connection(brain), **settings}
     return settings
 
 
-def profile_config(name: str) -> dict[str, Any]:
+def _connection(settings: dict[str, Any]) -> dict[str, Any]:
+    keys = ("base_url", "api_key", "timeout", "load_timeout", "context")
+    return {key: settings[key] for key in keys if key in settings}
+
+
+def resolve_model(config: dict[str, Any], role: str) -> dict[str, Any]:
+    """Everything needed to call the model of a role: brain, eyes or decider.
+
+    Roles that share a model share its context size too, because a server loads a model again
+    when the size changes.
+    """
+    roles = {"brain": config.get("brain", {}), "decider": resolve_decider(config)}
+    roles["eyes"] = config.get("eyes") or roles["brain"]
+    sizes = {name: int(roles[name].get("context", CONTEXTS[name])) for name in roles}
+
+    def identity(name: str) -> tuple[Any, ...]:
+        settings = roles[name]
+        runtime = settings.get("runtime", "ollama")
+        return (runtime, settings.get("base_url"), settings.get("model"))
+
+    shared = [sizes[name] for name in roles if identity(name) == identity(role)]
+    return {**deepcopy(roles[role]), "context": max(shared)}
+
+
+def model_stem(tag: str) -> str:
+    """The name that stays the same on every runtime: mertkayacs/deixis-4b:q4_k_m is deixis-4b."""
+    name, _, variant = tag.lower().rpartition("/")[2].partition(":")
+    name = name.removesuffix(".gguf").removesuffix("-gguf")
+    quantized = re.match(r"(i?q\d|bf16|f16|fp16|latest|$)", variant)
+    return name if quantized else f"{name}-{variant}"
+
+
+def find_model(tag: str, installed: list[str]) -> str | None:
+    """The installed model that is the catalog's tag, whatever the runtime calls it."""
+    if tag in installed or f"{tag}:latest" in installed:
+        return tag
+    stem = model_stem(tag)
+    matches = [name for name in installed if model_stem(name).startswith(stem)]
+    return min(matches, key=len, default=None)
+
+
+def profile_config(
+    name: str, runtime: str = "ollama", models: list[str] | None = None
+) -> dict[str, Any]:
+    """The settings of a profile. models are the names installed on a runtime other than Ollama."""
     profiles = available_profiles()
     if name not in profiles:
         choices = ", ".join(sorted(profiles))
@@ -81,9 +147,37 @@ def profile_config(name: str) -> dict[str, Any]:
     profile = profiles[name]
     config = deepcopy(_DEFAULTS)
     config["profile"] = name
-    for section in ("brain", "eyes", "stt", "tts", "decider"):
-        config[section] = profile[section]
+    for section in ROLES:
+        if section in profile:
+            config[section] = profile[section]
+            config[section].pop("replaces", None)
+    if runtime != "ollama":
+        for role in ("brain", "eyes"):
+            _move(config[role], runtime, models or [])
+        if decider := config.get("decider"):
+            if models and not find_model(decider["model"], models):
+                del config["decider"]
+            else:
+                _move(decider, runtime, models or [])
     return config
+
+
+def _move(settings: dict[str, Any], runtime: str, models: list[str]) -> None:
+    """Point a role at another runtime. A server with one model serves every role with it."""
+    found = find_model(settings["model"], models)
+    if found is None and len(models) == 1:
+        found = models[0]
+        if "adapter" in settings:
+            settings["adapter"] = _adapter_of(found)
+    settings["runtime"] = runtime
+    settings["model"] = found or model_stem(settings["model"])
+    settings.pop("verified", None)
+
+
+def _adapter_of(model: str) -> str:
+    stem = model_stem(model)
+    families = {"deixis": "deixis", "holo": "holo", "ui-tars": "uitars"}
+    return next((adapter for key, adapter in families.items() if key in stem), "generic-json")
 
 
 def _merge(base: dict[str, Any], override: dict[str, Any]) -> dict[str, Any]:
@@ -103,13 +197,52 @@ def load_config(path: Path | None = None) -> dict[str, Any]:
         with selected.open("rb") as handle:
             stored = tomllib.load(handle)
     profile = str(stored.get("profile", _DEFAULTS["profile"]))
-    return _merge(profile_config(profile), stored)
+    defaults = profile_config(profile)
+    return _merge(defaults, _drop_old_defaults(stored, profile))
+
+
+def _drop_old_defaults(stored: dict[str, Any], profile: str) -> dict[str, Any]:
+    """Forget values that an earlier version wrote only because they were its defaults.
+
+    localdive 0.1.0 saved every setting, so a better model in the catalog never reached its users.
+    """
+    kept = deepcopy(stored)
+    catalog = available_profiles()[profile]
+    for role in ROLES:
+        section = kept.get(role)
+        if not isinstance(section, dict):
+            continue
+        source = catalog.get(role, catalog["brain"])
+        old = [*source.get("replaces", [])]
+        if role == "decider":
+            # The decider was saved as a copy of the brain.
+            old += [source["model"], catalog["brain"]["model"]]
+        runtime = section.get("runtime", "ollama")
+        if section.get("model") in old and runtime == source.get("runtime", "ollama"):
+            for key in ("runtime", "model", "engine", "adapter", "voice", "vision", "verified"):
+                section.pop(key, None)
+    return kept
+
+
+def _changes(config: dict[str, Any], defaults: dict[str, Any]) -> dict[str, Any]:
+    changed: dict[str, Any] = {}
+    for key, value in config.items():
+        default = defaults.get(key)
+        if isinstance(value, dict) and isinstance(default, dict):
+            if inner := _changes(value, default):
+                changed[key] = inner
+        elif value != default:
+            changed[key] = value
+    return changed
 
 
 def save_config(config: dict[str, Any], path: Path | None = None) -> Path:
+    """Save the profile and what differs from it, so new defaults reach the user later."""
     selected = path or config_path()
+    profile = str(config.get("profile", _DEFAULTS["profile"]))
+    stored = {"profile": profile, **_changes(config, profile_config(profile))}
     selected.parent.mkdir(parents=True, exist_ok=True)
     temporary = selected.with_suffix(".tmp")
-    temporary.write_text(tomli_w.dumps(config), encoding="utf-8")
+    temporary.write_text(tomli_w.dumps(stored), encoding="utf-8")
     temporary.replace(selected)
     return selected

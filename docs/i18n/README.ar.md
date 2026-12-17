@@ -84,8 +84,6 @@ npx localdive
 npm install -g localdive
 ```
 
-يتطلب `npx localdive` و`npm install -g localdive` إصدار npm من localdive. وحتى نشره، استخدم أوامر Homebrew أو Scoop أو uv أو pipx أدناه.
-
 ### macOS
 
 ```sh
@@ -439,7 +437,7 @@ localdive مجاني ومرخّص وفق Apache-2.0. يستخدم نماذج ع�
 
 ### هل يستطيع Claude أو Hermes استخدامه؟
 
-نعم. يمكن لـ Claude Desktop وClaude Code وHermes Agent الاتصال عبر MCP. لدى Hermes Agent أيضاً إضافة أصلية تضم 12 أداة. راجع [MCP](../mcp.md) و[Hermes](../hermes.md).
+نعم. يمكن لـ Claude Desktop وClaude Code وHermes Agent الاتصال عبر MCP. لدى Hermes Agent أيضاً إضافة تضم 12 أداة. راجع [MCP](../mcp.md) و[Hermes](../hermes.md).
 
 ### كيف يختلف عن Clicky؟
 

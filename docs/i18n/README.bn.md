@@ -82,8 +82,6 @@ npx localdive
 npm install -g localdive
 ```
 
-`npx localdive` ও `npm install -g localdive`-এর জন্য localdive-এর npm রিলিজ দরকার। সেটি প্রকাশিত না হওয়া পর্যন্ত নিচের Homebrew, Scoop, uv বা pipx কমান্ড ব্যবহার করুন।
-
 ### macOS
 
 ```sh
@@ -437,7 +435,7 @@ localdive একবার চালু হয়ে ব্যাকগ্রা�
 
 ### Claude বা Hermes কি এটি ব্যবহার করতে পারে?
 
-হ্যাঁ। Claude Desktop, Claude Code এবং Hermes Agent MCP দিয়ে যুক্ত হতে পারে। Hermes Agent-এর 12টি টুলসহ নেটিভ প্লাগইনও আছে। [MCP](../mcp.md) ও [Hermes](../hermes.md) দেখুন।
+হ্যাঁ। Claude Desktop, Claude Code এবং Hermes Agent MCP দিয়ে যুক্ত হতে পারে। Hermes Agent-এর 12টি টুলসহ প্লাগইনও আছে। [MCP](../mcp.md) ও [Hermes](../hermes.md) দেখুন।
 
 ### Clicky থেকে কীভাবে আলাদা?
 

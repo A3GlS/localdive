@@ -2,21 +2,24 @@
 
 from __future__ import annotations
 
-import ctypes
+import threading
 import time
+import traceback
 from collections.abc import Callable
-from pathlib import PureWindowsPath
+from concurrent.futures import ThreadPoolExecutor
+from contextlib import suppress
 from typing import Any
 
 from localdive.a11y.base import (
     UIA_ROLES,
     TraversalBudget,
     clean_name,
+    clip,
     keep_element,
-    map_box,
     normalize_role,
 )
 from localdive.a11y.types import Element, Snapshot
+from localdive.perception.windows import Window, WindowSource, make_windows
 
 _CHECKED_ROLES = {"checkbox", "radio", "switch"}
 _VALUE_ROLES = {"combobox", "slider", "textbox"}
@@ -28,105 +31,195 @@ _CACHE_PROPERTIES = (
     "UIA_IsEnabledPropertyId",
     "UIA_HasKeyboardFocusPropertyId",
     "UIA_IsOffscreenPropertyId",
-)
-_CACHE_PATTERNS = (
-    "UIA_ValuePatternId",
-    "UIA_TogglePatternId",
-    "UIA_SelectionItemPatternId",
+    "UIA_ValueValuePropertyId",
+    "UIA_ToggleToggleStatePropertyId",
+    "UIA_SelectionItemIsSelectedPropertyId",
 )
 
 
 def _load_uia() -> tuple[Any, Any]:
+    import comtypes
     from comtypes import client
 
-    definitions = client.GetModule("UIAutomationCore.dll")
-    automation = client.CreateObject("CUIAutomation", interface=definitions.IUIAutomation)
-    return automation, definitions
+    return comtypes, client
 
 
-def _load_user32() -> Any:
-    user32 = ctypes.windll.user32
-    user32.GetForegroundWindow.restype = ctypes.c_void_p
-    return user32
+def _create_uia(comtypes: Any, client: Any) -> tuple[Any, Any]:
+    comtypes.CoInitializeEx(comtypes.COINIT_MULTITHREADED)
+    automation = None
+    try:
+        definitions = client.GetModule("UIAutomationCore.dll")
+        automation = client.CreateObject(
+            definitions.CUIAutomation8, interface=definitions.IUIAutomation2
+        )
+        # A program that hangs may hold up one call, never the whole snapshot.
+        automation.ConnectionTimeout = automation.TransactionTimeout = 1000
+        return automation, definitions
+    except BaseException as exc:
+        automation = None
+        traceback.clear_frames(exc.__traceback__)
+        comtypes.CoUninitialize()
+        raise
+
+
+class _UiaState:
+    def __init__(self, comtypes: Any, automation: Any, definitions: Any) -> None:
+        self.comtypes = comtypes
+        self.automation = automation
+        self.definitions = definitions
+        self.thread_id = threading.get_ident()
+        self.closed = False
+
+    def close(self) -> None:
+        if self.closed:
+            return
+        self.closed = True
+        self.automation = None
+        self.definitions = None
+        if threading.get_ident() == self.thread_id:
+            self.comtypes.CoUninitialize()
+
+    def __del__(self) -> None:
+        with suppress(Exception):
+            self.close()
+
+
+def _start_uia(local: threading.local, comtypes: Any, client: Any) -> None:
+    automation, definitions = _create_uia(comtypes, client)
+    local.state = _UiaState(comtypes, automation, definitions)
+
+
+def _close_uia(local: threading.local) -> None:
+    local.state.close()
 
 
 class UiaSource:
-    """Read the foreground window's cached UI Automation control view."""
+    """Read a window's cached UI Automation control view."""
 
     def __init__(
         self,
-        automation: Any | None = None,
-        definitions: Any | None = None,
-        user32: Any | None = None,
+        windows: WindowSource | None = None,
         *,
-        origin: tuple[int, int] = (0, 0),
-        scale: float = 1.0,
         clock: Callable[[], float] | None = None,
     ) -> None:
-        if automation is None or definitions is None:
-            automation, definitions = _load_uia()
-        self._automation = automation
-        self._definitions = definitions
-        self._user32 = _load_user32() if user32 is None else user32
-        self._origin = origin
-        self._scale = scale
+        self._windows = windows or make_windows()
         self._clock = clock or time.monotonic
-
-    def snapshot(self, max_elements: int = 200, timeout_s: float = 1.5) -> Snapshot:
+        # UI Automation must not be called from a thread that owns windows, so it gets its own.
+        self._uia = threading.local()
+        comtypes, client = _load_uia()
+        self._worker: ThreadPoolExecutor | None = ThreadPoolExecutor(
+            1, "uia", initializer=_start_uia, initargs=(self._uia, comtypes, client)
+        )
         try:
-            hwnd = self._user32.GetForegroundWindow()
-            if not hwnd:
-                return Snapshot(
-                    app="", window="", elements=(), source="uia", note="no foreground window"
-                )
-            cache = self._cache_request()
-            root = self._automation.ElementFromHandleBuildCache(hwnd, cache)
-            window_name = clean_name(root.CachedName)
-            app_name = self._app_name(hwnd)
-            budget = TraversalBudget(max_elements, timeout_s, self._clock)
-            elements, note = self._walk(root, cache, budget)
+            self._worker.submit(lambda: None).result()
+        except BaseException:
+            self._worker.shutdown()
+            self._worker = None
+            raise
+
+    @property
+    def _automation(self) -> Any:
+        return self._uia.state.automation
+
+    @property
+    def _definitions(self) -> Any:
+        return self._uia.state.definitions
+
+    def close(self) -> None:
+        worker = self._worker
+        if worker is None:
+            return
+        self._worker = None
+        try:
+            worker.submit(_close_uia, self._uia).result()
+        finally:
+            worker.shutdown()
+
+    def __del__(self) -> None:
+        with suppress(Exception):
+            worker = self._worker
+            if worker is None:
+                return
+            self._worker = None
+            worker.shutdown(wait=False)
+
+    def snapshot(
+        self,
+        max_elements: int = 200,
+        timeout_s: float = 1.5,
+        window: Window | None = None,
+    ) -> Snapshot:
+        window = window or self._windows.target()
+        if window is None:
+            return Snapshot(app="", window="", elements=(), source="uia", note="no window is open")
+        worker = self._worker
+        if worker is None:
+            raise RuntimeError("UI Automation source is closed")
+        try:
+            elements, note = worker.submit(
+                self._read_safely,
+                window,
+                TraversalBudget(max_elements, timeout_s, self._clock),
+            ).result()
         except Exception as exc:
-            return Snapshot(
-                app="",
-                window="",
-                elements=(),
-                source="uia",
-                note=f"UI Automation snapshot failed: {exc}",
-            )
+            elements, note = [], f"UI Automation snapshot failed: {exc}"
         if not elements and not note:
             note = "no actionable elements"
         return Snapshot(
-            app=app_name,
-            window=window_name,
+            app=window.app,
+            window=clean_name(window.title),
             elements=tuple(elements),
             source="uia",
             note=note,
         )
 
+    def _read_safely(self, window: Window, budget: TraversalBudget) -> tuple[list[Element], str]:
+        try:
+            return self._read(window, budget)
+        except Exception as exc:
+            note = f"UI Automation snapshot failed: {exc}"
+            traceback.clear_frames(exc.__traceback__)
+            return [], note
+
+    def _read(self, window: Window, budget: TraversalBudget) -> tuple[list[Element], str]:
+        cache = self._cache_request()
+        root = self._automation.ElementFromHandleBuildCache(window.id, cache)
+        return self._walk(root, cache, budget, window.box)
+
     def _cache_request(self) -> Any:
         cache = self._automation.CreateCacheRequest()
         for name in _CACHE_PROPERTIES:
             cache.AddProperty(getattr(self._definitions, name))
-        for name in _CACHE_PATTERNS:
-            cache.AddPattern(getattr(self._definitions, name))
         return cache
 
-    def _walk(self, root: Any, cache: Any, budget: TraversalBudget) -> tuple[list[Element], str]:
+    def _walk(
+        self,
+        root: Any,
+        cache: Any,
+        budget: TraversalBudget,
+        area: tuple[int, int, int, int],
+    ) -> tuple[list[Element], str]:
         elements: list[Element] = []
-        stack = [root]
+        stack = [(root, area)]
         partial = False
         while stack:
-            node = stack.pop()
+            node, area = stack.pop()
             if not budget.visit():
                 break
+            try:
+                box = self._box(node)
+            except Exception:
+                partial = True
+                continue
+            inside = clip(box, area) if box[2] > 0 and box[3] > 0 else area
             try:
                 children = self._children(node, cache)
             except Exception:
                 children = []
                 partial = True
-            stack.extend(reversed(children))
+            stack.extend((child, inside) for child in reversed(children))
             try:
-                element = self._element(node, len(elements))
+                element = self._element(node, len(elements), box, area)
             except Exception:
                 partial = True
                 continue
@@ -143,7 +236,23 @@ class UiaSource:
         )
         return [result.GetElement(index) for index in range(result.Length)]
 
-    def _element(self, node: Any, element_id: int) -> Element | None:
+    @staticmethod
+    def _box(node: Any) -> tuple[int, int, int, int]:
+        rectangle = node.CachedBoundingRectangle
+        return (
+            rectangle.left,
+            rectangle.top,
+            rectangle.right - rectangle.left,
+            rectangle.bottom - rectangle.top,
+        )
+
+    def _element(
+        self,
+        node: Any,
+        element_id: int,
+        box: tuple[int, int, int, int],
+        area: tuple[int, int, int, int],
+    ) -> Element | None:
         role = normalize_role(
             node.CachedControlType,
             UIA_ROLES,
@@ -151,23 +260,14 @@ class UiaSource:
         )
         enabled = bool(node.CachedIsEnabled)
         focused = bool(node.CachedHasKeyboardFocus)
-        rectangle = node.CachedBoundingRectangle
-        box = map_box(
-            (
-                rectangle.left,
-                rectangle.top,
-                rectangle.right - rectangle.left,
-                rectangle.bottom - rectangle.top,
-            ),
-            self._origin,
-            self._scale,
-        )
+        offscreen = bool(node.CachedIsOffscreen)
+        seen = clip(box, area)
+        visible = not offscreen and seen[2] >= min(4, box[2]) and seen[3] >= min(4, box[3])
         if not keep_element(
             role,
             box,
-            enabled=enabled,
+            enabled=True,
             focused=focused,
-            offscreen=bool(node.CachedIsOffscreen),
         ):
             return None
         return Element(
@@ -179,42 +279,28 @@ class UiaSource:
             enabled=enabled,
             focused=focused,
             checked=self._checked(node, role),
+            visible=visible,
         )
 
-    def _pattern(self, node: Any, name: str) -> Any | None:
+    def _property(self, node: Any, name: str) -> Any | None:
         try:
-            return node.GetCachedPattern(getattr(self._definitions, name))
+            return node.GetCachedPropertyValue(getattr(self._definitions, name))
         except Exception:
             return None
 
     def _value(self, node: Any, role: str) -> str | None:
         if role not in _VALUE_ROLES:
             return None
-        pattern = self._pattern(node, "UIA_ValuePatternId")
-        if pattern is None:
-            return None
-        value = getattr(pattern, "CachedValue", None)
+        value = self._property(node, "UIA_ValueValuePropertyId")
         return None if value is None else str(value)
 
     def _checked(self, node: Any, role: str) -> bool | None:
         if role not in _CHECKED_ROLES:
             return None
-        toggle = self._pattern(node, "UIA_TogglePatternId")
-        if toggle is not None:
-            state = getattr(toggle, "CachedToggleState", None)
-            if state in {0, 1}:
-                return bool(state)
-        selection = self._pattern(node, "UIA_SelectionItemPatternId")
-        if selection is not None:
-            selected = getattr(selection, "CachedIsSelected", None)
-            if selected is not None:
-                return bool(selected)
+        state = self._property(node, "UIA_ToggleToggleStatePropertyId")
+        if state in {0, 1}:
+            return bool(state)
+        selected = self._property(node, "UIA_SelectionItemIsSelectedPropertyId")
+        if selected in {False, True}:
+            return bool(selected)
         return None
-
-    def _app_name(self, hwnd: int) -> str:
-        try:
-            buffer = ctypes.create_unicode_buffer(1024)
-            length = self._user32.GetWindowModuleFileNameW(hwnd, buffer, len(buffer))
-        except Exception:
-            return ""
-        return PureWindowsPath(buffer.value).stem if length else ""

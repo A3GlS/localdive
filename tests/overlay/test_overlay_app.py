@@ -37,15 +37,24 @@ class FakeAutostart:
         self.calls.append("disable")
 
 
+REPLACED = "ctrl+alt+l is not free on this computer, so localdive uses ctrl+shift+space"
+
+
 class FakeHotkeys:
     def __init__(self, toggle, cancel) -> None:
         self.toggle = toggle
         self.cancel = cancel
         self.started = False
         self.stopped = False
+        self.active = {
+            "push_to_talk": "ctrl+alt+shift+space",
+            "text_box": "ctrl+shift+space",
+            "stop": "escape",
+        }
 
-    def start(self) -> None:
+    def start(self) -> list[str]:
         self.started = True
+        return [REPLACED]
 
     def stop(self) -> None:
         self.stopped = True
@@ -182,6 +191,18 @@ def test_tray_controls_resident_session_lifecycle(qapp, backdrop, pump) -> None:
     assert app.tray.show_action.text() == strings.text(app.locale, "show_bar")
     assert app.tray.mute_action.isCheckable()
     assert app.tray.voice_action.isChecked()
+    for _ in range(100):
+        if session.shortcuts:
+            break
+        pump(0.01)
+    assert session.shortcuts == [(hotkeys[0].active, [REPLACED])]
+    session.emit("shortcuts", text_box="ctrl+shift+space")
+    pump(0.01)
+    shortcut_tip = f'{strings.text(app.locale, "show_localdive")} (Ctrl+Shift+Space)'
+    assert pill._orb.toolTip() == shortcut_tip
+    assert app.tray.show_action.toolTip() == shortcut_tip
+    if app.tray.icon is not None:
+        assert app.tray.icon.toolTip() == shortcut_tip
 
     app.tray.mute_action.trigger()
     app.tray.voice_action.trigger()
@@ -207,6 +228,22 @@ def test_tray_controls_resident_session_lifecycle(qapp, backdrop, pump) -> None:
     app.tray.quit_action.trigger()
     assert session.stop_count == 1
     assert hotkeys[0].stopped is True
+
+
+def test_the_key_of_the_bar_opens_a_folded_bar_at_once(qapp, backdrop, pump) -> None:
+    """A folded bar is shown, so the key used to hide it first (#84)."""
+    app, _session = idle_app(backdrop)
+    pump(0.1)
+    assert app.pill.isVisible() and app.pill.is_collapsed
+
+    app._toggle_requested.emit()
+    pump(0.05)
+    assert app.pill.isVisible() and not app.pill.is_collapsed
+
+    app._toggle_requested.emit()
+    pump(0.05)
+    assert not app.pill.isVisible()
+    app.close()
 
 
 def test_arabic_startup_applies_rtl_to_every_overlay_surface(

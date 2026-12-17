@@ -1,12 +1,14 @@
 import base64
-import subprocess
+import sys
 from io import BytesIO
+from types import ModuleType, SimpleNamespace
 
 import pytest
 from PIL import Image
 
 from localdive.perception import screen
 from localdive.perception.screen import MSSScreen, downscale, png_base64
+from localdive.perception.windows import NoWindows, Window
 
 
 class FakeCapture:
@@ -28,6 +30,23 @@ class FakeMSS:
     def grab(self, area: dict[str, int]) -> FakeCapture:
         self.grabbed = area
         return FakeCapture(area["width"] * 2, area["height"] * 2)
+
+
+def test_macos_cursor_position_does_not_use_pynput(monkeypatch: pytest.MonkeyPatch) -> None:
+    quartz = ModuleType("Quartz")
+    quartz.CGEventCreate = lambda source: object()
+    quartz.CGEventGetLocation = lambda event: SimpleNamespace(x=123.4, y=567.6)
+    pynput_mouse = ModuleType("pynput.mouse")
+
+    def controller() -> None:
+        raise AssertionError("pynput takes keyboard focus on macOS")
+
+    pynput_mouse.Controller = controller
+    monkeypatch.setattr(screen.sys, "platform", "darwin")
+    monkeypatch.setitem(sys.modules, "Quartz", quartz)
+    monkeypatch.setitem(sys.modules, "pynput.mouse", pynput_mouse)
+
+    assert screen._cursor_position() == (123, 568)
 
 
 def test_capture_monitor_under_cursor_with_retina_scale() -> None:
@@ -67,26 +86,25 @@ def test_png_base64_round_trip() -> None:
     assert decoded.format == "PNG"
 
 
-def test_linux_active_window(monkeypatch: pytest.MonkeyPatch) -> None:
-    monkeypatch.setattr(screen.sys, "platform", "linux")
-    monkeypatch.setattr(screen.shutil, "which", lambda name: "/usr/bin/xprop")
-    outputs = iter(
-        [
-            subprocess.CompletedProcess(
-                [],
-                0,
-                stdout="_NET_ACTIVE_WINDOW(WINDOW): window id # 0x1200007\n",
-            ),
-            subprocess.CompletedProcess(
-                [],
-                0,
-                stdout='WM_NAME(STRING) = "Editor"\nWM_CLASS(STRING) = "editor", "Code"\n',
-            ),
-        ]
-    )
-    monkeypatch.setattr(screen.subprocess, "run", lambda *args, **kwargs: next(outputs))
+def test_active_window_is_the_window_to_work_in(monkeypatch: pytest.MonkeyPatch) -> None:
+    class FakeWindows:
+        def target(self) -> Window | None:
+            return Window(7, "Letter", "Editor", 12)
 
-    info = screen.active_window()
+    monkeypatch.setattr(screen, "make_windows", FakeWindows)
 
-    assert info.title == "Editor"
-    assert info.app == "Code"
+    assert screen.active_window() == screen.WindowInfo(title="Letter", app="Editor")
+
+
+def test_active_window_is_empty_when_no_window_can_be_read(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    class LostDisplay:
+        def target(self) -> Window | None:
+            raise OSError("the connection was lost")
+
+    monkeypatch.setattr(screen, "make_windows", lambda: NoWindows("no display"))
+    assert screen.active_window() == screen.WindowInfo()
+
+    monkeypatch.setattr(screen, "make_windows", LostDisplay)
+    assert screen.active_window() == screen.WindowInfo()
