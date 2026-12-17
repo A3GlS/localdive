@@ -140,9 +140,25 @@ class LocalBackend:
             return
         stream = getattr(brain, "stream", None)
         if callable(stream):
-            yield from stream(messages, [])
+            answered = False
+            for chunk in stream(messages, []):
+                answered = answered or bool(chunk.strip())
+                yield chunk
+            if not answered:
+                raise ModelError(
+                    "The language model returned no answer.",
+                    "invalid",
+                    "Try again. If this keeps happening, choose another model in localdive setup.",
+                )
         else:
-            yield brain.step(messages, []).content or ""
+            content = brain.step(messages, []).content
+            if not content or not content.strip():
+                raise ModelError(
+                    "The language model returned no answer.",
+                    "invalid",
+                    "Try again. If this keeps happening, choose another model in localdive setup.",
+                )
+            yield content
 
     def _question(self, brain: Brain, text: str) -> dict[str, Any]:
         """The request together with what is on the screen now."""

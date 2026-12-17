@@ -230,6 +230,21 @@ def test_models_without_streaming_answer_in_one_piece(runtime: FakeRuntime) -> N
     assert list(LocalBackend(runtime).answer("Ok?", "answer", (), threading.Event())) == ["Yes."]
 
 
+@pytest.mark.parametrize(
+    "brain",
+    [
+        SimpleNamespace(stream=lambda messages, tools: iter(())),
+        SimpleNamespace(step=lambda messages, tools: BrainReply()),
+    ],
+)
+def test_an_empty_model_answer_is_an_error(runtime: FakeRuntime, brain: Any) -> None:
+    runtime.brain = brain
+    with pytest.raises(ModelError, match="returned no answer") as info:
+        list(LocalBackend(runtime).answer("Ok?", "answer", (), threading.Event()))
+    assert info.value.kind == "invalid"
+    assert "Try again" in info.value.fix
+
+
 def test_without_a_language_model_it_says_what_is_possible(runtime: FakeRuntime) -> None:
     runtime.brain = None
     reply = "".join(LocalBackend(runtime).answer("Why?", "answer", (), threading.Event()))
