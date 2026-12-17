@@ -67,6 +67,7 @@ class _UiaState:
         self.comtypes = comtypes
         self.automation = automation
         self.definitions = definitions
+        self.thread_id = threading.get_ident()
         self.closed = False
 
     def close(self) -> None:
@@ -75,7 +76,8 @@ class _UiaState:
         self.closed = True
         self.automation = None
         self.definitions = None
-        self.comtypes.CoUninitialize()
+        if threading.get_ident() == self.thread_id:
+            self.comtypes.CoUninitialize()
 
     def __del__(self) -> None:
         with suppress(Exception):
@@ -135,7 +137,11 @@ class UiaSource:
 
     def __del__(self) -> None:
         with suppress(Exception):
-            self.close()
+            worker = self._worker
+            if worker is None:
+                return
+            self._worker = None
+            worker.shutdown(wait=False)
 
     def snapshot(
         self,

@@ -294,8 +294,24 @@ def test_uia_runs_on_one_thread_of_its_own(monkeypatch: pytest.MonkeyPatch) -> N
     assert threading.current_thread() not in threads
 
 
+def test_uia_source_in_cycle_does_not_block_collection(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    source, _ = make_source(monkeypatch, FakeNode())
+    source.loop = source  # type: ignore[attr-defined]
+    del source
+
+    thread = threading.Thread(target=gc.collect, daemon=True)
+    thread.start()
+    thread.join(timeout=3)
+
+    assert not thread.is_alive()
+
+
+@pytest.mark.parametrize("ending", ["close", "drop", "cycle"])
 def test_uia_releases_pointers_before_uninitializing_com_on_the_worker(
     monkeypatch: pytest.MonkeyPatch,
+    ending: str,
 ) -> None:
     events: list[tuple[str, threading.Thread]] = []
 
@@ -333,10 +349,20 @@ def test_uia_releases_pointers_before_uninitializing_com_on_the_worker(
 
     monkeypatch.setattr(uia, "_load_uia", lambda: (comtypes, client))
     source = uia.UiaSource(FakeWindows())
+    worker_thread = events[0][1]
 
     assert "the window is gone" in source.snapshot().note
-    source.close()
+    if ending == "close":
+        source.close()
+    else:
+        if ending == "cycle":
+            source.loop = source  # type: ignore[attr-defined]
+        del source
+        if ending == "cycle":
+            gc.collect()
+        worker_thread.join(timeout=3)
 
+    assert not worker_thread.is_alive()
     assert [event for event, _ in events] == [
         "initialize",
         "release cache",
