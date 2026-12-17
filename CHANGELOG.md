@@ -4,10 +4,22 @@ All notable changes to localdive are recorded here. The format follows [Keep a C
 
 ## [Unreleased]
 
+## [0.2.1] - 2026-12-17
+
+### Added
+
+- GigaAM v4 can recognize Russian and English speech. Set `listen.model` to `stt-gigaam-v4` to use it (#109, thanks @MikhailSagalaev).
+
 ### Fixed
 
 - A server address without `http://` in front, such as `localhost:1234`, works for every runtime.
+- A `NaN` or `Infinity` coordinate in a vision model's answer counts as no position instead of raising an error (#102, thanks @inanitynoupcase).
 - Two rare crashes on macOS that our test runs hit: one when the overlay closed while global shortcuts were still starting, and one when the temporary pointer of `localdive do`, `run` or `point` closed.
+
+### Tests
+
+- The test suite works in temporary folders with a fake screen and window list, so a run no longer writes to your localdive folders or captures your screen.
+- Overlay and pointer tests wait for the state they check or step the animation themselves, so they pass on slow macOS runners.
 
 ## [0.2.0] - 2026-12-17
 
@@ -117,7 +129,8 @@ All notable changes to localdive are recorded here. The format follows [Keep a C
 - `point` and Show me tasks open a temporary pointer when `localdive up` is absent. Headless runs print the coordinates, target box and a hint about starting the overlay.
 - Qt import and startup failures print one warning with an install hint. `do` and `point` continue without the overlay, `up` exits cleanly, and `doctor` reports the failure.
 
-[Unreleased]: https://github.com/EschatiaLabs/localdive/compare/v0.2.0...HEAD
+[Unreleased]: https://github.com/EschatiaLabs/localdive/compare/v0.2.1...HEAD
+[0.2.1]: https://github.com/EschatiaLabs/localdive/compare/v0.2.0...v0.2.1
 [0.2.0]: https://github.com/EschatiaLabs/localdive/compare/v0.1.1...v0.2.0
 [0.1.1]: https://github.com/EschatiaLabs/localdive/compare/v0.1.0...v0.1.1
 [0.1.0]: https://github.com/EschatiaLabs/localdive/releases/tag/v0.1.0

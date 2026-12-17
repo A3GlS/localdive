@@ -763,7 +763,7 @@ def test_config_path_show_and_version(monkeypatch: pytest.MonkeyPatch, tmp_path:
 
     assert str(tmp_path / "settings.toml") in path_result.stdout
     assert 'model = "qwen3.5:2b"' in show_result.stdout
-    assert version_result.stdout == "localdive 0.2.0\n"
+    assert version_result.stdout == "localdive 0.2.1\n"
     assert flag_result.stdout == version_result.stdout
 
 
