@@ -11,7 +11,8 @@ import threading
 import time
 from collections.abc import Callable, Iterator
 from contextlib import contextmanager, suppress
-from typing import Any, TextIO
+from pathlib import Path
+from typing import Annotated, Any, TextIO
 
 import typer
 
@@ -60,6 +61,8 @@ autostart_app = typer.Typer(help="Start localdive automatically after login.")
 app.add_typer(models_app, name="models")
 app.add_typer(config_app, name="config")
 app.add_typer(autostart_app, name="autostart")
+benchmark_app = typer.Typer(help="Measure localdive latency.")
+app.add_typer(benchmark_app, name="benchmark")
 _INSTALL_URL = "https://github.com/EschatiaLabs/localdive#install"
 
 
@@ -202,6 +205,65 @@ def root(
         raise typer.Exit
     if ctx.invoked_subcommand is None:
         up()
+
+
+@benchmark_app.command("duplex")
+def benchmark_duplex(
+    real: bool = typer.Option(False, "--real", help="Use configured models and microphone."),
+    warmup: int = typer.Option(1, "--warmup", min=0, help="Warm-up cycles."),
+    runs: int = typer.Option(3, "--runs", min=1, help="Measured cycles."),
+    timeout: float = typer.Option(60.0, "--timeout", min=0.1, help="Seconds per phase."),
+    output: Annotated[Path, typer.Option("--output", "-o", help="Destination JSON report.")] = (
+        Path("duplex-benchmark.json")
+    ),
+) -> None:
+    """Benchmark a duplex session with fake components or guided live input."""
+    from localdive.benchmark.duplex import METRICS, fake_run
+
+    if real:
+        from localdive.benchmark.live import live_run
+
+        try:
+            data = live_run(warmup, runs, timeout, typer.echo)
+        except (RuntimeError, ImportError, OSError) as exc:
+            typer.echo(f"Could not run the live benchmark: {exc}", err=True)
+            from localdive.benchmark.duplex import report
+
+            data = report("real", [], [])
+            data["startup_error"] = "session_start_failed"
+    else:
+        data = fake_run(warmup, runs)
+    try:
+        output.write_text(json.dumps(data, indent=2) + "\n", encoding="utf-8")
+    except OSError as exc:
+        typer.echo(f"Could not write the report: {exc}", err=True)
+        raise typer.Exit(1) from None
+    for group in ("warmup", "measured"):
+        typer.echo(f"\n{group}")
+        typer.echo(
+            f"{'Metric':32} {'Count':>5} {'Median ms':>10} {'p90 ms':>10} "
+            f"{'Failed':>6} {'Timeout':>7}"
+        )
+        for name in METRICS:
+            row = data[group]["summary"][name]
+            median = f"{row['median_ms']:.2f}" if row["median_ms"] is not None else "-"
+            p90 = f"{row['p90_ms']:.2f}" if row["p90_ms"] is not None else "-"
+            typer.echo(
+                f"{name:32} {row['count']:5} {median:>10} {p90:>10} "
+                f"{row['failed']:6} {row['timeouts']:7}"
+            )
+        for phase, counts in data[group]["phase_status"].items():
+            typer.echo(
+                f"{phase} attempts  completed={counts['completed']} "
+                f"failed={counts['failed']} timeout={counts['timeout']}"
+            )
+    typer.echo(f"Report written to {output}")
+    if (
+        data.get("startup_error")
+        or any(attempt["status"] != "completed" for attempt in data["measured"]["attempts"])
+        or any(r["failed"] or r["timeouts"] for r in data["measured"]["summary"].values())
+    ):
+        raise typer.Exit(1)
 
 
 @app.command("up")

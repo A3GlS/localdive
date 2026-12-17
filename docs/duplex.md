@@ -1,5 +1,38 @@
 # Duplex sessions
 
+## Latency benchmark
+
+Run a duplex session with in-memory audio, transcription, speech and backend
+components. This exercises session event timing without models or a microphone.
+
+```sh
+localdive benchmark duplex --warmup 1 --runs 3 --output duplex.json
+```
+
+For a guided run using your configured models and microphone, install the voice
+extra and models first, then add `--real`. Use headphones to reduce echo.
+The command enables voice and barge-in for the session and uses dry-run mode
+for desktop actions. It disables the normal action log for the session and
+does not change your saved configuration. Follow the terminal prompts for a
+spoken answer, an on-screen action and an interruption in each cycle. Press
+Enter when ready, then speak. The microphone is muted between phases. The action phase measures the first completed
+command preview and cancels the remaining task. For interruption, say
+“stop” when the reply starts. Your configured model endpoints may receive
+requests as usual.
+Use `--timeout` to set the time limit in seconds for each phase.
+
+The JSON separates warm-up from measured cycles. It records monotonic event
+timestamps, installed component versions, configured model identifiers,
+platform and CPU information, and
+per-metric success, failure and timeout counts. The table shows median and
+linearly interpolated p90 in milliseconds. The end-of-input metric uses the
+spoken answer phase, from speech stop to response completion, including voice
+playback when enabled. Command latency uses the action phase. Reports omit
+audio, screenshots, prompts, transcripts and event payloads. A run with missing
+measured results exits unsuccessfully after writing the report. Phase status
+counts also show failures that occurred after an individual timing succeeded.
+
+
 localdive can listen while it answers and acts. A session accepts speech and typed requests, routes each request, streams reply text to the overlay, and keeps the microphone active during desktop actions. Reply speech is optional. Nothing leaves the machine unless you configure a remote model endpoint.
 
 ## Request flow

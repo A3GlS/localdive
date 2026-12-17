@@ -57,6 +57,8 @@ jobs:
         run: uv run ruff check .
       - name: Test
         run: uv run pytest -q
+      - name: Run duplex benchmark with fake components
+        run: uv run localdive benchmark duplex --warmup 1 --runs 2 --output duplex-ci.json
 
   integration:
     name: integration x11
