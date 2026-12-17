@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import logging
+import socket
 import threading
 import time
 from collections.abc import Callable
@@ -239,6 +240,7 @@ def test_wayland_is_explained(monkeypatch: pytest.MonkeyPatch) -> None:
 
 def test_a_missing_display_is_explained(monkeypatch: pytest.MonkeyPatch) -> None:
     pytest.importorskip("Xlib")
+    monkeypatch.setattr(socket, "AF_UNIX", 1, raising=False)
     monkeypatch.setattr(hotkeys.sys, "platform", "linux")
     monkeypatch.delenv("WAYLAND_DISPLAY", raising=False)
     monkeypatch.setenv("DISPLAY", ":987")

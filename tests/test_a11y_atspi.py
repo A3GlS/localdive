@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import itertools
+import os
 from collections import deque
 from types import SimpleNamespace
 from typing import Any
@@ -504,6 +505,7 @@ def test_the_first_question_switches_accessibility_on_and_finds_the_bus(
 def test_a_desktop_without_an_accessibility_service_says_what_to_do(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
+    monkeypatch.setattr(os, "getuid", lambda: 1000, raising=False)
     monkeypatch.setenv("DBUS_SESSION_BUS_ADDRESS", "unix:path=/run/user/1000/bus")
     monkeypatch.setattr(atspi, "open_dbus_connection", lambda address: Connection(False))
 
