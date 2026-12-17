@@ -1,9 +1,10 @@
 import sys
-from collections.abc import Iterator
+import time
+from collections.abc import Callable, Iterable, Iterator
 from types import SimpleNamespace
 
 import pytest
-from PySide6.QtCore import QAbstractAnimation, QPoint, QPointF, QRect, Qt
+from PySide6.QtCore import QAbstractAnimation, QPoint, QPointF, QRect, Qt, QVariantAnimation
 from PySide6.QtGui import QGuiApplication
 from PySide6.QtTest import QTest
 
@@ -140,31 +141,45 @@ def reduced_motion() -> Iterator[None]:
     theme.set_reduced_motion(None)
 
 
+def wait_for(condition: Callable[[], bool], timeout_ms: int, message: str) -> None:
+    deadline = time.monotonic() + timeout_ms / 1000
+    while not condition():
+        remaining = deadline - time.monotonic()
+        if remaining <= 0:
+            pytest.fail(message)
+        QTest.qWait(min(10, max(1, int(remaining * 1000))))
+
+
 def _is_between(point: QPointF, start: QPoint, target: QPoint) -> bool:
     return start.x() < point.x() < target.x() and start.y() < point.y() < target.y()
 
 
-def _ghost_path_while_gliding(layer: PointerLayer) -> list[QPointF]:
-    """The ghost position at every event loop pass until the running glide ends."""
+def _pause_glide(layer: PointerLayer) -> QVariantAnimation:
+    """Pause the running glide before the event loop can move it, so the test owns its time."""
     glide = layer._glide
     assert glide is not None
-    path = []
-    while glide.state() is QAbstractAnimation.State.Running:
-        QTest.qWait(10)
-        path.append(QPointF(layer._ghost))
-    return path
+    glide.pause()
+    assert glide.currentTime() == 0
+    return glide
 
 
-def _ghost_partway(layer: PointerLayer, start: QPoint, target: QPoint) -> QPointF | None:
-    """The ghost position once it lies between the two points, or None if the glide ends first."""
+def _ghost_at_glide_times(layer: PointerLayer, times: Iterable[int]) -> list[QPointF]:
+    """The ghost position with the paused glide scrubbed to each time in milliseconds."""
     glide = layer._glide
     assert glide is not None
-    while glide.state() is QAbstractAnimation.State.Running:
-        QTest.qWait(10)
-        ghost = QPointF(layer._ghost)
-        if _is_between(ghost, start, target):
-            return ghost
-    return None
+    positions = []
+    for t in times:
+        glide.setCurrentTime(t)
+        positions.append(QPointF(layer._ghost))
+    return positions
+
+
+def _finish_glide(layer: PointerLayer) -> None:
+    """Drive the paused glide to its end, firing the same finished signals as a real finish."""
+    glide = layer._glide
+    assert glide is not None
+    glide.setCurrentTime(glide.totalDuration())
+    assert glide.state() is QAbstractAnimation.State.Stopped
 
 
 def test_ghost_glides_from_its_start_towards_its_target(qapp, backdrop, screens, motion) -> None:
@@ -172,9 +187,10 @@ def test_ghost_glides_from_its_start_towards_its_target(qapp, backdrop, screens,
     start, target = QPoint(40, 60), QPoint(340, 180)
     layer.glide_to(start.x(), start.y(), 0)
     layer.glide_to(target.x(), target.y(), 120)
-    path = _ghost_path_while_gliding(layer)
+    _pause_glide(layer)
+    path = _ghost_at_glide_times(layer, range(1, 120))
 
-    assert any(_is_between(p, start, target) for p in path), (len(path), path[0], path[-1])
+    assert all(_is_between(p, start, target) for p in path), (len(path), path[0], path[-1])
 
 
 def test_ghost_ends_on_its_target_before_it_reports_that_it_finished(
@@ -184,7 +200,10 @@ def test_ghost_ends_on_its_target_before_it_reports_that_it_finished(
     finished: list[QPointF] = []
     layer.glide_finished.connect(lambda: finished.append(QPointF(layer._ghost)))
     layer.glide_to(340, 180, 120)
-    _ghost_path_while_gliding(layer)
+    _pause_glide(layer)
+    (midway,) = _ghost_at_glide_times(layer, [60])
+    assert midway != QPointF(340, 180)
+    _finish_glide(layer)
 
     assert layer._ghost == QPointF(340, 180)
     assert finished == [QPointF(340, 180)]
@@ -197,19 +216,22 @@ def test_glide_started_midway_picks_the_ghost_up_where_it_is(
     start, target, detour = QPoint(40, 60), QPoint(340, 180), QPoint(60, 200)
     layer.glide_to(start.x(), start.y(), 0)
     layer.glide_to(target.x(), target.y(), 120)
-    partway = _ghost_partway(layer, start, target)
-    assert partway is not None
+    _pause_glide(layer)
+    (partway,) = _ghost_at_glide_times(layer, [60])
+    assert _is_between(partway, start, target)
 
     layer.glide_to(detour.x(), detour.y(), 120)
 
     assert layer._ghost == partway
-    path = _ghost_path_while_gliding(layer)
+    _pause_glide(layer)
+    path = _ghost_at_glide_times(layer, range(1, 120))
     assert all(
         min(partway.x(), detour.x()) <= p.x() <= max(partway.x(), detour.x())
         and partway.y() <= p.y() <= detour.y()
         for p in path
     ), path
-    assert path[-1] == QPointF(detour)
+    _finish_glide(layer)
+    assert layer._ghost == QPointF(detour)
 
 
 def test_glide_started_right_after_a_finished_one_keeps_the_ghost_visible(
@@ -218,19 +240,27 @@ def test_glide_started_right_after_a_finished_one_keeps_the_ghost_visible(
     fade_out_ms = theme.GHOST_LINGER_MS + theme.GHOST_FADE_MS
     layer = PointerLayer(screens[0], parent=backdrop)
     layer.glide_to(340, 180, 120)
-    _ghost_path_while_gliding(layer)
+    _pause_glide(layer)
+    _finish_glide(layer)
     layer.glide_to(40, 60, fade_out_ms + 100)
-    glide = layer._glide
-    assert glide is not None
-    alphas: list[float] = []
-    while glide.state() is QAbstractAnimation.State.Running:
-        QTest.qWait(10)
-        alphas.append(layer._ghost_alpha)
+    glide = _pause_glide(layer)
 
-    dimmed = sum(alpha < 1.0 for alpha in alphas)
-    assert alphas and dimmed == 0, (len(alphas), dimmed)
+    # A linger still running from the previous glide would fire and finish its fade
+    # within this window.
     QTest.qWait(fade_out_ms + 100)
-    assert layer._ghost_alpha == 0.0
+    alphas: list[float] = []
+    for t in range(0, glide.totalDuration(), 100):
+        glide.setCurrentTime(t)
+        alphas.append(layer._ghost_alpha)
+    _finish_glide(layer)
+    alphas.append(layer._ghost_alpha)
+
+    assert alphas and min(alphas) == 1.0, (len(alphas), min(alphas))
+    wait_for(
+        lambda: layer._ghost_alpha == 0.0,
+        fade_out_ms + 2000,
+        "the ghost did not fade out after the glide",
+    )
 
 
 def test_reduced_motion_puts_the_ghost_on_the_target_at_once(
