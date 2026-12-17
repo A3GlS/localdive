@@ -60,6 +60,16 @@ docs(install): explain the macOS permissions
 
 Imperative subject, lowercase after the colon, no trailing period. Use the body for the reason.
 
+## Releasing
+
+Maintainers release from `main`:
+
+1. Merge a release PR that sets the new version everywhere and adds its CHANGELOG section.
+2. Tag the merge commit `vX.Y.Z` and push the tag. The release workflow builds the wheel and sdist and creates the GitHub release from the CHANGELOG section.
+3. Once the GitHub release exists, publish the npm launcher from `npm/` with `npm publish --access public`. The launcher downloads the wheel from that release. CI does not publish to npm while [npm/cli#9969](https://github.com/npm/cli/issues/9969) is open.
+4. Run the MCP registry workflow for the tag: `gh workflow run mcp-registry.yml --ref vX.Y.Z`.
+5. Update the formula in [EschatiaLabs/homebrew-tap](https://github.com/EschatiaLabs/homebrew-tap) and the manifest in [EschatiaLabs/scoop-bucket](https://github.com/EschatiaLabs/scoop-bucket).
+
 ## Where to ask
 
 - Questions and setup help: GitHub Discussions, Q&A category.

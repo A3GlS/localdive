@@ -71,6 +71,10 @@ jobs:
 
   npm:
     name: publish npm launcher
+    needs: github-release
+    # Skipped while npm cannot match trusted publishers to this repository's OIDC
+    # subject (npm/cli#9969); set the repository variable NPM_PUBLISH to true once it can.
+    if: ${{ !cancelled() && ((github.event_name == 'workflow_dispatch' && inputs.dry_run) || (vars.NPM_PUBLISH == 'true' && needs.github-release.result == 'success')) }}
     runs-on: ubuntu-latest
     permissions:
       contents: read
@@ -96,12 +100,9 @@ jobs:
         run: |
           pkg="$(node -p "require('./npm/package.json').version")"
           [ "${GITHUB_REF_NAME#v}" = "$pkg" ] || { echo "tag $GITHUB_REF_NAME does not match npm version $pkg"; exit 1; }
-      # Trusted publishing first, then the NPM_TOKEN secret. Versions already on
-      # npm are skipped so a rerun is safe.
+      # Trusted publishing only. Versions already on npm are skipped so a rerun is safe.
       - name: Publish to npm
         working-directory: npm
-        env:
-          NPM_TOKEN: ${{ secrets.NPM_TOKEN }}
         run: |
           set -uo pipefail
           name="$(node -p "require('./package.json').name")"
@@ -117,10 +118,5 @@ jobs:
           if NODE_AUTH_TOKEN="" NPM_CONFIG_PROVENANCE=true npm publish --access public --provenance; then
             exit 0
           fi
-          if [ -n "${NPM_TOKEN:-}" ]; then
-            echo "::warning::Trusted publishing did not work for $name. Using NPM_TOKEN."
-            NODE_AUTH_TOKEN="$NPM_TOKEN" npm publish --access public --provenance
-            exit $?
-          fi
-          echo "::error::Could not publish $name@$version. Trusted publishing needs the package to exist on npm first. Publish the first version with an npm token (add the NPM_TOKEN repository secret, or run npm publish locally), then add a trusted publisher on npmjs.com."
+          echo "::error::Trusted publishing failed for $name@$version (npm/cli#9969). Publish it by hand with npm publish from npm/ and set NPM_PUBLISH to false."
           exit 1

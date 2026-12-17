@@ -12,6 +12,8 @@ permissions:
 jobs:
   publish:
     name: publish server.json
+    # On a tag it runs only when the release workflow publishes npm; otherwise run it by hand after npm publish.
+    if: github.event_name == 'workflow_dispatch' || vars.NPM_PUBLISH == 'true'
     runs-on: ubuntu-latest
     env:
       MCP_PUBLISHER_VERSION: v1.8.28
