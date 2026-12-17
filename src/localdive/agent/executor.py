@@ -510,9 +510,7 @@ class Executor:
                 "Use one of the names in the list.",
             )
         after = self._hit(opened, entry)
-        if after is None:
-            raise _unproven(f"I chose {option}, but {spot.name} did not change.")
-        return self._proven(spot, after, option)
+        return self._proven(spot, after or self.finder.now(), option)
 
     def _fill(self, spot: Spot, text: str) -> StepResult:
         """Replace what is in the field with the caret."""
@@ -659,10 +657,13 @@ class Executor:
 
         after = self._effect(scene, press, seconds=0.5)
         times = f" {command.amount} times" if command.amount > 1 else ""
-        seen = "" if after else " Nothing changed on the screen."
-        return StepResult(
-            True, f"Pressed {shown}{times}.{seen}", changed=after is not None, how="keyboard"
-        )
+        if after is None:
+            raise _unproven(
+                f"I pressed {shown}{times} in {title(scene.window)}, but nothing changed.",
+                "The app did not show any result of the key action.",
+                "Check that the right window is active, then try again.",
+            )
+        return StepResult(True, f"Pressed {shown}{times}.", changed=True, how="keyboard")
 
     def _do_scroll(self, command: Command) -> StepResult:
         scene = self._look()

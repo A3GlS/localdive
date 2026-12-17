@@ -25,6 +25,7 @@ from localdive.agent.scene import (
     same_view,
 )
 from localdive.agent.targets import (
+    CONTROLS,
     ROLES,
     Reading,
     clean,
@@ -215,7 +216,9 @@ class Finder:
     def named(self, target: str, scene: Scene) -> Spot | None:
         """Find a control by its exact name, in the words of the app or of another language."""
         for reading in readings(target):
-            found = innermost(exact(reading, scene.elements))
+            found = innermost(
+                [element for element in exact(reading, scene.elements) if element.role in CONTROLS]
+            )
             if len(found) == 1:
                 return spot_of(found[0])
             if found and reading.name:
@@ -235,7 +238,8 @@ class Finder:
         place = (point.x, point.y)
         top = self.window_at(place) if point.found else None
         if point.found and (top is None or same_app(top, scene.window)):
-            element = control_at(place, scene.elements)
+            controls = tuple(element for element in scene.elements if element.role in CONTROLS)
+            element = control_at(place, controls)
             name = element.name if element and element.name else short(target)
             spot = Spot(place, name, "eyes", element)
             self._last_seen = question, scene, spot

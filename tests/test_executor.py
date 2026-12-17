@@ -10,6 +10,7 @@ from typing import Any
 import pytest
 
 from fake_desktop import Clock, Control, Desktop, Pane
+from localdive.a11y.types import Element, Snapshot
 from localdive.agent.commands import parse
 from localdive.agent.executor import _FIELD, _SWITCH, _VALUE, Executor, StepResult
 from localdive.agent.instant import carry_out
@@ -716,6 +717,27 @@ def test_the_eyes_are_asked_for_the_control_beside_the_label(bench: Any) -> None
     assert not any(event[0] in {"type", "keys"} for event in desk.desktop.events)
 
 
+def test_a_list_final_value_is_proof_when_the_click_change_was_missed(
+    bench: Any, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    pane = form()
+    desk = bench(pane)
+    executor = desk.executor()
+    hit = executor._hit
+
+    def miss_change(*args: Any, **kwargs: Any) -> None:
+        hit(*args, **kwargs)
+
+    monkeypatch.setattr(executor, "_hit", miss_change)
+    command = parse("Set the text size to Large")
+    assert command is not None
+
+    result = executor.run(command[0])
+
+    assert (result.ok, result.summary) == (True, "Text size is Large now.")
+    assert pane.controls[2].value == "Large"
+
+
 def test_nothing_is_typed_after_a_click_that_did_nothing(bench: Any) -> None:
     pane = Pane(1, "Settings")
     pane.controls.append(Control("text", "Text size", (20, 40, 100, 30)))
@@ -738,6 +760,52 @@ def test_a_field_without_a_control_tree_is_replaced(bench: Any) -> None:
 
     assert desk.say("Set the name to Grace").ok
     assert name.value == "Grace"
+
+
+def test_eyes_ignore_a_disabled_container_over_a_drawn_button(bench: Any) -> None:
+    pane = Pane(1, "Practice App")
+    launched: list[bool] = []
+
+    def launch() -> None:
+        launched.append(True)
+        pane.typed = "launched"
+
+    pane.button("Launch", launch)
+    desk = bench(pane)
+    desk.desktop.snapshot = lambda *args, **kwargs: Snapshot(
+        "Practice",
+        "Practice App",
+        (Element(1, "other", "Practice App", None, pane.box, enabled=False),),
+        "fake",
+    )
+
+    result = desk.say("Click the Launch button")
+
+    assert result.ok and launched == [True]
+    assert desk.desktop.looks == ["Launch button"]
+
+
+def test_a_plain_text_match_falls_back_to_eyes_for_a_web_button(bench: Any) -> None:
+    pane = Pane(1, "Web page", app="Chrome")
+    subscribed: list[bool] = []
+
+    def subscribe() -> None:
+        subscribed.append(True)
+        pane.typed = "subscribed"
+
+    pane.button("Subscribe", subscribe)
+    desk = bench(pane)
+    desk.desktop.snapshot = lambda *args, **kwargs: Snapshot(
+        "Chrome",
+        "Web page",
+        (Element(1, "text", "Subscribe", None, (350, 300, 100, 30)),),
+        "fake",
+    )
+
+    result = desk.say("Click the Subscribe button")
+
+    assert result.ok and subscribed == [True]
+    assert desk.desktop.looks == ["Subscribe button"]
 
 
 def test_text_that_lands_in_another_field_is_no_success(bench: Any) -> None:
@@ -943,11 +1011,22 @@ def test_a_text_is_not_typed_twice_after_a_pause(bench: Any) -> None:
     assert pane.controls[1].value == "Ad"
 
 
+def test_keys_without_an_observed_effect_are_not_done(bench: Any) -> None:
+    desk = bench(practice())
+
+    result = desk.one("Press Cmd+N")
+
+    assert (result.ok, result.code, result.changed) == (False, "unverified", False)
+    assert result.summary == "I pressed Cmd+N in Practice App, but nothing changed."
+    assert desk.desktop.input() == [("keys", "cmd", "n")]
+
+
 def test_keys_are_not_pressed_again_after_a_pause(bench: Any) -> None:
     pane = form()
     desk = bench(pane)
     press = desk.desktop.press_keys
     left = [2]
+    pane.on_key = lambda keys: setattr(pane, "typed", pane.typed + keys[0])
 
     def press_keys(keys: list[str]) -> None:
         if left[0] == 0:
