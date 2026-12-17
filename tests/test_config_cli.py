@@ -150,6 +150,12 @@ def test_voice_doctor_marks_default_microphone(monkeypatch: pytest.MonkeyPatch) 
     assert "Built-in Mic (Core Audio) [default]" in microphone.detail
     assert measured == [1]
 
+    measured.clear()
+    configured_checks = list(cli._voice_checks({"listen": {"input_device": "USB Mic"}}))
+    latency_check = next(check for check in configured_checks if check.name == "Audio latency")
+    assert measured == ["USB Mic"]
+    assert "USB Mic" in latency_check.detail
+
 
 def test_missing_optional_extras_link_the_source_install(
     monkeypatch: pytest.MonkeyPatch,

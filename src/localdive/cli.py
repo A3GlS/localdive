@@ -826,9 +826,16 @@ def _voice_checks(config: dict[str, Any]) -> Iterator[Check]:
             "permission.",
         )
         if inputs:
+            configured = config.get("listen", {}).get("input_device")
             default = next((device for device in inputs if device.default_input), inputs[0])
-            latency = audio.measure_latency(device=default.index)
-            yield Check("Audio latency", "ok", f"{latency:.1f} ms round trip")
+            target = configured if configured is not None else default.index
+            latency = audio.measure_latency(device=target)
+            detail = (
+                f"{latency:.1f} ms round trip ({configured})"
+                if configured is not None
+                else f"{latency:.1f} ms round trip"
+            )
+            yield Check("Audio latency", "ok", detail)
     except audio.AudioError as error:
         yield Check(
             "Audio devices",

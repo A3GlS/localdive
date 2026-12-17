@@ -327,3 +327,92 @@ def test_new_devices_are_found_unless_a_reply_plays(pa: FakePortAudio) -> None:
     audio.refresh_devices()
     assert pa.restarts == 1
     assert pa.outputs[0].closed
+
+
+def test_resolve_device_prefers_wasapi_when_same_name_repeats_across_host_apis(
+    pa: FakePortAudio,
+) -> None:
+    pa.devices = [
+        {
+            "name": "Headset Hands-Free AG Audio",
+            "hostapi": 0,
+            "max_input_channels": 1,
+            "max_output_channels": 0,
+            "default_samplerate": 44_100.0,
+        },
+        {
+            "name": "Headset Hands-Free AG Audio",
+            "hostapi": 1,
+            "max_input_channels": 1,
+            "max_output_channels": 0,
+            "default_samplerate": 16_000.0,
+        },
+        {
+            "name": "Headset Hands-Free AG Audio",
+            "hostapi": 2,
+            "max_input_channels": 1,
+            "max_output_channels": 0,
+            "default_samplerate": 16_000.0,
+        },
+        {
+            "name": "Headset Stereo",
+            "hostapi": 0,
+            "max_input_channels": 0,
+            "max_output_channels": 2,
+            "default_samplerate": 44_100.0,
+        },
+        {
+            "name": "Headset Stereo",
+            "hostapi": 1,
+            "max_input_channels": 0,
+            "max_output_channels": 2,
+            "default_samplerate": 44_100.0,
+        },
+    ]
+    pa.query_hostapis = lambda: [  # type: ignore[method-assign]
+        {"name": "Windows DirectSound"},
+        {"name": "Windows WASAPI"},
+        {"name": "Windows WDM-KS"},
+    ]
+
+    assert audio.resolve_device("Headset Hands-Free AG Audio", kind="input") == 1
+    assert (
+        audio.resolve_device("Headset Hands-Free AG Audio, Windows DirectSound", kind="input") == 0
+    )
+    assert audio.resolve_device("Headset Stereo", kind="output") == 4
+
+    mic = Microphone(lambda block: None, device="Headset Hands-Free AG Audio")
+    mic.open()
+    assert pa.inputs[0].kwargs["device"] == 1
+    mic.close()
+
+    player = AudioPlayer(device="Headset Stereo")
+    player.begin()
+    player.enqueue(np.ones(64, dtype=np.float32), 24_000)
+    assert pa.outputs[0].kwargs["device"] == 4
+    player.close()
+
+
+def test_resolve_device_does_not_guess_between_different_devices(pa: FakePortAudio) -> None:
+    pa.devices = [
+        {
+            "name": "USB Desk Mic",
+            "hostapi": 0,
+            "max_input_channels": 1,
+            "max_output_channels": 0,
+            "default_samplerate": 48_000.0,
+        },
+        {
+            "name": "USB Headset Mic",
+            "hostapi": 0,
+            "max_input_channels": 1,
+            "max_output_channels": 0,
+            "default_samplerate": 16_000.0,
+        },
+    ]
+    pa.query_hostapis = lambda: [{"name": "Windows WASAPI"}]  # type: ignore[method-assign]
+
+    assert audio.resolve_device("USB", kind="input") == "USB"
+    assert audio.resolve_device(7, kind="input") == 7
+    assert audio.resolve_device(None, kind="input") is None
+    assert audio.resolve_device("   ", kind="input") is None

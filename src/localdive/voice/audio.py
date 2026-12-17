@@ -13,6 +13,7 @@ from collections import deque
 from collections.abc import Callable
 from dataclasses import dataclass
 from types import ModuleType
+from typing import Literal
 
 import numpy as np
 
@@ -97,12 +98,88 @@ def list_devices() -> list[Device]:
     ]
 
 
-def measure_latency(device: int | None = None) -> float:
+_HOST_API_PRIORITY: tuple[str, ...] = (
+    "windows wasapi",
+    "core audio",
+    "pipewire",
+    "pulseaudio",
+    "alsa",
+    "windows directsound",
+    "mme",
+)
+
+
+def _host_api_rank(host_api: str) -> int:
+    name = host_api.strip().lower()
+    try:
+        return _HOST_API_PRIORITY.index(name)
+    except ValueError:
+        return len(_HOST_API_PRIORITY)
+
+
+def resolve_device(
+    device: int | str | None, *, kind: Literal["input", "output"]
+) -> int | str | None:
+    """Resolve a configured device name across host APIs without guessing between different devices.
+
+    On Windows, PortAudio often exposes the same physical microphone or speaker under multiple host
+    APIs (MME, DirectSound, WASAPI), causing ``sounddevice`` to raise ``Multiple ... devices found``
+    for an unambiguous name. When all matching endpoints share the same device name, prefer the
+    highest-priority host API (e.g. WASAPI). Explicit ``"Name, Host API"`` strings always win.
+    """
+    if device is None or isinstance(device, int):
+        return device
+    needle = device.strip().lower()
+    if not needle:
+        return None
+    try:
+        candidates = [
+            item
+            for item in list_devices()
+            if (item.inputs > 0 if kind == "input" else item.outputs > 0)
+        ]
+    except AudioError:
+        return device
+    if not candidates:
+        return device
+
+    def pick(matches: list[Device]) -> int:
+        best = min(
+            matches,
+            key=lambda item: (
+                _host_api_rank(item.host_api),
+                not (kind == "input" and item.default_input),
+                item.index,
+            ),
+        )
+        return best.index
+
+    explicit = [item for item in candidates if f"{item.name}, {item.host_api}".lower() == needle]
+    if len(explicit) == 1:
+        return explicit[0].index
+
+    exact = [item for item in candidates if item.name.lower() == needle]
+    if exact:
+        return pick(exact)
+
+    partial = [
+        item
+        for item in candidates
+        if needle in item.name.lower() or needle in f"{item.name}, {item.host_api}".lower()
+    ]
+    if partial and len({item.name.lower() for item in partial}) == 1:
+        return pick(partial)
+
+    return device
+
+
+def measure_latency(device: int | str | None = None) -> float:
     """Round-trip milliseconds of a short capture, for ``localdive doctor --voice``."""
     pa = _portaudio()
+    resolved = resolve_device(device, kind="input")
     started = time.monotonic()
     try:
-        pa.rec(800, samplerate=SAMPLE_RATE, channels=1, dtype="float32", device=device)
+        pa.rec(800, samplerate=SAMPLE_RATE, channels=1, dtype="float32", device=resolved)
         pa.wait()
     except Exception as exc:
         raise AudioError(f"audio is unavailable: {exc}") from exc
@@ -127,12 +204,13 @@ class Microphone:
             if self._stream is not None:
                 return
             try:
+                resolved = resolve_device(self.device, kind="input")
                 self._stream = _portaudio().InputStream(
                     samplerate=SAMPLE_RATE,
                     channels=1,
                     dtype="float32",
                     blocksize=BLOCK,
-                    device=self.device,
+                    device=resolved,
                     callback=self._on_data,
                 )
                 self._stream.start()
@@ -230,11 +308,12 @@ class AudioPlayer:
             self._close_stream()
             self._rate, self._idle, self._beat = sample_rate, 0, time.monotonic()
             try:
+                resolved = resolve_device(self.device, kind="output")
                 self._stream = _portaudio().OutputStream(
                     samplerate=sample_rate,
                     channels=1,
                     dtype="float32",
-                    device=self.device,
+                    device=resolved,
                     callback=self._fill,
                 )
                 _outputs.add(self)
