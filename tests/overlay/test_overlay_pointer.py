@@ -357,6 +357,82 @@ def test_hide_for_capture_restores_only_visible_layers(overlay: PointerOverlay) 
     assert not overlay.layers[0].isVisible()
 
 
+def test_shaped_layer_masks_to_the_ring_and_callout(qapp, backdrop, screens) -> None:
+    theme.set_reduced_motion(True)
+    try:
+        layer = PointerLayer(screens[0], parent=backdrop, shaped=True)
+        layer.show_point(100, 100, "Send")
+
+        mask = layer.mask()
+        # Only the drawn annuli are in the mask: the ring centre and the desktop
+        # 30 px below it stay outside, so no black disc shows around the ring.
+        assert mask.contains(QPoint(100 - theme.RING_RADIUS, 100))
+        assert not mask.contains(QPoint(100, 100))
+        assert not mask.contains(QPoint(100, 130))
+        assert not mask.contains(QPoint(5, 200))
+        assert mask.boundingRect().width() < layer.width()
+
+        image = layer.grab().toImage()
+        assert image.pixelColor(100 - theme.RING_RADIUS, 100).alpha() == 255
+        assert image.pixelColor(100, 100).alpha() == 0
+
+        layer.clear()
+        assert layer.isHidden()
+    finally:
+        theme.set_reduced_motion(None)
+
+
+def test_shaped_layer_masks_box_border_and_ghost_polygon(qapp, backdrop, screens) -> None:
+    theme.set_reduced_motion(True)
+    try:
+        layer = PointerLayer(screens[0], parent=backdrop, shaped=True)
+        layer.show_box((200, 60, 320, 140))
+        layer.glide_to(80, 60, 0)
+
+        mask = layer.mask()
+        assert mask.contains(QPoint(260, 60))
+        assert not mask.contains(QPoint(260, 100))
+        assert not mask.contains(QPoint(200, 60))
+        assert mask.contains(QPoint(84, 68))
+        assert not mask.contains(QPoint(78, 58))
+    finally:
+        theme.set_reduced_motion(None)
+
+
+def test_shaped_layer_leaves_the_desktop_visible_on_x11(qapp) -> None:
+    # platformName() reports "xcb" before an application exists, so this check
+    # has to run inside the test, once qapp has picked the real platform.
+    if QGuiApplication.platformName() != "xcb":
+        pytest.skip("needs a real X11 display without a compositor, e.g. Xvfb")
+    from PySide6.QtGui import QColor, QPainter
+    from PySide6.QtTest import QTest
+    from PySide6.QtWidgets import QWidget
+
+    class Backdrop(QWidget):
+        def paintEvent(self, event) -> None:  # noqa: N802
+            painter = QPainter(self)
+            painter.fillRect(self.rect(), QColor(240, 240, 240))
+            painter.end()
+
+    theme.set_reduced_motion(True)
+    backdrop = Backdrop()
+    screen = qapp.primaryScreen()
+    backdrop.setGeometry(screen.geometry())
+    backdrop.show()
+    layer = PointerLayer(screen, shaped=True)
+    try:
+        layer.show_point(200, 200, "Send")
+        QTest.qWait(200)
+        image = screen.grabWindow(0).toImage()
+        # 30 px from the ring centre the desktop colour shows, not black.
+        assert image.pixelColor(200, 230).red() > 200
+        assert image.pixelColor(200, 200).red() > 200
+    finally:
+        layer.clear()
+        backdrop.close()
+        theme.set_reduced_motion(None)
+
+
 def test_without_native_windows_no_number_is_used_as_an_address(qapp, monkeypatch) -> None:
     used = []
     monkeypatch.setattr(sys, "platform", "darwin")

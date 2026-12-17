@@ -801,6 +801,21 @@ def test_config_path_show_and_version(monkeypatch: pytest.MonkeyPatch, tmp_path:
     assert flag_result.stdout == version_result.stdout
 
 
+def test_doctor_reports_missing_x11_compositor(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setattr(cli.sys, "platform", "linux")
+    monkeypatch.setattr(cli, "x11_compositor_running", lambda: False)
+    monkeypatch.setenv("DISPLAY", ":99")
+    monkeypatch.delenv("WAYLAND_DISPLAY", raising=False)
+
+    checks = {check.name: check for check in cli._system_checks()}
+
+    compositor = checks["X11 compositor"]
+    # The shaped fallback keeps the overlay working, so this must not fail doctor.
+    assert compositor.status == "note"
+    assert "No compositing manager is running" in compositor.detail
+    assert "picom" in compositor.fix
+
+
 def test_config_edit_opens_only_the_differences_and_says_so(
     monkeypatch: pytest.MonkeyPatch, tmp_path: Path
 ) -> None:

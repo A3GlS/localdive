@@ -36,6 +36,7 @@ from localdive.install import (
 )
 from localdive.interfaces import Point
 from localdive.linux_session import NO_DESKTOP
+from localdive.overlay.compositor import x11_compositor_running
 from localdive.providers import OllamaClient, ProviderError
 from localdive.providers.detect import detect_runtimes
 from localdive.report import (
@@ -856,6 +857,24 @@ def _system_checks() -> Iterator[Check]:
             )
         elif os.environ.get("DISPLAY"):
             yield Check("Display", "ok", "X11")
+            compositor = x11_compositor_running()
+            if compositor is None:
+                yield Check(
+                    "X11 compositor",
+                    "not checked",
+                    "Could not determine whether a compositing manager is running",
+                )
+            elif compositor:
+                yield Check("X11 compositor", "ok", "Compositing manager is running")
+            else:
+                yield Check(
+                    "X11 compositor",
+                    "note",
+                    "No compositing manager is running; the pointer overlay falls "
+                    "back to a shaped window",
+                    "Install and start a compositing manager such as picom "
+                    "(or xcompmgr) for translucent overlay windows.",
+                )
         else:
             yield Check("Display", "fix", "No display detected", NO_DESKTOP)
     if sys.platform == "win32":

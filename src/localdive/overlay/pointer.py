@@ -15,10 +15,21 @@ from PySide6.QtCore import (
     QVariantAnimation,
     Signal,
 )
-from PySide6.QtGui import QColor, QCursor, QGuiApplication, QPainter, QPen, QPolygonF, QScreen
+from PySide6.QtGui import (
+    QColor,
+    QCursor,
+    QGuiApplication,
+    QImage,
+    QPainter,
+    QPen,
+    QPolygonF,
+    QRegion,
+    QScreen,
+)
 from PySide6.QtWidgets import QWidget
 
 from localdive.overlay import strings, theme
+from localdive.overlay.compositor import x11_compositor_running
 from localdive.overlay.theme import (
     GHOST_FADE_MS,
     GHOST_LINGER_MS,
@@ -49,8 +60,18 @@ class PointerLayer(QWidget):
         palette: Palette | None = None,
         *,
         parent: QWidget | None = None,
+        shaped: bool | None = None,
     ) -> None:
         super().__init__(parent)
+        # Without an X11 compositor a full-screen translucent layer paints opaque
+        # black, so fall back to a shaped window masked to the drawn marks.
+        self._shaped = (
+            shaped
+            if shaped is not None
+            else parent is None
+            and QGuiApplication.platformName() == "xcb"
+            and x11_compositor_running() is False
+        )
         self._p = palette if palette is not None else Palette()
         geometry = screen.geometry()
         try:
@@ -76,7 +97,10 @@ class PointerLayer(QWidget):
                 # openbox and xfwm4 would wrap the layer in a frame that takes every click.
                 flags |= Qt.WindowType.BypassWindowManagerHint
             self.setWindowFlags(flags)
-            self.setAttribute(Qt.WidgetAttribute.WA_TranslucentBackground)
+            if self._shaped:
+                self.setAttribute(Qt.WidgetAttribute.WA_NoSystemBackground)
+            else:
+                self.setAttribute(Qt.WidgetAttribute.WA_TranslucentBackground)
             self.setAttribute(Qt.WidgetAttribute.WA_MacAlwaysShowToolWindow)
             self.setWindowTitle(strings.PRODUCT_NAME)
             self.setGeometry(geometry)
@@ -101,6 +125,8 @@ class PointerLayer(QWidget):
         self._linger.timeout.connect(self._fade_ghost)
         self._excluded = False
         self.visible_before_hide = False
+        self._mask_cache: dict[tuple, QRegion] = {}
+        self._update_mask()
 
     @property
     def screen_name(self) -> str:
@@ -136,6 +162,7 @@ class PointerLayer(QWidget):
     def show_point(self, x: int, y: int, label: str = "") -> None:
         self._ring = self.to_local(x, y)
         self._label = label
+        self._update_mask()
         self._start_pulse()
         self._appear()
 
@@ -143,6 +170,7 @@ class PointerLayer(QWidget):
         self._box = self.to_local_rect(box)
         if label:
             self._label = label
+        self._update_mask()
         self._appear()
 
     def glide_to(self, x: int, y: int, duration_ms: int) -> None:
@@ -155,11 +183,13 @@ class PointerLayer(QWidget):
         self._ghost_alpha = 1.0
         if duration_ms <= 0 or motion_duration() == 0:
             self._ghost = target
+            self._update_mask()
             self.update()
             self._linger_then_fade()
             self.glide_finished.emit()
             return
         self._ghost = start
+        self._update_mask()
         anim = QVariantAnimation(self)
         anim.setDuration(duration_ms)
         anim.setStartValue(0.0)
@@ -182,6 +212,7 @@ class PointerLayer(QWidget):
             self._stop_anim(name)
         self._stop_pulse()
         self._linger.stop()
+        self._update_mask()
         self.hide()
         self.update()
 
@@ -208,6 +239,7 @@ class PointerLayer(QWidget):
 
     def _on_glide(self, start: QPointF, target: QPointF, progress: float) -> None:
         self._ghost = start + (target - start) * progress
+        self._update_mask()
         self.update()
 
     def _linger_then_fade(self) -> None:
@@ -226,6 +258,8 @@ class PointerLayer(QWidget):
 
     def _set_ghost_alpha(self, alpha: float) -> None:
         self._ghost_alpha = alpha
+        if alpha <= 0.0:
+            self._update_mask()
         self.update()
 
     def _start_pulse(self) -> None:
@@ -250,8 +284,23 @@ class PointerLayer(QWidget):
             self._pulse = None
         self._pulse_phase = 0.0
 
+    def _ring_geometry(self) -> tuple[float, float]:
+        """Ring and halo radii for the current pulse phase.
+
+        Shaped windows quantize both to whole pixels so the mask only has to
+        change when the drawn ring actually moves to a new pixel ring.
+        """
+        radius = RING_RADIUS + 4.0 * self._pulse_phase
+        halo = RING_RADIUS + 8.0 + 8.0 * self._pulse_phase
+        if self._shaped:
+            return float(round(radius)), float(round(halo))
+        return radius, halo
+
     def _on_pulse(self, value: float) -> None:
+        before = self._ring_geometry()
         self._pulse_phase = float(value)
+        if self._shaped and self._ring_geometry() != before:
+            self._update_mask()
         self.update()
 
     def _stop_anim(self, name: str) -> None:
@@ -263,36 +312,151 @@ class PointerLayer(QWidget):
 
     def paintEvent(self, event) -> None:  # noqa: N802
         painter = QPainter(self)
-        painter.setRenderHint(QPainter.RenderHint.Antialiasing)
+        # A shaped window has no alpha to blend with: anything translucent or
+        # antialiased against the unpainted backing store comes out black or
+        # stacks up frame after frame, so shaped marks are opaque and hard-edged
+        # and the mask covers exactly the pixels drawn here.
+        painter.setRenderHint(QPainter.RenderHint.Antialiasing, not self._shaped)
         painter.setLayoutDirection(self.layoutDirection())
-        ring_color = self._p.ring
         if self._box is not None and not self._box.isEmpty():
-            painter.setBrush(rgba(ring_color, 36))
-            painter.setPen(QPen(ring_color, 2.0))
-            painter.drawRoundedRect(QRectF(self._box), 8.0, 8.0)
+            self._draw_box(painter)
         if self._ring is not None:
-            radius = RING_RADIUS + 4.0 * self._pulse_phase
-            painter.setBrush(rgba(ring_color, 44))
-            painter.setPen(QPen(ring_color, 2.5))
-            painter.drawEllipse(QPointF(self._ring), radius, radius)
-            painter.setBrush(Qt.BrushStyle.NoBrush)
-            painter.setPen(QPen(rgba(ring_color, int(110 * (1.0 - self._pulse_phase))), 1.0))
-            halo = RING_RADIUS + 8.0 + 8.0 * self._pulse_phase
-            painter.drawEllipse(QPointF(self._ring), halo, halo)
+            self._draw_ring(painter)
             if self._label:
                 self._draw_callout(painter, self._ring)
         if self._ghost is not None and self._ghost_alpha > 0.0:
-            painter.setOpacity(self._ghost_alpha)
-            painter.setRenderHint(QPainter.RenderHint.Antialiasing)
-            painter.setPen(QPen(QColor(20, 20, 24), 1.5))
-            painter.setBrush(QColor(255, 255, 255))
-            painter.drawPolygon(QPolygonF([self._ghost + offset for offset in _GHOST_ARROW]))
-            painter.setOpacity(1.0)
+            self._draw_ghost(painter)
+
+    def _draw_box(self, painter: QPainter) -> None:
+        ring_color = self._p.ring
+        # Border only when shaped; the translucent fill has no alpha to blend with.
+        painter.setBrush(Qt.BrushStyle.NoBrush if self._shaped else rgba(ring_color, 36))
+        painter.setPen(QPen(ring_color, 2.0))
+        painter.drawRoundedRect(QRectF(self._box), 8.0, 8.0)
+
+    def _draw_ring(self, painter: QPainter) -> None:
+        ring_color = self._p.ring
+        radius, halo = self._ring_geometry()
+        painter.setBrush(Qt.BrushStyle.NoBrush if self._shaped else rgba(ring_color, 44))
+        painter.setPen(QPen(ring_color, 2.5))
+        painter.drawEllipse(QPointF(self._ring), radius, radius)
+        painter.setBrush(Qt.BrushStyle.NoBrush)
+        halo_color = (
+            ring_color if self._shaped else rgba(ring_color, int(110 * (1.0 - self._pulse_phase)))
+        )
+        painter.setPen(QPen(halo_color, 2.0 if self._shaped else 1.0))
+        painter.drawEllipse(QPointF(self._ring), halo, halo)
+
+    def _draw_ghost(self, painter: QPainter) -> None:
+        painter.setOpacity(1.0 if self._shaped else self._ghost_alpha)
+        painter.setRenderHint(QPainter.RenderHint.Antialiasing, not self._shaped)
+        painter.setPen(QPen(QColor(20, 20, 24), 1.5))
+        painter.setBrush(QColor(255, 255, 255))
+        painter.drawPolygon(QPolygonF([self._ghost + offset for offset in _GHOST_ARROW]))
+        painter.setOpacity(1.0)
+
+    def _update_mask(self) -> None:
+        """Shaped-window fallback: clip the window to the pixels being drawn.
+
+        Every unpainted pixel inside the mask shows as black (there is no
+        alpha to blend with and nothing clears the backing store between
+        frames), so the mask is built from the marks as actually rasterized
+        -- ring and halo, box border, callout, ghost polygon -- never from
+        their bounding shapes, which a geometric approximation cannot match
+        pixel for pixel.
+        """
+        if not self._shaped:
+            return
+        region = QRegion()
+        if self._box is not None and not self._box.isEmpty():
+            box = self._box
+            region += self._mask_region(
+                ("box", box.x(), box.y(), box.width(), box.height()),
+                box.adjusted(-2, -2, 2, 2),
+                self._draw_box,
+            )
+        if self._ring is not None:
+            radius, halo = self._ring_geometry()
+            extent = int(halo) + 2
+            region += self._mask_region(
+                ("ring", self._ring.x(), self._ring.y(), radius, halo),
+                QRect(
+                    self._ring.x() - extent,
+                    self._ring.y() - extent,
+                    extent * 2,
+                    extent * 2,
+                ),
+                self._draw_ring,
+            )
+            if self._label:
+                callout_box = self._callout_geometry(self._ring, self._label)[0]
+                bounds = callout_box.toAlignedRect().adjusted(-1, -1, 1, 1)
+                region += self._mask_region(
+                    (
+                        "callout",
+                        bounds.x(),
+                        bounds.y(),
+                        bounds.width(),
+                        bounds.height(),
+                        self._label,
+                        self.layoutDirection(),
+                    ),
+                    bounds,
+                    lambda painter: self._draw_callout(painter, self._ring),
+                )
+        if self._ghost is not None and self._ghost_alpha > 0.0:
+            bounds = QRect(round(self._ghost.x()) - 2, round(self._ghost.y()) - 2, 18, 24)
+            region += self._mask_region(
+                ("ghost", bounds.x(), bounds.y()),
+                bounds,
+                self._draw_ghost,
+                cache=False,
+            )
+        if region.isEmpty():
+            # X11 reads an empty mask as no mask, which would show the whole black window.
+            self.hide()
+            return
+        self.setMask(region)
+
+    def _mask_region(self, key, bounds: QRect, draw, *, cache: bool = True) -> QRegion:
+        """Region of the pixels ``draw`` paints inside ``bounds``.
+
+        The mark is rendered offscreen exactly as ``paintEvent`` draws it and
+        the opaque pixels become the mask, so no unpainted pixel is included.
+        """
+        if cache and key in self._mask_cache:
+            return self._mask_cache[key]
+        image = QImage(bounds.size(), QImage.Format.Format_ARGB32_Premultiplied)
+        image.fill(Qt.GlobalColor.transparent)
+        painter = QPainter(image)
+        painter.setRenderHint(QPainter.RenderHint.Antialiasing, False)
+        painter.setLayoutDirection(self.layoutDirection())
+        painter.translate(-bounds.topLeft())
+        draw(painter)
+        painter.end()
+        region = QRegion()
+        for y in range(image.height()):
+            run_start = None
+            for x in range(image.width() + 1):
+                opaque = x < image.width() and image.pixelColor(x, y).alpha() > 0
+                if opaque and run_start is None:
+                    run_start = x
+                elif not opaque and run_start is not None:
+                    region += QRect(bounds.x() + run_start, bounds.y() + y, x - run_start, 1)
+                    run_start = None
+        if cache:
+            if len(self._mask_cache) > 64:
+                self._mask_cache.clear()
+            self._mask_cache[key] = region
+        return region
 
     def _draw_callout(self, painter: QPainter, anchor: QPoint) -> None:
         box, label = self._callout_geometry(anchor, self._label)
         painter.setPen(Qt.PenStyle.NoPen)
-        painter.setBrush(self._p.callout_bg)
+        background = QColor(self._p.callout_bg)
+        if self._shaped:
+            background.setAlpha(255)
+        painter.setBrush(background)
         painter.drawRoundedRect(box, LABEL_RADIUS, LABEL_RADIUS)
         painter.setPen(self._p.text)
         painter.drawText(box, Qt.AlignmentFlag.AlignCenter, label)
