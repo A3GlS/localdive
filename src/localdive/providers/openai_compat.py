@@ -168,6 +168,7 @@ class OpenAICompatBrain:
         load_timeout: float = 600.0,
         on_event: ModelEvent | None = None,
         transport: httpx.BaseTransport | None = None,
+        prefer_ipv4: bool = False,
     ) -> None:
         url = httpx.URL(base_url.rstrip("/"))
         self.base_url = str(url) if url.path.strip("/") else f"{str(url).rstrip('/')}/v1"
@@ -181,10 +182,15 @@ class OpenAICompatBrain:
         self._rejected: set[str] = set()
         self._last_answer = -math.inf
         headers = {"Authorization": f"Bearer {api_key}"} if api_key else None
+        effective_transport = (
+            transport
+            if transport is not None
+            else (httpx.HTTPTransport(local_address="0.0.0.0") if prefer_ipv4 else None)
+        )
         self._client = httpx.Client(
             timeout=httpx.Timeout(timeout, connect=CONNECT_TIMEOUT),
             headers=headers,
-            transport=transport,
+            transport=effective_transport,
         )
 
     def load(self) -> float:

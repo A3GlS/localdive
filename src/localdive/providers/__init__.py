@@ -58,7 +58,13 @@ def make_brain(
         if "num_gpu" in settings and settings["num_gpu"] is not None:
             options["num_gpu"] = int(settings["num_gpu"])
         return OllamaBrain(base_url, str(model), **options)
-    return OpenAICompatBrain(base_url, str(model), api_key=settings.get("api_key"), **options)
+    return OpenAICompatBrain(
+        base_url,
+        str(model),
+        api_key=settings.get("api_key"),
+        prefer_ipv4=bool(settings.get("prefer_ipv4", False)),
+        **options,
+    )
 
 
 __all__ = [

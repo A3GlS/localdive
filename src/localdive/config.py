@@ -100,7 +100,7 @@ def resolve_decider(config: dict[str, Any]) -> dict[str, Any]:
 
 
 def _connection(settings: dict[str, Any]) -> dict[str, Any]:
-    keys = ("base_url", "api_key", "timeout", "load_timeout", "context")
+    keys = ("base_url", "api_key", "prefer_ipv4", "timeout", "load_timeout", "context")
     return {key: settings[key] for key in keys if key in settings}
 
 
