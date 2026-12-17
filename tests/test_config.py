@@ -50,6 +50,19 @@ def test_a_decider_chosen_by_the_user_stays(tmp_path: Path) -> None:
     }
 
 
+def test_a_dict_decider_keeps_its_catalog_defaults() -> None:
+    decider = resolve_decider(
+        {"decider": {"model": "mertkayacs/deem-4b", "prompt": "chat"}}
+    )
+
+    assert decider == {
+        "runtime": "ollama",
+        "model": "mertkayacs/deem-4b",
+        "calibration": "builtin:deem-4b",
+        "prompt": "chat",
+    }
+
+
 def test_a_new_catalog_default_reaches_users_who_never_changed_it(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:

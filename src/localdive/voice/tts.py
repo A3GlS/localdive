@@ -129,11 +129,6 @@ class Speaker:
         """Hand the audio of one sentence to the player. Return early once _stop is set."""
         raise NotImplementedError
 
-    @property
-    def level(self) -> float:
-        """How loud the voice is right now."""
-        return self._player.level
-
     def speak(self, text: str | Iterable[str]) -> None:
         """Block until everything has played or stop() was called.
 

@@ -79,7 +79,12 @@ def resolve_decider(config: dict[str, Any]) -> dict[str, Any]:
             settings["model"] = model_stem(settings["model"])
         settings["runtime"] = runtime
     else:
-        settings = deepcopy(selected)
+        catalog = available_deciders()
+        model = selected.get("model")
+        entry = catalog.get(model) or next(
+            (settings for settings in catalog.values() if settings.get("model") == model), {}
+        )
+        settings = {**deepcopy(entry), **deepcopy(selected)}
         settings.setdefault("runtime", runtime)
     if settings["runtime"] == runtime:
         if not settings.get("model"):

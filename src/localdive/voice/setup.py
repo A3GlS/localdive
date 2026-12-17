@@ -17,6 +17,7 @@ from typing import Any, Literal, TypeVar
 from localdive.report import INSTALL, describe_error
 from localdive.voice import models
 from localdive.voice.commands import fixed_request
+from localdive.voice.echo import EchoFilter
 
 Part = Literal["listen", "reply"]
 OnModel = Callable[[dict[str, Any]], None]
@@ -29,8 +30,8 @@ PULL = "Run 'localdive models pull voice' to get them."
 class VoiceUnavailable(RuntimeError):
     """A voice part cannot work. The message says why and what the user can do.
 
-    code is voice_package, voice_models, microphone or speaker. values holds the parts of the
-    message that a translation needs.
+    code is voice_package, voice_models (missing), voice_download (failed), voice_broken,
+    microphone or speaker. values holds the parts of the message that a translation needs.
     """
 
     def __init__(self, code: str, message: str, **values: object) -> None:
@@ -50,6 +51,7 @@ class VoiceSetup:
         self._listen: dict[str, Any] = config.get("listen", {})
         self._reply: dict[str, Any] = config.get("reply", {})
         self._engine: dict[str, Any] = config.get("tts", {})
+        self._echo = EchoFilter()
         self._parts: dict[str, Any] = {}
         self._lock = threading.Lock()
 
@@ -95,7 +97,7 @@ class VoiceSetup:
             except (models.ModelError, OSError) as error:
                 on_model({**event, "phase": "failed"})
                 raise VoiceUnavailable(
-                    "voice_models",
+                    "voice_download",
                     f"{info.name} could not be downloaded: {describe_error(error)}. Check the "
                     "connection and the free disk space, then try again.",
                     models=info.name,
@@ -118,12 +120,14 @@ class VoiceSetup:
             complete=lambda text: fixed_request(text) is not None,
         )
         try:
-            return Listener(sentences, on_event, device=self._listen.get("input_device"))
+            return Listener(
+                sentences, on_event, self._echo, device=self._listen.get("input_device")
+            )
         except AudioError as error:
             raise microphone_unavailable(describe_error(error)) from error
 
     def speaker(self, on_model: OnModel = _ignore):
-        """The voice of localdive, with speak(text), stop() and level."""
+        """The voice of localdive, with speak(text) and stop()."""
         self.require(["reply"])
         return self._part("reply", self._load_speaker, on_model)
 
@@ -183,12 +187,13 @@ class VoiceSetup:
                 except Exception as error:
                     on_model({**event, "phase": "failed"})
                     raise VoiceUnavailable(
-                        "voice_models",
+                        "voice_broken",
                         f"{event['model']} does not load: {describe_error(error)}. Delete "
                         f"{models.cache_root()} and get the speech models again with "
                         "'localdive models pull voice'.",
                         models=event["model"],
                         reason=describe_error(error),
+                        folder=str(models.cache_root()),
                     ) from error
                 seconds = round(time.monotonic() - started, 1)
                 on_model({**event, "phase": "ready", "seconds": seconds})
@@ -214,7 +219,7 @@ class VoiceSetup:
             self._engine,
             key=str(self._reply.get("model") or models.DEFAULT_TTS),
             voice=self._reply.get("voice_name") or None,
-            player=AudioPlayer(self._reply.get("output_device")),
+            player=AudioPlayer(self._reply.get("output_device"), self._echo.played),
         )
 
 
