@@ -44,6 +44,14 @@ class FakeAutostart:
 REPLACED = "ctrl+alt+l is not free on this computer, so localdive uses ctrl+shift+space"
 
 
+def wait_for(condition, pump, message: str) -> None:
+    deadline = time.monotonic() + 1
+    while not condition():
+        if time.monotonic() >= deadline:
+            raise AssertionError(message)
+        pump(0.01)
+
+
 class FakeHotkeys:
     def __init__(self, toggle, cancel) -> None:
         self.toggle = toggle
@@ -101,7 +109,17 @@ def test_scripted_events_drive_every_overlay_surface(qapp, backdrop, pump) -> No
     )
     session.emit("response.text.done", response_id="r1", text="Clicked Send.")
     session.emit("response.done", response_id="r1", status="completed")
-    pump(0.1)
+    wait_for(
+        lambda: app.pill.state == "listening"
+        and app.pill._mic.level == 0.42
+        and app.pill._transcript.text() == "click the Send button"
+        and app.pill.reply.current_text == "Clicked Send."
+        and app.pill.reply.action_chips.get("c1") is not None
+        and app.pill.reply.action_chips["c1"].state is ActionState.DONE
+        and app.pointer.layers[0]._ring is not None,
+        pump,
+        "scripted events were not handled",
+    )
 
     assert app.pill.state == "listening"
     assert app.pill._mic.level == 0.42
@@ -165,7 +183,12 @@ def test_fake_session_replays_a_script_in_order(qapp, backdrop, pump) -> None:
         hotkeys_factory=FakeHotkeys,
     )
     app.start()
-    pump(0.08)
+    wait_for(
+        lambda: pill._transcript.text() == "hello world"
+        and pill._transcript.property("partial") is False,
+        pump,
+        "scripted transcript was not replayed",
+    )
 
     assert pill._transcript.text() == "hello world"
     assert pill._transcript.property("partial") is False
@@ -413,7 +436,12 @@ def test_an_open_question_keeps_the_bar_open(qapp, backdrop, pump) -> None:
         "confirm.request", response_id="r1", prompt="Send it?", options=["Allow", "Deny"]
     )
     session.emit("input_audio.speech_stopped", item_id="i1")
-    pump(0.1)
+    wait_for(
+        lambda: app.pill.reply.confirm is not None
+        and app.pill.is_collapsed is False,
+        pump,
+        "open question was not shown",
+    )
 
     assert app.pill.is_collapsed is False
     assert app.pill.reply.confirm is not None
