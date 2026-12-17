@@ -221,6 +221,21 @@ def test_an_answer_that_follows_the_position_gets_a_low_confidence() -> None:
     assert all("response_format" in body for body in server.bodies[-2:])
 
 
+@pytest.mark.parametrize("count", [2, 3, 4])
+def test_schema_answer_orders_are_unique(count: int) -> None:
+    criteria = {f"value-{index}": str(index) for index in range(count - 1)}
+    server = FakeServer("no table", *['{"answer": "A"}'] * 3)
+
+    field = server.decider("lmstudio").decide(
+        {}, {"field": Question(type="choice", criteria=criteria)}
+    ).fields["field"]
+
+    prompts = [body["messages"][1]["content"] for body in server.bodies[1:]]
+    assert len(prompts) == len(set(prompts))
+    if count == 2:
+        assert list(field.probs.values()) == pytest.approx([0.5, 0.5])
+
+
 def test_the_image_goes_only_to_models_that_can_see() -> None:
     image = Image.new("RGB", (4, 4))
     table = {"A": -0.1, "B": -2.0}
