@@ -1,6 +1,7 @@
 """Read a position from whatever a vision model answered and map it to the desktop."""
 
 import json
+import math
 import re
 from typing import Any
 
@@ -38,7 +39,9 @@ def read_answer(text: str) -> list[float] | None:
                 return found
         start = text.find("{", start + length)
     if pairs := _X_AND_Y.findall(text):
-        return [float(value) for value in pairs[-1]]
+        values = [float(value) for value in pairs[-1]]
+        if all(math.isfinite(value) for value in values):
+            return values
     if groups := [group for group in _GROUP.findall(text) if group != "0, 1000"]:
         return _numbers(groups[-1])
     if match := _TAGGED.fullmatch(text):
@@ -48,7 +51,9 @@ def read_answer(text: str) -> list[float] | None:
 
 def _numbers(text: str) -> list[float] | None:
     values = [float(value) for value in re.findall(_NUMBER, text)]
-    return values if len(values) in {2, 4} else None
+    if len(values) not in {2, 4} or not all(math.isfinite(value) for value in values):
+        return None
+    return values
 
 
 def _read(value: Any) -> list[float] | None:
@@ -56,8 +61,10 @@ def _read(value: Any) -> list[float] | None:
         match = _TAGGED.fullmatch(value)
         return _numbers(match[1]) if match else None
     if isinstance(value, list):
-        if len(value) in {2, 4} and all(_number(item) is not None for item in value):
-            return [float(item) for item in value]
+        if len(value) in {2, 4}:
+            parsed_items = [_number(item) for item in value]
+            if all(item is not None for item in parsed_items):
+                return [item for item in parsed_items if item is not None]
         return next((found for item in value if (found := _read(item)) is not None), None)
     if not isinstance(value, dict):
         return None
@@ -78,10 +85,12 @@ def _read(value: Any) -> list[float] | None:
 
 def _number(value: Any) -> float | None:
     if isinstance(value, str) and re.fullmatch(_NUMBER, value.strip()):
-        return float(value)
-    if isinstance(value, bool) or not isinstance(value, int | float):
+        parsed = float(value)
+    elif isinstance(value, bool) or not isinstance(value, int | float):
         return None
-    return float(value)
+    else:
+        parsed = float(value)
+    return parsed if math.isfinite(parsed) else None
 
 
 def point_from(text: str, shot: Shot, model_size: tuple[int, int]) -> Point:
@@ -97,6 +106,8 @@ def point_from(text: str, shot: Shot, model_size: tuple[int, int]) -> Point:
         unit = (1000.0, 1000.0)
     else:
         unit = (float(model_size[0]), float(model_size[1]))
+    if not all(math.isfinite(size) for size in unit):
+        return no_position(text, shot)
     shares = [value / unit[index % 2] for index, value in enumerate(values)]
     return place(shares, shot) if max(shares) <= 1 else no_position(text, shot)
 

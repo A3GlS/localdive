@@ -256,3 +256,41 @@ def test_absent_control_stays_not_found_after_both_looks() -> None:
 
     assert not locator.locate(shot(), "Save", Window(1, box=(2020, 150, 200, 100))).found
     assert len(brain.calls) == 2
+
+
+def test_json_grounding_rejects_non_finite_coordinates_and_keeps_valid_boundaries() -> None:
+    bad_payloads = (
+        '{"x": 500, "y": NaN}',
+        '{"x": NaN, "y": 500}',
+        '{"x1": 0, "y1": 0, "x2": NaN, "y2": 100}',
+        '{"box": [0, 0, NaN, 100]}',
+        '{"x": Infinity, "y": 500}',
+        '{"x": -Infinity, "y": 500}',
+        '{"box": [0, 0, Infinity, 100]}',
+        '{"x": true, "y": 100}',
+    )
+    for answer in bad_payloads:
+        assert read_answer(answer) is None
+        for point in (
+            point_from(answer, shot(), (1000, 500)),
+            *(
+                adapter_for(name).read(answer, shot(), (1000, 500))
+                for name in ("deixis", "holo", "generic-json")
+            ),
+        ):
+            assert not point.found
+            assert point.note.startswith("The vision model gave no position:")
+
+    deixis_min = point_from('{"x": 0, "y": 0}', shot(), (1000, 500))
+    deixis_max = point_from('{"x": 1000, "y": 1000}', shot(), (1000, 500))
+    deixis_box = point_from('{"box": [0, 0, 1000, 1000]}', shot(), (1000, 500))
+    deixis_frac = point_from('{"x": 0.5, "y": 0.5}', shot(), (1000, 500))
+    assert deixis_min.found
+    assert (deixis_min.x, deixis_min.y) == (1920, 100)
+    assert deixis_max.found
+    assert (deixis_max.x, deixis_max.y) == (2920, 600)
+    assert deixis_box.found
+    assert deixis_box.box == (1920, 100, 1000, 500)
+    assert deixis_frac.found
+    assert (deixis_frac.x, deixis_frac.y) == (2420, 350)
+
