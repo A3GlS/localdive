@@ -86,7 +86,7 @@ test("npm and Python wheel versions are independently pinned", () => {
   const match = pyproject.match(/^version = "([^"]+)"$/m);
 
   assert.ok(match, "pyproject.toml has a version line");
-  assert.strictEqual(packageJson.version, "0.2.1");
+  assert.strictEqual(packageJson.version, "0.2.2");
   assert.strictEqual(packageJson.localdiveVersion, match[1]);
 });
 

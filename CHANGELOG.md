@@ -4,13 +4,34 @@ All notable changes to localdive are recorded here. The format follows [Keep a C
 
 ## [Unreleased]
 
-### Fixed
+## [0.2.2] - 2026-12-17
 
-- The overlay no longer crashes when Python collects garbage while the ghost cursor paints. The ghost polygon is now built when the cursor moves.
+### Added
+
+- On X11, `localdive doctor` reports whether a compositor is running and suggests picom or xcompmgr when none is (#63, thanks @kanalia7355).
+- Ollama roles accept an optional `num_gpu` setting, which splits a model between CPU and GPU when graphics memory is short. Without it, Ollama keeps its default (#123, thanks @Tretboot).
 
 ### Changed
 
-- The ghost cursor glides to the target before a click, a typing or a point, and the action starts when it arrives. With reduced motion the cursor jumps as before.
+- The ghost cursor glides to the target before localdive clicks, types or points, and the action starts when it arrives. With reduced motion the cursor jumps as before.
+- On Windows, the accessibility tree of a window is read with one cached call. If that call fails, localdive walks the tree as before (#123, thanks @Tretboot).
+- Screenshots sent to the models use faster PNG compression and stay lossless (#123, thanks @Tretboot).
+- After typing, the vision check looks only at the part of the window that changed when that part is small (#121, thanks @Tretboot).
+- After an action opens a menu, a popover or a dialog, grounding looks in that region first. When the target is not there, it searches the window and then the whole screen (#121, thanks @Tretboot).
+
+### Fixed
+
+- The overlay no longer crashes when Python collects garbage while the ghost cursor paints. The ghost polygon is now built when the cursor moves.
+- On X11 without a compositor, the pointer draws in a shaped window. Before, it painted the whole screen black (#63, thanks @kanalia7355).
+- A calibration file with a zero, negative, `NaN` or infinite temperature is rejected with an error, and such a value is skipped when a temperature is looked up (#116, thanks @inanitynoupcase).
+- On Windows, screen captures in `localdive up` no longer fail with a BitBlt error after the first turn. Each capture opens its own screen session (#125, thanks @Tretboot).
+- On Windows, a microphone or speaker name that appears under several audio APIs resolves to one device and prefers WASAPI. Before, it failed with `Multiple input devices found` (#119, thanks @Tretboot).
+- `localdive doctor --voice` measures the microphone set in `listen.input_device`. Before, it always measured the default microphone (#119, thanks @Tretboot).
+- On Windows, `localdive config edit` opens Notepad when `EDITOR` is unset and keeps quoted paths with spaces intact. A missing editor ends with an error message and exit code `1` (#118, thanks @Tretboot).
+
+### Tests
+
+- New tests cover display scaling, rotated monitors and monitors to the left of the primary display (#117, thanks @Tretboot).
 
 ## [0.2.1] - 2026-12-17
 
@@ -137,7 +158,8 @@ All notable changes to localdive are recorded here. The format follows [Keep a C
 - `point` and Show me tasks open a temporary pointer when `localdive up` is absent. Headless runs print the coordinates, target box and a hint about starting the overlay.
 - Qt import and startup failures print one warning with an install hint. `do` and `point` continue without the overlay, `up` exits cleanly, and `doctor` reports the failure.
 
-[Unreleased]: https://github.com/EschatiaLabs/localdive/compare/v0.2.1...HEAD
+[Unreleased]: https://github.com/EschatiaLabs/localdive/compare/v0.2.2...HEAD
+[0.2.2]: https://github.com/EschatiaLabs/localdive/compare/v0.2.1...v0.2.2
 [0.2.1]: https://github.com/EschatiaLabs/localdive/compare/v0.2.0...v0.2.1
 [0.2.0]: https://github.com/EschatiaLabs/localdive/compare/v0.1.1...v0.2.0
 [0.1.1]: https://github.com/EschatiaLabs/localdive/compare/v0.1.0...v0.1.1
