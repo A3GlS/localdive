@@ -94,6 +94,40 @@ def test_card_checksum_controls_confirmation_and_yolo_bypass() -> None:
     assert bypassed.risky and not bypassed.confirmation_required
 
 
+@pytest.mark.parametrize(
+    "keys",
+    [
+        ["control", "w"],
+        ["ctrl ", " w"],
+        ["option", "f4"],
+        ["mod", "w"],
+        ["cmd", "w"],
+        ["command", "w"],
+        ["control", "q"],
+    ],
+)
+def test_close_shortcut_aliases_require_confirmation(keys: list[str]) -> None:
+    decision = SafetyPolicy().evaluate("press_keys", {"keys": keys}, "Editor")
+    assert decision.risky
+    assert decision.confirmation_required
+    assert decision.reason
+
+
+@pytest.mark.parametrize(
+    "arguments",
+    [
+        {"keys": ["control", "s"]},
+        {"keys": ["option", "tab"]},
+        {"keys": None},
+        {"keys": "ctrl"},
+    ],
+)
+def test_non_closing_and_malformed_keys_do_not_trigger_or_crash(arguments: dict) -> None:
+    decision = SafetyPolicy().evaluate("press_keys", arguments, "Editor")
+    assert not decision.risky
+    assert not decision.confirmation_required
+
+
 def test_stop_event_and_double_escape() -> None:
     times = iter([10.0, 10.2, 11.0, 11.5])
     switch = KillSwitch(clock=lambda: next(times))

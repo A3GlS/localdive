@@ -31,6 +31,20 @@ _TERMINAL_WORDS = (
     "wezterm",
     "command prompt",
 )
+_KEY_ALIASES = {
+    "control": "ctrl",
+    "command": "cmd",
+    "option": "alt",
+}
+_CLOSE_SHORTCUTS = (
+    frozenset({"alt", "f4"}),
+    frozenset({"cmd", "q"}),
+    frozenset({"ctrl", "q"}),
+    frozenset({"mod", "q"}),
+    frozenset({"cmd", "w"}),
+    frozenset({"ctrl", "w"}),
+    frozenset({"mod", "w"}),
+)
 
 
 @dataclass(frozen=True)
@@ -122,15 +136,15 @@ class SafetyPolicy:
         ):
             return "The typed text contains a command with system-wide effects."
 
-        keys = {str(key).lower() for key in arguments.get("keys", [])}
-        if keys in (
-            {"alt", "f4"},
-            {"cmd", "q"},
-            {"command", "q"},
-            {"ctrl", "w"},
-            {"mod", "q"},
-        ):
-            return "This shortcut can close work without saving it."
+        raw_keys = arguments.get("keys")
+        if isinstance(raw_keys, (list, tuple, set)):
+            keys = {
+                _KEY_ALIASES.get(normalized, normalized)
+                for key in raw_keys
+                if (normalized := str(key).strip().lower())
+            }
+            if keys in _CLOSE_SHORTCUTS:
+                return "This shortcut can close work without saving it."
         if "close" in text.lower() and re.search(
             r"(?:unsaved|\*|modified|without saving)", text, re.IGNORECASE
         ):
