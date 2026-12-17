@@ -37,6 +37,7 @@ from worlds import WORLDS, NotReady, World, end
 
 HERE = Path(__file__).parent
 LOCALDIVE = [sys.executable, "-m", "localdive"]
+RESULT_KEY = ("label", "preset", "runtime", "planner", "via", "task", "run")
 NOISE = {"time", "window", "boxes", "active", "presses", "keys"}
 QUIET_ACTIONS = {"done", "answer", "ask", "ask_user", "say", "point", "wait", "fail"}
 
@@ -583,7 +584,15 @@ def load(folder: Path) -> list[dict[str, Any]]:
     file = folder / "results.jsonl" if folder.is_dir() else folder
     if not file.exists():
         return []
-    return [json.loads(line) for line in file.read_text(encoding="utf-8").splitlines() if line]
+    rows = {}
+    for line in file.read_text(encoding="utf-8").splitlines():
+        if line:
+            row = json.loads(line)
+            key = tuple(
+                row.get(name, "ollama" if name == "runtime" else None) for name in RESULT_KEY
+            )
+            rows[key] = row
+    return list(rows.values())
 
 
 def report(folders: list[Path]) -> str:
@@ -670,6 +679,7 @@ def main() -> int:
     parser.add_argument("--source", help="src folder of another localdive version to test")
     parser.add_argument("--label", default="", help="name of this run in the tables")
     parser.add_argument("--runs", type=int, default=1)
+    parser.add_argument("--rerun-failures", action="store_true")
     parser.add_argument("--shard", default="1/1", help="K/N: run every Nth task, starting at K")
     parser.add_argument("--timeout", type=float, default=180)
     parser.add_argument("--budget", type=float, default=0, help="stop after SECONDS, exit code 3")
@@ -707,11 +717,10 @@ def main() -> int:
     out: Path = options.out
     out.mkdir(parents=True, exist_ok=True)
     file = out / "results.jsonl"
-    key = ("label", "preset", "runtime", "planner", "via", "task", "run")
     finished = {
-        tuple(row.get(name, "ollama" if name == "runtime" else None) for name in key)
+        tuple(row.get(name, "ollama" if name == "runtime" else None) for name in RESULT_KEY)
         for row in load(out)
-        if row["passed"] is not None
+        if row["passed"] is not None and (row["passed"] or not options.rerun_failures)
     }
     env = {**os.environ, "PYTHONUTF8": "1", "PYTHONUNBUFFERED": "1", "COLUMNS": "200"}
     if options.source:
@@ -752,7 +761,7 @@ def main() -> int:
                         return 3
                     picture = out / "shots" / f"{preset}-{planner}-{via}-{task.name}-{run}.jpg"
                     values = (label, preset, options.runtime, planner, via, task.name, run)
-                    row = dict(zip(key, values, strict=True))
+                    row = dict(zip(RESULT_KEY, values, strict=True))
                     row |= perform(task, via, env, options.timeout, mouse, picture)
                     if served:
                         row = without_server_faults(row, options.server)

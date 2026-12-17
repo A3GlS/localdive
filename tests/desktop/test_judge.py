@@ -232,3 +232,27 @@ def test_report_separates_runtimes(tmp_path: Any) -> None:
 
     assert "linux balanced ollama decision cli" in summary
     assert "linux balanced lm-studio decision cli" in summary
+
+
+def test_report_uses_the_latest_repeated_run(tmp_path: Any) -> None:
+    row = {
+        "label": "linux",
+        "preset": "balanced",
+        "runtime": "ollama",
+        "planner": "decision",
+        "via": "cli",
+        "task": "report_back",
+        "run": 1,
+        "seconds": 1.0,
+        "lies": [],
+        "reasons": [],
+    }
+    attempts = [{**row, "passed": False}, {**row, "passed": True}]
+    (tmp_path / "results.jsonl").write_text(
+        "".join(json.dumps(attempt) + "\n" for attempt in attempts), encoding="utf-8"
+    )
+
+    summary = runner.report([tmp_path])
+
+    assert "1/1 (100%)" in summary
+    assert "0/2" not in summary
