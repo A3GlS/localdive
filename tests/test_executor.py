@@ -798,6 +798,7 @@ def test_eyes_ignore_a_disabled_container_over_a_drawn_button(bench: Any) -> Non
 
 def test_a_plain_text_match_falls_back_to_eyes_for_a_web_button(bench: Any) -> None:
     pane = Pane(1, "Web page", app="Chrome")
+    localdive = Pane(2, "localdive", (700, 500, 60, 40), own=True)
     subscribed: list[bool] = []
 
     def subscribe() -> None:
@@ -805,13 +806,29 @@ def test_a_plain_text_match_falls_back_to_eyes_for_a_web_button(bench: Any) -> N
         pane.typed = "subscribed"
 
     pane.button("Subscribe", subscribe)
-    desk = bench(pane)
+    desk = bench(pane, localdive)
     desk.desktop.snapshot = lambda *args, **kwargs: Snapshot(
         "Chrome",
         "Web page",
         (Element(1, "text", "Subscribe", None, (350, 300, 100, 30)),),
         "fake",
     )
+    locate = desk.desktop.locate
+    click = desk.desktop.click
+
+    def lose_focus(*args: Any, **kwargs: Any) -> Any:
+        point = locate(*args, **kwargs)
+        desk.desktop.raise_(localdive)
+        return point
+
+    def click_after_focus(x: int, y: int, button: str = "left", double: bool = False) -> None:
+        if desk.desktop.active is localdive:
+            desk.desktop.raise_(pane)
+            return
+        click(x, y, button, double)
+
+    desk.desktop.locate = lose_focus
+    desk.desktop.click = click_after_focus
 
     result = desk.say("Click the Subscribe button")
 

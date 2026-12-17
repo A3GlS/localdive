@@ -356,6 +356,13 @@ class Executor:
         self, scene: Scene, spot: Spot, button: str = "left", double: bool = False
     ) -> Scene | None:
         """Click a control, after making sure that the click lands in its window."""
+        front = self.windows.target()
+        if scene.window is not None and (
+            front is None or front.id != scene.window.id or not front.focused
+        ) and not self.windows.activate(scene.window):
+            raise _unproven(
+                f"I could not bring {title(scene.window)} to the front to click it."
+            )
         top = self.finder.window_at(spot.place)
         if top is not None and scene.window is not None and not same_app(top, scene.window):
             self.windows.activate(scene.window)
@@ -523,8 +530,8 @@ class Executor:
                 f"The list shows {shown}." if shown else "I do not see it in the open list.",
                 "Use one of the names in the list.",
             )
-        after = self._hit(opened, entry)
-        return self._proven(spot, after or self.finder.now(), option)
+        self._hit(opened, entry)
+        return self._proven(spot, self.finder.now(), option)
 
     def _fill(self, spot: Spot, text: str) -> StepResult:
         """Replace what is in the field with the caret."""
