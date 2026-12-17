@@ -1,5 +1,5 @@
 from collections.abc import Callable, Iterator
-from contextlib import contextmanager
+from contextlib import AbstractContextManager, contextmanager, nullcontext
 from contextvars import ContextVar
 from dataclasses import asdict
 from pathlib import Path
@@ -29,6 +29,7 @@ from localdive.providers import make_brain
 from localdive.report import logged_run
 from localdive.safety.killswitch import KillSwitch
 from localdive.safety.policy import SafetyPolicy
+from localdive.safety.takeover import TakeoverWatcher
 
 if TYPE_CHECKING:
     from localdive.voice.setup import VoiceSetup
@@ -420,13 +421,31 @@ def route(request: str, context: str = "") -> str:
     )
 
 
+def _watch_takeover(runtime: Runtime, mode: str) -> AbstractContextManager[Any]:
+    """Pause the kill switch when the user moves the mouse during an active task."""
+    if mode == "show" or runtime.config.get("dry_run") or not runtime.config.get("takeover", True):
+        return nullcontext()
+    if runtime._actuator is not None and not hasattr(runtime._actuator, "backend"):
+        return nullcontext()
+    try:
+        actuator = runtime.get_actuator()
+        backend = getattr(actuator, "backend", None)
+        position = getattr(backend, "position", None)
+        if not callable(position):
+            return nullcontext()
+        position()
+    except Exception:
+        return nullcontext()
+    return TakeoverWatcher(runtime.stop, position, actuator=actuator, bus=runtime.bus)
+
+
 def run_task(goal: str, mode: str = "do", max_steps: int = 25, context: str = "") -> dict[str, Any]:
     """Finish a whole request. context is the conversation so far, kept apart from the request."""
     try:
         runtime = _get_runtime()
     except Exception as exc:
         return _failed(exc)
-    with logged_run(runtime.bus, goal, runtime.config):
+    with logged_run(runtime.bus, goal, runtime.config), _watch_takeover(runtime, mode):
         try:
             commands = parse(goal)
             result = (

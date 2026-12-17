@@ -28,6 +28,8 @@ _DEFAULTS: dict[str, Any] = {
     "planner": "decision",
     "act_min_confidence": 0.6,
     "cursor_speed": 0.2,
+    # Pause when the user moves the mouse during a task, then resume once still.
+    "takeover": True,
     "dry_run": False,
     "allow_risky": False,
     # Empty: the language of the system.
