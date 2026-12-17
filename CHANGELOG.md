@@ -48,10 +48,8 @@ All notable changes to localdive are recorded here. The format follows [Keep a C
 - Voice echo filtering learns the first spoken reply without dropping new speech.
 - macOS key release clears the `fn` modifier before the next shortcut.
 - Closing and minimizing windows use native system actions and preserve control state.
-- Slow screen fades no longer make action verification fail early.
 - llama.cpp startup reports that its model is still loading instead of reporting a missing server.
 - Dict-form deciders inherit the matching catalog prompt and calibration while keeping explicit overrides.
-- Equal schema answers receive balanced scores when a decision has two options.
 
 ## [0.1.1] - 2026-12-17
 
