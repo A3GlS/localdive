@@ -4,6 +4,8 @@ All notable changes to localdive are recorded here. The format follows [Keep a C
 
 ## [Unreleased]
 
+## [0.2.3] - 2026-12-17
+
 ### Added
 
 - `localdive benchmark duplex` times a duplex session with in-memory components, so CI can check its timing. Add `--real` for a guided run with your own models and microphone (#77, thanks @bferanmi806-sketch).
@@ -177,7 +179,8 @@ All notable changes to localdive are recorded here. The format follows [Keep a C
 - `point` and Show me tasks open a temporary pointer when `localdive up` is absent. Headless runs print the coordinates, target box and a hint about starting the overlay.
 - Qt import and startup failures print one warning with an install hint. `do` and `point` continue without the overlay, `up` exits cleanly, and `doctor` reports the failure.
 
-[Unreleased]: https://github.com/EschatiaLabs/localdive/compare/v0.2.2...HEAD
+[Unreleased]: https://github.com/EschatiaLabs/localdive/compare/v0.2.3...HEAD
+[0.2.3]: https://github.com/EschatiaLabs/localdive/compare/v0.2.2...v0.2.3
 [0.2.2]: https://github.com/EschatiaLabs/localdive/compare/v0.2.1...v0.2.2
 [0.2.1]: https://github.com/EschatiaLabs/localdive/compare/v0.2.0...v0.2.1
 [0.2.0]: https://github.com/EschatiaLabs/localdive/compare/v0.1.1...v0.2.0
