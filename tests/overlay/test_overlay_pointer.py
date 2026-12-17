@@ -5,7 +5,7 @@ from types import SimpleNamespace
 
 import pytest
 from PySide6.QtCore import QAbstractAnimation, QPoint, QPointF, QRect, Qt, QVariantAnimation
-from PySide6.QtGui import QGuiApplication
+from PySide6.QtGui import QGuiApplication, QPolygonF
 from PySide6.QtTest import QTest
 
 from localdive import cli
@@ -297,6 +297,33 @@ def test_ghost_glides_to_its_target_as_the_clock_advances(qapp, backdrop, screen
     assert min(start.y(), 180.0) < middle.y() < max(start.y(), 180.0)
     assert layer._ghost == QPointF(340, 180)
     assert finished == [QPointF(340, 180)]
+
+
+def test_ghost_paint_does_not_rebuild_its_polygon(
+    qapp, backdrop, screens, reduced_motion, monkeypatch
+) -> None:
+    """The ghost polygon is built when the ghost moves, never inside the paint event.
+
+    Building it in ``paintEvent`` runs a batch of Python allocations in the middle of
+    the native paint; the cyclic collector can fire there, and the objects it tears
+    down corrupt the running paint (the segfault in ``_draw_ghost``). The polygon is
+    precomputed when the ghost moves so the paint does no allocation-heavy work.
+    """
+    layer = PointerLayer(screens[0], parent=backdrop)
+    layer.glide_to(340, 180, 120)
+    builds = 0
+    real_polygon = QPolygonF
+
+    def counting_polygon(*args):
+        nonlocal builds
+        builds += 1
+        return real_polygon(*args)
+
+    monkeypatch.setattr("localdive.overlay.pointer.QPolygonF", counting_polygon)
+    layer.repaint()
+
+    assert builds == 0
+    assert layer._ghost_poly is not None
 
 
 def test_the_overlay_glide_lasts_one_theme_duration(qapp, backdrop, screens, motion) -> None:

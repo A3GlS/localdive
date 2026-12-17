@@ -115,6 +115,7 @@ class PointerLayer(QWidget):
         self._label = ""
         self._box: QRect | None = None
         self._ghost: QPointF | None = None
+        self._ghost_poly: QPolygonF | None = None
         self._ghost_alpha = 0.0
         self._pulse_phase = 0.0
         self._pulse: QVariantAnimation | None = None
@@ -182,13 +183,13 @@ class PointerLayer(QWidget):
         self._linger.stop()
         self._ghost_alpha = 1.0
         if duration_ms <= 0 or motion_duration() == 0:
-            self._ghost = target
+            self._move_ghost(target)
             self._update_mask()
             self.update()
             self._linger_then_fade()
             self.glide_finished.emit()
             return
-        self._ghost = start
+        self._move_ghost(start)
         self._update_mask()
         anim = QVariantAnimation(self)
         anim.setDuration(duration_ms)
@@ -206,7 +207,7 @@ class PointerLayer(QWidget):
         self._ring = None
         self._label = ""
         self._box = None
-        self._ghost = None
+        self._move_ghost(None)
         self._ghost_alpha = 0.0
         for name in ("_glide", "_fade"):
             self._stop_anim(name)
@@ -238,9 +239,21 @@ class PointerLayer(QWidget):
         )
 
     def _on_glide(self, start: QPointF, target: QPointF, progress: float) -> None:
-        self._ghost = start + (target - start) * progress
+        self._move_ghost(start + (target - start) * progress)
         self._update_mask()
         self.update()
+
+    def _move_ghost(self, pos: QPointF | None) -> None:
+        """Move the ghost and rebuild its polygon outside the paint event.
+
+        Building the polygon allocates several Python objects; doing it inside
+        ``paintEvent`` lets those allocations trigger a cyclic collection in the
+        middle of the native paint, so it happens here instead.
+        """
+        self._ghost = pos
+        self._ghost_poly = (
+            QPolygonF([pos + offset for offset in _GHOST_ARROW]) if pos is not None else None
+        )
 
     def _linger_then_fade(self) -> None:
         self._linger.start(GHOST_LINGER_MS)
@@ -352,7 +365,7 @@ class PointerLayer(QWidget):
         painter.setRenderHint(QPainter.RenderHint.Antialiasing, not self._shaped)
         painter.setPen(QPen(QColor(20, 20, 24), 1.5))
         painter.setBrush(QColor(255, 255, 255))
-        painter.drawPolygon(QPolygonF([self._ghost + offset for offset in _GHOST_ARROW]))
+        painter.drawPolygon(self._ghost_poly)
         painter.setOpacity(1.0)
 
     def _update_mask(self) -> None:
