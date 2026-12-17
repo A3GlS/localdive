@@ -1,3 +1,7 @@
+import gc
+import threading
+import time
+
 from PySide6.QtCore import QRect, Qt
 from PySide6.QtGui import QCursor
 from PySide6.QtTest import QTest
@@ -107,8 +111,10 @@ def test_scripted_events_drive_every_overlay_surface(qapp, backdrop, pump) -> No
     assert app.pointer.layers[0]._ring is not None
 
     session.emit("pointer.hide")
-    pump(0.05)
-    assert app.pointer.layers[0]._ring is None
+    deadline = time.monotonic() + 1
+    while app.pointer.layers[0]._ring is not None and time.monotonic() < deadline:
+        pump(0.01)
+    assert app.pointer.layers[0]._ring is None, "pointer hide event was not handled"
     app.close()
     theme.set_reduced_motion(None)
 
@@ -228,6 +234,61 @@ def test_tray_controls_resident_session_lifecycle(qapp, backdrop, pump) -> None:
     app.tray.quit_action.trigger()
     assert session.stop_count == 1
     assert hotkeys[0].stopped is True
+
+
+def test_late_hotkey_start_does_not_touch_a_closed_overlay(
+    qapp, backdrop, monkeypatch
+) -> None:
+    start_entered = threading.Event()
+    release_start = threading.Event()
+    delivery_entered = threading.Event()
+    release_delivery = threading.Event()
+    threads: list[threading.Thread] = []
+
+    class BlockingHotkeys(FakeHotkeys):
+        @property
+        def active(self):
+            delivery_entered.set()
+            assert release_delivery.wait(5), "hotkey result was never released"
+            return self._active
+
+        @active.setter
+        def active(self, value) -> None:
+            self._active = value
+
+        def start(self) -> list[str]:
+            start_entered.set()
+            assert release_start.wait(5), "hotkey start was never released"
+            return [REPLACED]
+
+    real_thread = threading.Thread
+
+    def capture_thread(*args, **kwargs):
+        thread = real_thread(*args, **kwargs)
+        threads.append(thread)
+        return thread
+
+    monkeypatch.setattr("localdive.overlay.app.threading.Thread", capture_thread)
+    session = FakeSession()
+    app = OverlayApp(
+        session,
+        pill=Pill(),
+        pointer=PointerOverlay(screens=[FakeScreen()], parent=backdrop),
+        hotkeys_factory=BlockingHotkeys,
+    )
+    app.start()
+    assert start_entered.wait(5), "hotkey start never began"
+    release_start.set()
+    assert delivery_entered.wait(5), "hotkey result delivery never began"
+
+    app.close()
+    del app
+    gc.collect()
+    release_delivery.set()
+    threads[0].join(5)
+
+    assert not threads[0].is_alive(), "hotkey worker did not stop"
+    assert session.shortcuts == []
 
 
 def test_the_key_of_the_bar_opens_a_folded_bar_at_once(qapp, backdrop, pump) -> None:

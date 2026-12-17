@@ -519,6 +519,19 @@ class FakeTemporaryOverlay:
         self.closed.append(linger)
 
 
+def test_temporary_overlay_close_does_not_dispatch_queued_window_events() -> None:
+    dispatched: list[bool] = []
+    cleared: list[bool] = []
+    application = SimpleNamespace(processEvents=lambda: dispatched.append(True))
+    pointer = SimpleNamespace(clear=lambda: cleared.append(True))
+    overlay = cli._TemporaryOverlay(application, pointer)
+
+    overlay.close(linger=False)
+
+    assert cleared == [True]
+    assert dispatched == []
+
+
 def test_point_without_running_overlay_uses_temporary_overlay(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:

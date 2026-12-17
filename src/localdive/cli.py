@@ -334,11 +334,8 @@ class _TemporaryOverlay:
         if not self.failed:
             _warn_qt(error)
         self.failed = True
-        try:
+        with suppress(Exception):
             self._pointer.clear()
-            self._application.processEvents()
-        except Exception:
-            pass
 
     def show_point(self, point: Point, label: str = "") -> None:
         if self.failed:
@@ -387,7 +384,6 @@ class _TemporaryOverlay:
                     self._application.processEvents()
                     time.sleep(0.02)
             self._pointer.clear()
-            self._application.processEvents()
         except Exception as error:
             self._fail(error)
 

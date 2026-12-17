@@ -47,7 +47,7 @@ class FakePlayer:
 
     def drain(self) -> None:
         self.drains += 1
-        self._played.wait(5)
+        assert self._played.wait(30), "playback never ended"
         if self.on_drain is not None:
             self.on_drain()
 

@@ -1,3 +1,6 @@
+import time
+from collections.abc import Callable
+
 import pytest
 import shiboken6
 from PySide6.QtCore import QEvent, QObject, QPoint, QRect, Qt
@@ -23,6 +26,15 @@ class FakeScreen:
 
     def availableGeometry(self) -> QRect:
         return self._geometry.adjusted(0, 0, 0, -40)
+
+
+def wait_for(condition: Callable[[], bool], message: str) -> None:
+    deadline = time.monotonic() + 1
+    while not condition():
+        remaining = deadline - time.monotonic()
+        if remaining <= 0:
+            pytest.fail(message)
+        QTest.qWait(min(10, max(1, int(remaining * 1000))))
 
 
 @pytest.fixture
@@ -190,8 +202,20 @@ def test_confirm_is_inline_and_returns_the_selected_option(pill: Pill, qapp) -> 
 def test_the_bar_paints_nothing_while_nothing_changes(pill: Pill) -> None:
     pill.begin_response("r1", "answer")
     pill.finish_response_text("Ankara is the capital of Turkey. " * 40)
-    QTest.qWait(60)
+    pill._arrange()
     watch = Watch(pill)
+    pill.reply.update()
+    quiet_window = 0.06
+    deadline = time.monotonic() + 1
+    while True:
+        now = time.monotonic()
+        last_paint = watch.last_painted.get(pill.reply)
+        if last_paint is not None and now - last_paint >= quiet_window:
+            break
+        if now >= deadline:
+            pytest.fail("reply card did not stop repainting")
+        QTest.qWait(5)
+    watch.painted.clear()
     QTest.qWait(60)
 
     assert watch.painted == {}
@@ -239,6 +263,7 @@ class Watch(QObject):
         self.geometry_changes = 0
         self.unfinished_cards = 0
         self.painted: dict[QWidget, set[tuple[int, int, int, int]]] = {}
+        self.last_painted: dict[QWidget, float] = {}
         for widget in (pill, pill.reply, pill._bar, pill._orb):
             widget.installEventFilter(self)
 
@@ -248,6 +273,7 @@ class Watch(QObject):
         if widget is not self.pill and event.type() == QEvent.Type.Paint:
             place = QRect(widget.mapToGlobal(QPoint(0, 0)), widget.size())
             self.painted.setdefault(widget, set()).add(place.getRect())
+            self.last_painted[widget] = time.monotonic()
             if widget is self.pill.reply and place.height() != wanted_height(widget):
                 self.unfinished_cards += 1
         return False
@@ -282,12 +308,32 @@ def test_every_state_paints_the_bar_at_the_same_place(
         lambda: widget.show_confirm("r2", "Send this message?", ["Allow", "Deny"]),
         lambda: widget.reply.confirm.buttons[-1].click(),
         lambda: widget.reply.fade(False),
-        widget.collapse_to_orb,
-        widget.expand_from_orb,
     ):
         change()
         widget.reply.update()  # the spinner of an action asks for a paint at any moment
-        QTest.qWait(60 if motion else 30)
+        wait_for(
+            lambda: all(
+                part._fade is None for part in (widget.reply, widget._bar, widget._orb)
+            ),
+            "overlay transition did not finish",
+        )
+        QTest.qWait(30)
+
+    widget.collapse_to_orb()
+    wait_for(
+        lambda: all(part._fade is None for part in (widget.reply, widget._bar, widget._orb))
+        and widget._orb.isVisible()
+        and widget._orb in watch.painted,
+        "collapsed orb did not paint",
+    )
+    widget.expand_from_orb()
+    wait_for(
+        lambda: all(part._fade is None for part in (widget.reply, widget._bar, widget._orb))
+        and widget._bar.isVisible()
+        and not widget._orb.isVisible()
+        and widget._bar in watch.painted,
+        "expanded bar did not paint",
+    )
     QTest.qWait(250)
 
     area = screen.availableGeometry()

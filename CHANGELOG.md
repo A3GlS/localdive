@@ -7,6 +7,7 @@ All notable changes to localdive are recorded here. The format follows [Keep a C
 ### Fixed
 
 - A server address without `http://` in front, such as `localhost:1234`, works for every runtime.
+- Two rare crashes on macOS that our test runs hit: one when the overlay closed while global shortcuts were still starting, and one when the temporary pointer of `localdive do`, `run` or `point` closed.
 
 ## [0.2.0] - 2026-12-17
 
