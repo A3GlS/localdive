@@ -150,6 +150,8 @@ select = ["E", "F", "I", "UP", "B", "SIM"]
 testpaths = ["tests", "integrations/tests"]
 addopts = "--strict-markers -p no:pytest-qt"
 markers = ["integration: tests that use a real desktop"]
+# A test that hangs prints every thread's stack instead of stalling CI without a trace.
+faulthandler_timeout = 120
 
 [tool.mypy]
 python_version = "3.10"
