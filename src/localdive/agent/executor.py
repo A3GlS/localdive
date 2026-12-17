@@ -882,13 +882,13 @@ class Executor:
         )  # fmt: skip
 
     def _do_close(self, command: Command) -> StepResult:
-        return self._put_away(command, "close", ["mod", "w"], ["alt", "f4"])
+        return self._put_away(command, "close", self.windows.close)
 
     def _do_minimize(self, command: Command) -> StepResult:
-        return self._put_away(command, "minimize", ["mod", "m"], ["win", "down"])
+        return self._put_away(command, "minimize", self.windows.minimize)
 
     def _put_away(
-        self, command: Command, action: str, on_mac: list[str], elsewhere: list[str]
+        self, command: Command, action: str, put_away: Callable[[Window], bool]
     ) -> StepResult:
         """Close or minimize a window and wait until it is gone from the screen."""
         scene = self._look()
@@ -906,16 +906,9 @@ class Executor:
         self._permit("close", replace(scene, window=window), question)
         if self.policy.dry_run:
             return StepResult(True, f"Would {action} {title(window)}.", how="system")
-        if not self.windows.activate(window):
-            raise _unproven(f"I could not bring {title(window)} to the front to {action} it.")
-        mac = getattr(self.hands, "platform", "") == "darwin"
-        self.hands.press_keys(on_mac if mac else elsewhere)
-        end = time.monotonic() + 4
-        while time.monotonic() < end:
-            self.finder.rest(0.1)
-            if window.id not in {other.id for other in self.windows.windows()}:
-                done = f"{action.capitalize().rstrip('e')}ed {title(window)}."
-                return StepResult(True, done, changed=True, how="keyboard")
+        if put_away(window):
+            done = f"{action.capitalize().rstrip('e')}ed {title(window)}."
+            return StepResult(True, done, changed=True, how="system")
         front = self.windows.target()
         if front is not None and front.id != window.id and front.pid == window.pid:
             raise CommandFailed(

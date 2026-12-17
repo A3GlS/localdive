@@ -52,8 +52,6 @@ class FakeSynth:
 
 
 class FakePlayer:
-    level = 0.25
-
     def __init__(self) -> None:
         self.items: list[tuple[np.ndarray, int]] = []
         self.begins = 0
@@ -131,7 +129,6 @@ def test_speak_streams_every_chunk_to_the_player() -> None:
     assert [rate for _, rate in player.items] == [24_000, 24_000]
     assert [samples.size for samples, _ in player.items] == [100, 200]
     assert player.begins == 1
-    assert wrapper.level == 0.25
 
 
 def test_chunks_are_copied_because_sherpa_reuses_its_memory(monkeypatch) -> None:

@@ -87,16 +87,16 @@ def test_ax_snapshot_maps_filters_and_reads_values(monkeypatch: pytest.MonkeyPat
     switch = FakeElement(AXRole="AXCheckBox", AXSubrole="AXSwitch", AXValue=0)
     link = FakeElement(AXRole="AXLink", AXTitle="", AXDescription=" Open\n site ")
     focused_custom = FakeElement(AXTitle="Custom", AXEnabled=False, AXFocused=True)
-    skipped = [
-        FakeElement(AXRole="AXButton", AXEnabled=False),
-        FakeElement(AXRole="AXButton", AXHidden=True),
-        FakeElement(AXRole="AXButton", AXVisible=False),
+    stateful = [
+        FakeElement(AXRole="AXButton", AXTitle="Sync now", AXEnabled=False),
+        FakeElement(AXRole="AXButton", AXTitle="Archive 35", AXHidden=True),
+        FakeElement(AXRole="AXButton", AXTitle="Old tab", AXVisible=False),
         FakeElement(AXRole="AXButton", AXSize=FakeValueRef((0, 20))),
     ]
     window = FakeElement(
         AXRole="AXWindow",
         AXTitle=" Main\n Window ",
-        AXChildren=[button, field, checkbox, switch, link, focused_custom, *skipped],
+        AXChildren=[button, field, checkbox, switch, link, focused_custom, *stateful],
     )
 
     snapshot = make_source(monkeypatch, window).snapshot()
@@ -105,7 +105,7 @@ def test_ax_snapshot_maps_filters_and_reads_values(monkeypatch: pytest.MonkeyPat
     assert snapshot.window == "Main Window"
     assert snapshot.source == "ax"
     assert snapshot.note == ""
-    assert [element.id for element in snapshot.elements] == list(range(6))
+    assert [element.id for element in snapshot.elements] == list(range(9))
     assert [element.role for element in snapshot.elements] == [
         "button",
         "textbox",
@@ -113,6 +113,9 @@ def test_ax_snapshot_maps_filters_and_reads_values(monkeypatch: pytest.MonkeyPat
         "switch",
         "link",
         "other",
+        "button",
+        "button",
+        "button",
     ]
     assert snapshot.elements[0].name == "Run now"
     assert snapshot.elements[0].box == (20, 40, 80, 30)
@@ -121,6 +124,12 @@ def test_ax_snapshot_maps_filters_and_reads_values(monkeypatch: pytest.MonkeyPat
     assert snapshot.elements[3].checked is False
     assert snapshot.elements[4].name == "Open site"
     assert snapshot.elements[5].focused is True
+    assert snapshot.elements[6].name == "Sync now"
+    assert snapshot.elements[6].enabled is False
+    assert snapshot.elements[7].name == "Archive 35"
+    assert snapshot.elements[7].visible is False
+    assert snapshot.elements[8].name == "Old tab"
+    assert snapshot.elements[8].visible is False
 
 
 def test_ax_snapshot_reports_missing_permission(monkeypatch: pytest.MonkeyPatch) -> None:
@@ -129,6 +138,34 @@ def test_ax_snapshot_reports_missing_permission(monkeypatch: pytest.MonkeyPatch)
     assert snapshot.source == "none"
     assert snapshot.elements == ()
     assert "System Settings > Privacy & Security > Accessibility" in snapshot.note
+
+
+def test_ax_names_controls_from_every_readable_fallback(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    label = FakeElement(AXValue="From title element")
+    controls = [
+        FakeElement(AXRole="AXButton", AXTitle="From title"),
+        FakeElement(AXRole="AXButton", AXTitleUIElement=label),
+        FakeElement(AXRole="AXButton", AXDescription="From description"),
+        FakeElement(AXRole="AXButton", AXHelp="From help"),
+        FakeElement(AXRole="AXTextField", AXPlaceholderValue="From placeholder"),
+        FakeElement(AXRole="AXButton", AXSubrole="AXCloseButton"),
+    ]
+    window = FakeElement(
+        AXRole="AXWindow", AXSize=FakeValueRef((800, 600)), AXChildren=controls
+    )
+
+    snapshot = make_source(monkeypatch, window).snapshot()
+
+    assert [element.name for element in snapshot.elements] == [
+        "From title",
+        "From title element",
+        "From description",
+        "From help",
+        "From placeholder",
+        "close button",
+    ]
 
 
 def test_ax_snapshot_enforces_depth_first_node_budget(
@@ -143,6 +180,73 @@ def test_ax_snapshot_enforces_depth_first_node_budget(
 
     assert [element.name for element in snapshot.elements] == ["First"]
     assert "3-node budget" in snapshot.note
+
+
+def test_ax_keeps_a_control_outside_its_scroll_area_as_hidden(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    visible = FakeElement(
+        AXRole="AXButton",
+        AXTitle="Archive 1",
+        AXPosition=FakeValueRef((110, 110)),
+        AXSize=FakeValueRef((80, 30)),
+    )
+    hidden = FakeElement(
+        AXRole="AXButton",
+        AXTitle="Archive 35",
+        AXPosition=FakeValueRef((110, 300)),
+        AXSize=FakeValueRef((80, 30)),
+    )
+    viewport = FakeElement(
+        AXPosition=FakeValueRef((100, 100)),
+        AXSize=FakeValueRef((200, 100)),
+        AXChildren=[visible, hidden],
+    )
+    window = FakeElement(
+        AXRole="AXWindow", AXSize=FakeValueRef((800, 600)), AXChildren=[viewport]
+    )
+
+    snapshot = make_source(monkeypatch, window).snapshot()
+
+    assert [(element.name, element.visible) for element in snapshot.elements] == [
+        ("Archive 1", True),
+        ("Archive 35", False),
+    ]
+
+
+def test_ax_uses_a_sibling_scrollbar_as_the_content_viewport(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    visible = FakeElement(
+        AXRole="AXButton",
+        AXTitle="Archive 1",
+        AXPosition=FakeValueRef((50, 110)),
+        AXSize=FakeValueRef((80, 30)),
+    )
+    hidden = FakeElement(
+        AXRole="AXButton",
+        AXTitle="Archive 35",
+        AXPosition=FakeValueRef((50, 300)),
+        AXSize=FakeValueRef((80, 30)),
+    )
+    scrollbar = FakeElement(
+        AXRole="AXScrollBar",
+        AXPosition=FakeValueRef((200, 100)),
+        AXSize=FakeValueRef((15, 100)),
+    )
+    page = FakeElement(
+        AXSize=FakeValueRef((800, 600)), AXChildren=[visible, hidden, scrollbar]
+    )
+    window = FakeElement(
+        AXRole="AXWindow", AXSize=FakeValueRef((800, 600)), AXChildren=[page]
+    )
+
+    snapshot = make_source(monkeypatch, window).snapshot()
+
+    assert [(element.name, element.visible) for element in snapshot.elements] == [
+        ("Archive 1", True),
+        ("Archive 35", False),
+    ]
 
 
 def test_ax_snapshot_stops_at_timeout(monkeypatch: pytest.MonkeyPatch) -> None:

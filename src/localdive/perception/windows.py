@@ -44,6 +44,14 @@ class WindowSource(Protocol):
         """Bring a window to the front and report whether it got there."""
         ...
 
+    def close(self, window: Window) -> bool:
+        """Ask the system to close a window and report whether it left the screen."""
+        ...
+
+    def minimize(self, window: Window) -> bool:
+        """Ask the system to minimize a window and report whether it left the screen."""
+        ...
+
 
 class NoWindows:
     """Stands in where windows cannot be listed. note says why."""
@@ -58,6 +66,12 @@ class NoWindows:
         return None
 
     def activate(self, window: Window) -> bool:
+        return False
+
+    def close(self, window: Window) -> bool:
+        return False
+
+    def minimize(self, window: Window) -> bool:
         return False
 
 
@@ -105,6 +119,12 @@ class DesktopWindows:
     def extra_launchers(self) -> list[int]:
         """Return processes that show this terminal without being its parent."""
         return []
+
+    def close(self, window: Window) -> bool:
+        return False
+
+    def minimize(self, window: Window) -> bool:
+        return False
 
     def windows(self) -> list[Window]:
         return [window for window, _ in self._marked()]

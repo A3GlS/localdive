@@ -12,6 +12,7 @@ from localdive.a11y.base import (
     UIA_ROLES,
     TraversalBudget,
     clean_name,
+    clip,
     keep_element,
     normalize_role,
 )
@@ -28,11 +29,9 @@ _CACHE_PROPERTIES = (
     "UIA_IsEnabledPropertyId",
     "UIA_HasKeyboardFocusPropertyId",
     "UIA_IsOffscreenPropertyId",
-)
-_CACHE_PATTERNS = (
-    "UIA_ValuePatternId",
-    "UIA_TogglePatternId",
-    "UIA_SelectionItemPatternId",
+    "UIA_ValueValuePropertyId",
+    "UIA_ToggleToggleStatePropertyId",
+    "UIA_SelectionItemIsSelectedPropertyId",
 )
 
 
@@ -94,32 +93,42 @@ class UiaSource:
     def _read(self, window: Window, budget: TraversalBudget) -> tuple[list[Element], str]:
         cache = self._cache_request()
         root = self._automation.ElementFromHandleBuildCache(window.id, cache)
-        return self._walk(root, cache, budget)
+        return self._walk(root, cache, budget, window.box)
 
     def _cache_request(self) -> Any:
         cache = self._automation.CreateCacheRequest()
         for name in _CACHE_PROPERTIES:
             cache.AddProperty(getattr(self._definitions, name))
-        for name in _CACHE_PATTERNS:
-            cache.AddPattern(getattr(self._definitions, name))
         return cache
 
-    def _walk(self, root: Any, cache: Any, budget: TraversalBudget) -> tuple[list[Element], str]:
+    def _walk(
+        self,
+        root: Any,
+        cache: Any,
+        budget: TraversalBudget,
+        area: tuple[int, int, int, int],
+    ) -> tuple[list[Element], str]:
         elements: list[Element] = []
-        stack = [root]
+        stack = [(root, area)]
         partial = False
         while stack:
-            node = stack.pop()
+            node, area = stack.pop()
             if not budget.visit():
                 break
+            try:
+                box = self._box(node)
+            except Exception:
+                partial = True
+                continue
+            inside = clip(box, area) if box[2] > 0 and box[3] > 0 else area
             try:
                 children = self._children(node, cache)
             except Exception:
                 children = []
                 partial = True
-            stack.extend(reversed(children))
+            stack.extend((child, inside) for child in reversed(children))
             try:
-                element = self._element(node, len(elements))
+                element = self._element(node, len(elements), box, area)
             except Exception:
                 partial = True
                 continue
@@ -136,7 +145,23 @@ class UiaSource:
         )
         return [result.GetElement(index) for index in range(result.Length)]
 
-    def _element(self, node: Any, element_id: int) -> Element | None:
+    @staticmethod
+    def _box(node: Any) -> tuple[int, int, int, int]:
+        rectangle = node.CachedBoundingRectangle
+        return (
+            rectangle.left,
+            rectangle.top,
+            rectangle.right - rectangle.left,
+            rectangle.bottom - rectangle.top,
+        )
+
+    def _element(
+        self,
+        node: Any,
+        element_id: int,
+        box: tuple[int, int, int, int],
+        area: tuple[int, int, int, int],
+    ) -> Element | None:
         role = normalize_role(
             node.CachedControlType,
             UIA_ROLES,
@@ -144,19 +169,14 @@ class UiaSource:
         )
         enabled = bool(node.CachedIsEnabled)
         focused = bool(node.CachedHasKeyboardFocus)
-        rectangle = node.CachedBoundingRectangle
-        box = (
-            rectangle.left,
-            rectangle.top,
-            rectangle.right - rectangle.left,
-            rectangle.bottom - rectangle.top,
-        )
+        offscreen = bool(node.CachedIsOffscreen)
+        seen = clip(box, area)
+        visible = not offscreen and seen[2] >= min(4, box[2]) and seen[3] >= min(4, box[3])
         if not keep_element(
             role,
             box,
-            enabled=enabled,
+            enabled=True,
             focused=focused,
-            offscreen=bool(node.CachedIsOffscreen),
         ):
             return None
         return Element(
@@ -168,34 +188,28 @@ class UiaSource:
             enabled=enabled,
             focused=focused,
             checked=self._checked(node, role),
+            visible=visible,
         )
 
-    def _pattern(self, node: Any, name: str) -> Any | None:
+    def _property(self, node: Any, name: str) -> Any | None:
         try:
-            return node.GetCachedPattern(getattr(self._definitions, name))
+            return node.GetCachedPropertyValue(getattr(self._definitions, name))
         except Exception:
             return None
 
     def _value(self, node: Any, role: str) -> str | None:
         if role not in _VALUE_ROLES:
             return None
-        pattern = self._pattern(node, "UIA_ValuePatternId")
-        if pattern is None:
-            return None
-        value = getattr(pattern, "CachedValue", None)
+        value = self._property(node, "UIA_ValueValuePropertyId")
         return None if value is None else str(value)
 
     def _checked(self, node: Any, role: str) -> bool | None:
         if role not in _CHECKED_ROLES:
             return None
-        toggle = self._pattern(node, "UIA_TogglePatternId")
-        if toggle is not None:
-            state = getattr(toggle, "CachedToggleState", None)
-            if state in {0, 1}:
-                return bool(state)
-        selection = self._pattern(node, "UIA_SelectionItemPatternId")
-        if selection is not None:
-            selected = getattr(selection, "CachedIsSelected", None)
-            if selected is not None:
-                return bool(selected)
+        state = self._property(node, "UIA_ToggleToggleStatePropertyId")
+        if state in {0, 1}:
+            return bool(state)
+        selected = self._property(node, "UIA_SelectionItemIsSelectedPropertyId")
+        if selected in {False, True}:
+            return bool(selected)
         return None

@@ -25,7 +25,7 @@ def test_cli_help() -> None:
 def test_cli_version_option() -> None:
     result = CliRunner().invoke(app, ["--version"])
     assert result.exit_code == 0
-    assert result.stdout.strip() == "0.1.0"
+    assert result.stdout.strip() == f"localdive {localdive.__version__}"
 
 
 def test_every_command_has_one_line_help() -> None:
@@ -38,7 +38,7 @@ def test_every_command_has_one_line_help() -> None:
         (["setup", "--help"], "Recommend a profile"),
         (["doctor", "--help"], "Use every part of localdive"),
         (["models", "list", "--help"], "List available profiles"),
-        (["models", "pull", "--help"], "Install and select"),
+        (["models", "pull", "--help"], "Install, select and check"),
         (["config", "path", "--help"], "Print the configuration file path"),
         (["config", "show", "--help"], "Print the effective configuration"),
         (["config", "edit", "--help"], "Open the configuration file"),

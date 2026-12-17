@@ -1,4 +1,5 @@
 import sys
+import threading
 from collections.abc import Callable
 from types import ModuleType, SimpleNamespace
 
@@ -21,7 +22,8 @@ class FakeModel:
 
 
 class FakePlayer:
-    level = 0.25
+    """Like AudioPlayer: drain() returns only after end() or stop(), so an error of the worker
+    thread is set before speak() looks for it."""
 
     def __init__(self) -> None:
         self.items: list[tuple[np.ndarray, int]] = []
@@ -30,23 +32,28 @@ class FakePlayer:
         self.drains = 0
         self.stops = 0
         self.on_drain: Callable[[], None] | None = None
+        self._played = threading.Event()
 
     def begin(self) -> None:
         self.begins += 1
+        self._played.clear()
 
     def enqueue(self, samples: np.ndarray, sample_rate: int) -> None:
         self.items.append((samples, sample_rate))
 
     def end(self) -> None:
         self.ends += 1
+        self._played.set()
 
     def drain(self) -> None:
         self.drains += 1
+        self._played.wait(5)
         if self.on_drain is not None:
             self.on_drain()
 
     def stop(self) -> None:
         self.stops += 1
+        self._played.set()
 
 
 @pytest.fixture
@@ -189,4 +196,3 @@ def test_stop_interrupts_playback(
 
     assert player.drains == 1
     assert player.stops == 1
-    assert speaker.level == 0.25

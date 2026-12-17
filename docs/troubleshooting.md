@@ -14,31 +14,36 @@ Include your OS, display server, Python version, model runtime and redacted doct
 
 ## Doctor output
 
-Each line starts with `OK` or `FIX`. An `OK` line can still explain an optional missing component or a permission boundary. Read the detail and the `Fix:` text after it.
+The doctor uses every part the way a task does: it takes a screenshot, reads the controls of the front window, moves the mouse by one pixel and back, and asks each model a real question. Open any app first, so there is a window to read.
 
-| Check | Meaning and next step |
+| Line starts with | Meaning |
 |---|---|
-| `Python` | Requires Python 3.11 or newer. |
-| `Operating system` | Reports `win32`, `darwin` or `linux`. |
-| `Display` | Linux only. Reports X11, Wayland with X11 input limits, or no display. |
-| `Windows input` | Reports standard or elevated permissions. Match the target app's elevation. |
-| `Screen Recording` | macOS screen capture permission. Grant it to the host app. |
-| `Accessibility` | macOS input and hotkey permission. Grant it to the host app. |
-| `macOS permissions` | Appears when pyobjc is unavailable. Install the full package. |
-| `Runtime ...` | A local server responded and returned its model list. |
-| `Local runtime` | No supported server responded. Start Ollama or another local OpenAI-compatible server. |
-| `Model brain` | Checks the configured brain tag against Ollama's model list. Pull the active profile when missing. |
-| `Model eyes` | Checks the configured eyes tag against Ollama's model list. Pull the active profile when missing. |
-| `Configuration` | The profile or config file could not be loaded. Run `localdive setup` or repair the TOML. |
-| `MCP` | The required MCP SDK is installed. Reinstall when this fails. |
-| `Overlay` | Checks the PySide6 import and Qt startup when a display is available. Reports missing system libraries with an install hint. |
-| `Voice runtime` | sherpa-onnx is installed, or the optional `voice` extra is reported as missing. |
-| `Voice` | `--voice` found a missing voice dependency. |
-| `Microphone` | Lists detected input devices. Connect a device and grant microphone permission when empty. |
-| `Audio latency` | Reports a short real recording round trip in milliseconds. |
-| `Audio devices` | PortAudio, a driver or a permission failed. Read the included error. |
+| `OK` | This part was used just now and worked |
+| `FIX` | This part does not work. The `Fix:` line says what to do |
+| `NOTE` | localdive works, with a limit you should know |
+| `NOT CHECKED` | This part was not tried, so nothing is known about it |
 
-The model checks compare tags with Ollama. For LM Studio, llama.cpp, mlx-vlm, vLLM or a custom endpoint, verify the model identifier in that server's own model list.
+The last line sums it up. The exit code is `1` when there is something to fix.
+
+| Check | What it proves, and what to do |
+|---|---|
+| `System` | Your system, Python and localdive version. Put this line in a bug report. |
+| `Display` | Linux only. Use an X11 session. Wayland lets localdive see and control only a part of the desktop. |
+| `Windows input` | Windows only. Apps that run as administrator ignore localdive unless it runs as administrator too. |
+| `Overlay` | Qt starts. The fix names the missing package or system library. |
+| `Configuration` | The config file cannot be read. Correct the line it names, or run `localdive setup --yes`. Your old file is kept next to the new one. |
+| `Runtime ...` | A model server answered with this list of models. |
+| `Accessibility permission`, `Screen & System Audio Recording permission` | macOS only. The line names the app that needs the permission. Switch it on, quit that app and open it again. |
+| `Screenshot` | A picture of the screen arrived. One single color means that the screen is locked or asleep. |
+| `Controls of the front window` | localdive can read buttons and fields by name. A `NOTE` means that this app shows none, and the vision model takes over there. |
+| `Mouse` | The pointer moved and came back. |
+| `Language model` | The model answered with a tool call. |
+| `Decision model` | The model gave probabilities and chose the right one of two actions. |
+| `Vision model` | The model found a button in a test picture. A `FIX` here with a model of your own often means that `eyes.adapter` does not fit it. |
+| `Memory` | Ollama keeps all models loaded together. A `NOTE` explains why each step is slow on your computer. |
+| `Speech models`, `Microphone`, `Audio latency`, `Audio devices` | Only with `--voice`. |
+
+"Loaded in" is the time a model needs once, "answered in" the time of every answer after that.
 
 ## `localdive` is not found
 
@@ -58,7 +63,11 @@ uv tool install "localdive[all] @ git+https://github.com/EschatiaLabs/localdive"
 localdive setup --yes
 ```
 
-If the command says Ollama is missing, install and start Ollama, then repeat it. To select a profile manually, run `localdive models pull balanced` or another name from `localdive models list`.
+To select a profile manually, run `localdive models pull balanced` or another name from `localdive models list`. A download that was interrupted goes on where it stopped.
+
+"Ollama is installed but not running" needs `ollama serve` on Linux, or the Ollama app on Windows and macOS.
+
+"needs more memory than this computer has" is a warning. The profile is installed anyway. Use the smaller one it names when answers are slow.
 
 ## No local runtime is detected
 
@@ -73,7 +82,9 @@ Only one runtime can be detected at a shared port. For a server on another port,
 
 ## macOS permission failures
 
-Open **System Settings > Privacy & Security** and check Screen Recording, Accessibility and Microphone for the app that starts localdive. Microphone is optional for text tasks. Quit and reopen the host app after changing permissions, then rerun the doctor.
+macOS gives permissions to the app that starts localdive. Run `localdive doctor` from the same app you use for your tasks: it names the app and the pane under **System Settings > Privacy & Security**. Quit and reopen the app after a change.
+
+Without the permission for screen recording, macOS still gives localdive a picture, but the windows are missing in it. localdive then looks at your wallpaper and finds nothing.
 
 ## Windows input fails for one app
 
@@ -107,6 +118,24 @@ apt install libegl1
 
 For another Qt library or platform plugin error, install the Qt system libraries for your OS and check the display settings in the warning. `localdive do` and `localdive point` continue without the overlay after the warning. `localdive up` exits with the same warning because it needs Qt. `localdive doctor` reports the error and its fix on the `Overlay` line.
 
+## Messages of a task
+
+| Message | What to do |
+|---|---|
+| `Cannot find ...` | Bring the window with the target to the front and use the name that is on the screen. |
+| `I am 45% sure. [y/N]` | The decision model was unsure. Answer `y` to go on. `act_min_confidence` in the [configuration](configuration.md) sets the limit. |
+| `No terminal is connected to answer this question` | The command ran in a script or a pipe. Run it in a terminal. `--yolo` allows risky actions without a question. |
+| `You said no, so nothing was done.` | Run it again and answer `y` if you want it after all. |
+| `Cannot connect to Ollama at ...` | Start Ollama. `localdive doctor` shows which server is used. |
+| `Ollama took longer than ... seconds while ...` | The computer is too slow for this model, or short of memory. Use a smaller profile, or raise `brain.timeout`. |
+| `The model server returned HTTP ...` | The text after it comes from the server. `localdive doctor` asks each model on its own. |
+| `The keyboard layout in use has no key for ...` | Use a key of your layout, or switch the layout. |
+| "localdive cannot find your desktop" | Linux. The program that started localdive did not pass `DISPLAY` on. Add it to the `env` of localdive in that program's settings. |
+| `The speech models are missing: ...` | Run `localdive models pull voice`. Typing works without them. |
+| "localdive cannot use the microphone: ..." | Connect a microphone and allow it in the system settings. |
+
+`localdive logs` prints the last run with every step.
+
 ## Audio errors
 
 Run `localdive doctor --voice`. Check that the microphone has input channels, the host app has permission and PortAudio is available to sounddevice. On macOS, restart the host after granting Microphone access. Typed tasks do not need a microphone.
@@ -115,7 +144,7 @@ Run `localdive doctor --voice`. Check that the microphone has input channels, th
 
 A risky action needs an overlay confirmation, MCP elicitation or an explicit risk override. Upgrade or configure the client to support elicitation. Use `localdive mcp --allow-risky` only when you accept every action allowed by the task.
 
-For `point`, `say` or `listen`, check `status` and the doctor. Pointing needs an attached overlay. Speech and listening need an attached voice runtime and their assets.
+`point` needs `localdive up`. `say` and `listen` need the voice extra and the speech models, see `localdive doctor --voice`.
 
 ## Get more help
 

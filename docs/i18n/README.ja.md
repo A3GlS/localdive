@@ -82,8 +82,6 @@ npx localdive
 npm install -g localdive
 ```
 
-`npx localdive`と`npm install -g localdive`にはlocaldiveのnpmリリースが必要です。公開されるまでは、以下のHomebrew、Scoop、uv、pipxのコマンドを使ってください。
-
 ### macOS
 
 ```sh
@@ -437,7 +435,7 @@ localdiveは一度起動するとバックグラウンドで待機します。�
 
 ### ClaudeやHermesから使えますか？
 
-はい。Claude Desktop、Claude Code、Hermes AgentはMCP経由で接続できます。Hermes Agentには12個のツールを持つネイティブプラグインもあります。[MCP](../mcp.md)と[Hermes](../hermes.md)を参照してください。
+はい。Claude Desktop、Claude Code、Hermes AgentはMCP経由で接続できます。Hermes Agentには12個のツールを持つプラグインもあります。[MCP](../mcp.md)と[Hermes](../hermes.md)を参照してください。
 
 ### Clickyとの違いは何ですか？
 

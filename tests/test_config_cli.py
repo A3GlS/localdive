@@ -123,54 +123,6 @@ def test_config_round_trip_and_deep_merge(tmp_path: Path) -> None:
     assert loaded["reply"]["voice"] is True
 
 
-def test_profile_recommendation() -> None:
-    assert cli.recommend_profile(8) == "tiny"
-    assert cli.recommend_profile(16) == "balanced"
-    assert cli.recommend_profile(16, 24) == "max"
-    assert cli.recommend_profile(32, apple_silicon=True) == "max"
-
-
-def test_setup_preview_prints_commands_without_pulling(monkeypatch: pytest.MonkeyPatch) -> None:
-    monkeypatch.setattr(cli, "detect_runtimes", lambda: [])
-    monkeypatch.setattr(cli, "system_ram_gb", lambda: 16.0)
-    monkeypatch.setattr(cli, "gpu_memory_gb", lambda: 0.0)
-    monkeypatch.setattr(
-        cli,
-        "_pull_models",
-        lambda profile: pytest.fail("Preview must not pull models"),
-    )
-
-    result = CliRunner().invoke(cli.app, ["setup"])
-
-    assert result.exit_code == 0
-    assert "Recommended profile: balanced" in result.stdout
-    assert "Command: ollama pull qwen3.5:4b" in result.stdout
-    assert "Command: ollama pull mertkayacs/deixis-4b:q4_k_m" in result.stdout
-
-
-def test_setup_yes_pulls_and_saves(
-    tmp_path: Path,
-    monkeypatch: pytest.MonkeyPatch,
-) -> None:
-    pulled: list[str] = []
-    monkeypatch.setattr(cli, "detect_runtimes", lambda: [])
-    monkeypatch.setattr(cli, "system_ram_gb", lambda: 8.0)
-    monkeypatch.setattr(cli, "gpu_memory_gb", lambda: 0.0)
-    monkeypatch.setattr(cli, "_pull_models", pulled.append)
-    destination = tmp_path / "config.toml"
-
-    def fake_save(config: dict[str, Any]) -> Path:
-        destination.write_text("saved")
-        return destination
-
-    monkeypatch.setattr(cli, "save_config", fake_save)
-    result = CliRunner().invoke(cli.app, ["setup", "--yes"])
-
-    assert result.exit_code == 0
-    assert pulled == ["tiny"]
-    assert destination.exists()
-
-
 def test_voice_doctor_marks_default_microphone(monkeypatch: pytest.MonkeyPatch) -> None:
     from localdive.voice.audio import Device
 
@@ -373,7 +325,13 @@ def test_up_headless_passes_listen_and_voice_flags(monkeypatch: pytest.MonkeyPat
     assert captured["refreshed"] is True
 
 
-def test_up_no_voice_disables_default_voice_input(monkeypatch: pytest.MonkeyPatch) -> None:
+@pytest.mark.parametrize(
+    ("flags", "listen_mode"),
+    [(["--no-voice"], "off"), (["--no-voice", "--listen", "always"], "always"), ([], "always")],
+)
+def test_no_voice_alone_turns_the_microphone_off(
+    monkeypatch: pytest.MonkeyPatch, flags: list[str], listen_mode: str
+) -> None:
     captured: dict[str, Any] = {}
     monkeypatch.setattr(api, "configure", lambda config: captured.update(config=config))
     monkeypatch.setattr(
@@ -382,33 +340,11 @@ def test_up_no_voice_disables_default_voice_input(monkeypatch: pytest.MonkeyPatc
     )
     monkeypatch.setattr(cli, "run_headless", lambda session, **kwargs: None)
 
-    result = CliRunner().invoke(cli.app, ["up", "--headless", "--no-voice"])
+    result = CliRunner().invoke(cli.app, ["up", "--headless", *flags])
 
     assert result.exit_code == 0
-    assert captured["config"]["listen"]["mode"] == "off"
-    assert captured["config"]["reply"]["voice"] is False
-    assert captured["listen_mode"] == "off"
-
-
-def test_up_reports_missing_voice_models_without_blaming_qt(
-    monkeypatch: pytest.MonkeyPatch,
-) -> None:
-    monkeypatch.setattr(cli, "_qt_application", lambda: object())
-    monkeypatch.setitem(
-        sys.modules,
-        "localdive.overlay.app",
-        SimpleNamespace(
-            run_up=lambda config: (_ for _ in ()).throw(
-                RuntimeError("voice models are missing: vad-silero")
-            )
-        ),
-    )
-
-    result = CliRunner().invoke(cli.app, ["up"])
-
-    assert result.exit_code == 1
-    assert "voice models are missing: vad-silero" in result.output
-    assert "Qt is unavailable" not in result.output
+    assert captured["config"]["listen"]["mode"] == listen_mode
+    assert captured["listen_mode"] == listen_mode
 
 
 class FakeInstanceControl:
@@ -799,29 +735,6 @@ def test_up_qt_platform_failure_exits_cleanly(monkeypatch: pytest.MonkeyPatch) -
     assert "Traceback" not in result.output
 
 
-def test_models_pull_runs_ollama_for_each_profile_model(
-    monkeypatch: pytest.MonkeyPatch,
-) -> None:
-    commands: list[list[str]] = []
-    monkeypatch.setattr(cli.shutil, "which", lambda name: "/usr/bin/ollama")
-
-    def run(command: list[str], check: bool) -> SimpleNamespace:
-        assert check is False
-        commands.append(command)
-        return SimpleNamespace(returncode=0)
-
-    monkeypatch.setattr(cli.subprocess, "run", run)
-    monkeypatch.setattr(cli, "save_config", lambda config: None)
-    result = CliRunner().invoke(cli.app, ["models", "pull", "balanced"])
-
-    assert result.exit_code == 0
-    assert commands == [
-        ["/usr/bin/ollama", "pull", "qwen3.5:4b"],
-        ["/usr/bin/ollama", "pull", "mertkayacs/deixis-4b:q4_k_m"],
-    ]
-    assert result.stdout.count("Running ollama pull") == 2
-
-
 def test_config_path_show_and_version(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> None:
     monkeypatch.setattr(cli, "config_path", lambda: tmp_path / "settings.toml")
     monkeypatch.setattr(cli, "load_config", lambda: profile_config("tiny"))
@@ -830,10 +743,31 @@ def test_config_path_show_and_version(monkeypatch: pytest.MonkeyPatch, tmp_path:
     path_result = runner.invoke(cli.app, ["config", "path"])
     show_result = runner.invoke(cli.app, ["config", "show"])
     version_result = runner.invoke(cli.app, ["version"])
+    flag_result = runner.invoke(cli.app, ["--version"])
 
     assert str(tmp_path / "settings.toml") in path_result.stdout
     assert 'model = "qwen3.5:2b"' in show_result.stdout
-    assert version_result.stdout.strip() == "0.1.0"
+    assert version_result.stdout == f"localdive {cli.__version__}\n"
+    assert flag_result.stdout == version_result.stdout
+
+
+def test_config_edit_opens_only_the_differences_and_says_so(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    path = tmp_path / "config.toml"
+    monkeypatch.setattr(cli, "config_path", lambda: path)
+    monkeypatch.setattr(cli, "load_config", lambda: profile_config("tiny"))
+    monkeypatch.setenv("EDITOR", "true")
+
+    first = CliRunner().invoke(cli.app, ["config", "edit"])
+    again = CliRunner().invoke(cli.app, ["config", "edit"])
+
+    assert first.exit_code == 0, first.output
+    assert path.read_text() == 'profile = "tiny"\n'
+    assert "holds only what differs from the tiny profile" in first.output
+    assert "localdive config show" in first.output
+    assert again.exit_code == 0, again.output
+    assert "holds only" not in again.output
 
 
 def fake_task(

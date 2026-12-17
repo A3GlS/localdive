@@ -133,13 +133,13 @@ The MCP server calls the same API as the CLI. Risk checks are shared across thos
 
 Windows enables per-monitor DPI awareness at startup. Interacting with an elevated application requires an elevated localdive process.
 
-macOS needs Screen Recording, Accessibility and Microphone permissions for the host application. The doctor command checks these permissions and opens the relevant settings.
+macOS needs Screen Recording, Accessibility and Microphone permissions for the application that starts localdive. The doctor names that application and the settings pane.
 
 Linux supports X11. Wayland capture and global input have session-dependent limits, so the doctor command explains the X11 or XWayland options.
 
 ## Local files
 
-The user config directory holds `config.toml`. The user data directory holds `actions.jsonl` by default. The platformdirs cache holds downloaded voice models below `localdive/models`. Run `localdive config path` for the exact config location on your system.
+The user config directory holds `config.toml`. The user data directory holds `actions.jsonl` by default, and `last-run.log` for `localdive logs`. The platformdirs cache holds downloaded voice models below `localdive/models`. Run `localdive config path` for the exact config location on your system.
 
 ## Tests
 
