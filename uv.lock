@@ -2128,9 +2128,11 @@ windows = [
 
 [package.dev-dependencies]
 dev = [
+    { name = "jeepney" },
     { name = "mypy" },
     { name = "pytest" },
     { name = "pytest-qt" },
+    { name = "python-xlib" },
     { name = "ruff" },
     { name = "uiautomation", marker = "sys_platform == 'win32'" },
 ]
@@ -2175,9 +2177,11 @@ provides-extras = ["voice", "voxcpm", "ui", "a11y", "macos", "windows", "all"]
 
 [package.metadata.requires-dev]
 dev = [
+    { name = "jeepney", specifier = ">=0.9" },
     { name = "mypy", specifier = ">=1.13" },
     { name = "pytest", specifier = ">=8.0" },
     { name = "pytest-qt", specifier = ">=4.4" },
+    { name = "python-xlib", specifier = ">=0.33" },
     { name = "ruff", specifier = ">=0.8" },
     { name = "uiautomation", marker = "sys_platform == 'win32'", specifier = ">=2.0" },
 ]

@@ -138,7 +138,10 @@ def test_x11_ignores_helper_windows_outside_the_screens() -> None:
     assert _seen((3000, 100, 100, 100), screens)
 
 
-@pytest.mark.skipif(sys.platform == "linux" and "DISPLAY" not in os.environ, reason="no display")
+@pytest.mark.skipif(
+    "CI" in os.environ or (sys.platform == "linux" and "DISPLAY" not in os.environ),
+    reason="no desktop",
+)
 def test_real_desktop_can_be_listed() -> None:
     source = make_windows()
     assert not isinstance(source, NoWindows), source.note

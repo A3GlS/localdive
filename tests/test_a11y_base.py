@@ -1,5 +1,7 @@
 from __future__ import annotations
 
+from types import SimpleNamespace
+
 import pytest
 
 import localdive.a11y as a11y
@@ -170,18 +172,43 @@ def test_make_source_handles_missing_dependency(
 def test_make_source_on_linux_needs_no_bus_until_a_window_is_read(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
+    connections: list[str] = []
+
+    class SessionBus:
+        def __enter__(self) -> SessionBus:
+            return self
+
+        def __exit__(self, *_: object) -> None:
+            pass
+
+        def send_and_get_reply(self, *_: object, **__: object) -> SimpleNamespace:
+            return SimpleNamespace(
+                header=SimpleNamespace(message_type=atspi.MessageType.method_return),
+                body=("unix:path=/fake/accessibility",),
+            )
+
+    def connect(address: str) -> SessionBus:
+        connections.append(address)
+        return SessionBus()
+
     def missing(address: object, clock: object) -> None:
         raise FileNotFoundError("no session bus")
 
     monkeypatch.setattr(a11y.sys, "platform", "linux")
+    monkeypatch.setenv("DBUS_SESSION_BUS_ADDRESS", "unix:path=/fake/session")
+    monkeypatch.setenv("XDG_RUNTIME_DIR", "/fake/runtime")
+    monkeypatch.setattr(atspi, "open_dbus_connection", connect)
     monkeypatch.setattr(atspi, "_Bus", missing)
     source = a11y.make_source()
     assert type(source).__name__ == "AtspiSource"
+    assert connections == []
 
     monkeypatch.setattr(source, "_windows", NoWindows("Wayland: windows cannot be listed"))
     assert source.snapshot().note == "Wayland: windows cannot be listed"
+    assert connections == []
     monkeypatch.setattr(source, "_windows", FakeWindows(WINDOW))
     snapshot = source.snapshot()
+    assert connections == ["unix:path=/fake/session"]
     assert snapshot.elements == ()
     assert snapshot.note == "The controls of this window cannot be read: no session bus"
 
