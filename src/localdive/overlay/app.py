@@ -9,6 +9,7 @@ import sys
 import threading
 import time
 from collections.abc import Callable, Iterable
+from contextlib import suppress
 from dataclasses import dataclass
 from typing import Any
 
@@ -23,6 +24,7 @@ from localdive.overlay.pill import Pill
 from localdive.overlay.pointer import PointerOverlay
 
 EVENT_POLL_MS = 16
+GLIDE_POLL_MS = 8
 IDLE_COLLAPSE_MS = 2500
 
 log = logging.getLogger("localdive.overlay")
@@ -209,6 +211,30 @@ class TrayController(QObject):
         return label
 
 
+class _GlideState:
+    """Thread-safe glide queue and lifecycle state decoupled from the QObject."""
+
+    def __init__(self) -> None:
+        self.lock = threading.Lock()
+        self.closed = False
+        self.pending: queue.SimpleQueue[tuple[int, int, threading.Event]] = queue.SimpleQueue()
+        self.active_arrival: threading.Event | None = None
+
+    def close(self) -> None:
+        with self.lock:
+            self.closed = True
+            active = self.active_arrival
+            self.active_arrival = None
+        if active is not None:
+            active.set()
+        while True:
+            try:
+                _, _, arrived = self.pending.get_nowait()
+            except queue.Empty:
+                return
+            arrived.set()
+
+
 class SessionOverlay(QObject):
     """The overlay handle that the resident session gives to the agent's worker thread.
 
@@ -218,12 +244,20 @@ class SessionOverlay(QObject):
     the latest after a bound.
     """
 
-    _glide_requested = Signal(int, int, object)
-
     def __init__(self, pointer: PointerOverlay, parent: QObject) -> None:
         super().__init__(parent)
         self._pointer = pointer
-        self._glide_requested.connect(self._start_glide)
+        self._state = _GlideState()
+        self._active_layer: Any = None
+        # Drain glide requests on the Qt thread via QTimer (matching OverlayApp._poll) so
+        # non-Qt worker threads never emit Qt signals or touch QObject internals across
+        # threads — avoiding Windows PySide6 access violations and teardown races.
+        self._poll = QTimer(self)
+        self._poll.setInterval(GLIDE_POLL_MS)
+        self._poll.timeout.connect(self._drain_glides)
+        self._poll.start()
+        state = self._state
+        self.destroyed.connect(lambda *_args: state.close())
 
     # The worker thread sees the Overlay protocol.
 
@@ -245,19 +279,72 @@ class SessionOverlay(QObject):
 
     def glide_to(self, point: Point) -> None:
         arrived = threading.Event()
-        self._glide_requested.emit(point.x, point.y, arrived)
+        with self._state.lock:
+            if self._state.closed:
+                return
+            self._state.pending.put((point.x, point.y, arrived))
         arrived.wait(theme.GHOST_GLIDE_MS / 1000 + 0.5)
+
+    def close(self) -> None:
+        """Stop accepting glides and wake any worker waiting on an arrival."""
+        self._state.close()
 
     # The Qt thread moves the ghost.
 
-    @Slot(int, int, object)
-    def _start_glide(self, x: int, y: int, arrived: threading.Event) -> None:
+    @Slot()
+    def _drain_glides(self) -> None:
+        if self._state.closed:
+            self._poll.stop()
+        batch: list[tuple[int, int, threading.Event]] = []
+        while True:
+            try:
+                batch.append(self._state.pending.get_nowait())
+            except queue.Empty:
+                break
+        if not batch:
+            return
+        if self._state.closed:
+            for _, _, arrived in batch:
+                arrived.set()
+            return
+        # Earlier requests in the same burst are already superseded; wake them at once.
+        for _, _, superseded in batch[:-1]:
+            superseded.set()
+        x, y, arrived = batch[-1]
+        self._finish_arrival()
         layer = self._pointer.glide_to(x, y)
         if layer is None or layer._glide is None:
             arrived.set()
             return
-        # The layers live for the whole session: each arrival leaves once it fired.
-        layer.glide_finished.connect(arrived.set, Qt.ConnectionType.SingleShotConnection)
+        # The layers live for the whole session: keep one QObject-to-QObject connection per
+        # layer instead of registering a new Python callable on every glide.
+        with suppress(RuntimeError):
+            layer.glide_finished.connect(
+                self._on_glide_finished, Qt.ConnectionType.UniqueConnection
+            )
+        with self._state.lock:
+            if self._state.closed:
+                closed = True
+            else:
+                self._state.active_arrival = arrived
+                self._active_layer = layer
+                closed = False
+        if closed:
+            arrived.set()
+
+    @Slot()
+    def _on_glide_finished(self) -> None:
+        if self._active_layer is None or self.sender() is not self._active_layer:
+            return
+        self._finish_arrival()
+
+    def _finish_arrival(self) -> None:
+        self._active_layer = None
+        with self._state.lock:
+            active = self._state.active_arrival
+            self._state.active_arrival = None
+        if active is not None:
+            active.set()
 
 
 class OverlayApp(QObject):
@@ -381,6 +468,8 @@ class OverlayApp(QObject):
         for unsubscribe in self._unsubscribers:
             unsubscribe()
         self._unsubscribers.clear()
+        for child in self.findChildren(SessionOverlay):
+            child.close()
         self.pointer.hide()
         self.pill.hide()
         self.tray.close()
@@ -656,7 +745,8 @@ def run_up(config: dict[str, Any]) -> int:
         hotkey_settings=dict(config.get("hotkeys") or {}),
         locale=str(config.get("language") or "").strip() or None,
     )
-    api.attach_overlay(SessionOverlay(overlay.pointer, parent=overlay))
+    session_overlay = SessionOverlay(overlay.pointer, parent=overlay)
+    api.attach_overlay(session_overlay)
     overlay.start()
     quit_requested = threading.Event()
 
@@ -672,4 +762,7 @@ def run_up(config: dict[str, Any]) -> int:
         return int(app.exec())
     finally:
         keepalive.stop()
+        close_session_overlay = getattr(session_overlay, "close", None)
+        if callable(close_session_overlay):
+            close_session_overlay()
         overlay.close()

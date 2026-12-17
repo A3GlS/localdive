@@ -2,9 +2,10 @@ import gc
 import threading
 import time
 
-from PySide6.QtCore import QPointF, QRect, Qt
+from PySide6.QtCore import QCoreApplication, QEvent, QPointF, QRect, Qt
 from PySide6.QtGui import QCursor
 from PySide6.QtTest import QTest
+from PySide6.QtWidgets import QWidget
 
 from localdive.events import EventBus as ApplicationEventBus
 from localdive.interfaces import Point
@@ -15,11 +16,15 @@ from localdive.overlay.pointer import PointerOverlay
 
 
 class FakeScreen:
+    def __init__(self, name: str = "screen", rect: QRect | None = None) -> None:
+        self._name = name
+        self._rect = rect if rect is not None else QRect(0, 0, 800, 500)
+
     def name(self) -> str:
-        return "screen"
+        return self._name
 
     def geometry(self) -> QRect:
-        return QRect(0, 0, 800, 500)
+        return QRect(self._rect)
 
     def devicePixelRatio(self) -> float:
         return 1.0
@@ -211,29 +216,178 @@ def test_session_overlay_drops_every_arrival_after_it_fires(
             super().set()
 
     monkeypatch.setattr(threading, "Event", CountedEvent)
-    pointer = PointerOverlay(screens=[FakeScreen()], parent=backdrop)
-    overlay = SessionOverlay(pointer, parent=backdrop)
-    layer = pointer.layers[0]
-    arrivals: list[threading.Event] = []
-    overlay._glide_requested.connect(lambda x, y, arrived: arrivals.append(arrived))
+    try:
+        pointer = PointerOverlay(screens=[FakeScreen()], parent=backdrop)
+        overlay = SessionOverlay(pointer, parent=backdrop)
+        layer = pointer.layers[0]
+        arrivals: list[CountedEvent] = []
 
-    for _ in range(3):
-        returned: list[bool] = []
-        before = layer._glide
-        worker = _glide_on_a_worker(overlay, Point(690, 80), returned)
+        for _ in range(3):
+            returned: list[bool] = []
+            before = layer._glide
+            worker = _glide_on_a_worker(overlay, Point(690, 80), returned)
+            wait_for(
+                lambda before=before: layer._glide is not None and layer._glide is not before,
+                pump,
+                "the glide did not start",
+            )
+            assert isinstance(overlay._state.active_arrival, CountedEvent)
+            arrivals.append(overlay._state.active_arrival)
+            layer._glide.setCurrentTime(theme.GHOST_GLIDE_MS)
+            worker.join(1)
+            assert returned == [True]
+
+        assert [event.sets for event in arrivals] == [1, 1, 1]
+    finally:
+        theme.set_reduced_motion(None)
+
+
+def test_session_overlay_superseded_glide_wakes_prior_worker(
+    qapp, backdrop, pump, monkeypatch
+) -> None:
+    """Starting a second glide while one is in flight wakes the earlier worker at once."""
+    theme.set_reduced_motion(False)
+
+    class CountedEvent(threading.Event):
+        def __init__(self) -> None:
+            super().__init__()
+            self.sets = 0
+
+        def set(self) -> None:
+            self.sets += 1
+            super().set()
+
+    monkeypatch.setattr(threading, "Event", CountedEvent)
+    try:
+        pointer = PointerOverlay(screens=[FakeScreen()], parent=backdrop)
+        overlay = SessionOverlay(pointer, parent=backdrop)
+        layer = pointer.layers[0]
+
+        first_returned: list[bool] = []
+        first_worker = _glide_on_a_worker(overlay, Point(200, 80), first_returned)
+        wait_for(lambda: layer._glide is not None, pump, "first glide did not start")
+        first_glide = layer._glide
+        first_arrival = overlay._state.active_arrival
+        assert isinstance(first_arrival, CountedEvent)
+
+        second_returned: list[bool] = []
+        second_worker = _glide_on_a_worker(overlay, Point(690, 80), second_returned)
         wait_for(
-            lambda before=before: layer._glide is not None and layer._glide is not before,
+            lambda: layer._glide is not None and layer._glide is not first_glide,
             pump,
-            "the glide did not start",
+            "second glide did not supersede first",
         )
+        second_arrival = overlay._state.active_arrival
+        assert isinstance(second_arrival, CountedEvent)
+
+        first_worker.join(0.2)
+        assert first_returned == [True]
+        assert not second_returned
+
         layer._glide.setCurrentTime(theme.GHOST_GLIDE_MS)
-        worker.join(1)
+        second_worker.join(1)
+        assert second_returned == [True]
+        assert [first_arrival.sets, second_arrival.sets] == [1, 1]
+    finally:
+        theme.set_reduced_motion(None)
+
+
+def test_session_overlay_ignores_stale_layer_finish_after_switching_screens(
+    qapp, backdrop, pump
+) -> None:
+    """A lingering glide on another screen must not wake the active screen's worker."""
+    theme.set_reduced_motion(False)
+    try:
+        screens = [
+            FakeScreen("left", QRect(0, 0, 800, 500)),
+            FakeScreen("right", QRect(800, 0, 800, 500)),
+        ]
+        pointer = PointerOverlay(screens=screens, parent=backdrop)
+        overlay = SessionOverlay(pointer, parent=backdrop)
+        left, right = pointer.layers
+
+        left_returned: list[bool] = []
+        left_worker = _glide_on_a_worker(overlay, Point(200, 80), left_returned)
+        wait_for(lambda: left._glide is not None, pump, "left glide did not start")
+
+        right_returned: list[bool] = []
+        right_worker = _glide_on_a_worker(overlay, Point(1000, 80), right_returned)
+        wait_for(lambda: right._glide is not None, pump, "right glide did not start")
+        left_worker.join(0.2)
+        assert left_returned == [True]
+        assert not right_returned
+
+        # Finishing the old left-screen glide must not wake the right-screen worker.
+        left._glide.setCurrentTime(theme.GHOST_GLIDE_MS)
+        pump(0.02)
+        assert not right_returned
+
+        right._glide.setCurrentTime(theme.GHOST_GLIDE_MS)
+        right_worker.join(1)
+        assert right_returned == [True]
+    finally:
+        theme.set_reduced_motion(None)
+
+
+def test_session_overlay_close_wakes_worker_and_ignores_future_glides(
+    qapp, backdrop, pump
+) -> None:
+    """Closing the overlay unblocks any waiting worker immediately without waiting for timeout."""
+    theme.set_reduced_motion(False)
+    try:
+        pointer = PointerOverlay(screens=[FakeScreen()], parent=backdrop)
+        overlay = SessionOverlay(pointer, parent=backdrop)
+        layer = pointer.layers[0]
+
+        returned: list[bool] = []
+        worker = _glide_on_a_worker(overlay, Point(690, 80), returned)
+        wait_for(lambda: layer._glide is not None, pump, "the glide did not start")
+        assert not returned
+
+        overlay.close()
+        worker.join(0.2)
         assert returned == [True]
 
-    # The arrivals travel the queued signal: they are all delivered before they are counted.
-    wait_for(lambda: len(arrivals) == 3, pump, "an arrival was not delivered")
-    assert [event.sets for event in arrivals] == [1, 1, 1]
-    theme.set_reduced_motion(None)
+        after_close: list[bool] = []
+        later_worker = _glide_on_a_worker(overlay, Point(120, 80), after_close)
+        later_worker.join(0.2)
+        assert after_close == [True]
+    finally:
+        theme.set_reduced_motion(None)
+
+
+def test_session_overlay_concurrent_teardown_raises_no_runtime_error(qapp, pump) -> None:
+    """Destroying the overlay parent while workers call glide_to must not raise RuntimeError."""
+    theme.set_reduced_motion(True)
+    errors: list[BaseException] = []
+    try:
+        for _ in range(30):
+            parent = QWidget()
+            pointer = PointerOverlay(screens=[FakeScreen()], parent=parent)
+            overlay = SessionOverlay(pointer, parent=parent)
+            barrier = threading.Barrier(4)
+
+            def run(ov: SessionOverlay = overlay, gate: threading.Barrier = barrier) -> None:
+                try:
+                    gate.wait(timeout=2)
+                    ov.glide_to(Point(690, 80))
+                except BaseException as exc:  # noqa: BLE001
+                    errors.append(exc)
+
+            workers = [threading.Thread(target=run, daemon=True) for _ in range(3)]
+            for worker in workers:
+                worker.start()
+            barrier.wait(timeout=2)
+            parent.deleteLater()
+            QCoreApplication.sendPostedEvents(None, QEvent.Type.DeferredDelete)
+            qapp.processEvents()
+            for worker in workers:
+                worker.join(1)
+                assert not worker.is_alive()
+
+        assert errors == []
+    finally:
+        theme.set_reduced_motion(None)
 
 
 def test_controls_call_the_duplex_session(qapp, backdrop, pump) -> None:
