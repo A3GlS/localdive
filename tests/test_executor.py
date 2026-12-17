@@ -4,6 +4,7 @@ import json
 import threading
 import time
 from collections.abc import Callable
+from dataclasses import replace
 from pathlib import Path
 from typing import Any
 
@@ -733,6 +734,16 @@ def test_a_list_final_value_is_proof_when_the_click_change_was_missed(
     size.act = lambda: pane.controls.append(entry)
     desk = bench(pane)
     desk.desktop.sees[_VALUE.format("text size")] = (250, 95)
+    desk.desktop.snapshot = lambda *args, **kwargs: Snapshot(
+        "Practice",
+        "Settings",
+        (
+            Element(1, "text", "Text size", None, (70, 80, 100, 30)),
+            Element(2, "combobox", "Small", "Small", (190, 80, 120, 30)),
+        ),
+        "fake",
+    )
+    desk.brain = Seer("yes")
     executor = desk.executor()
     hit = executor._hit
 
@@ -829,6 +840,13 @@ def test_a_plain_text_match_falls_back_to_eyes_for_a_web_button(bench: Any) -> N
 
     desk.desktop.locate = lose_focus
     desk.desktop.click = click_after_focus
+    target = desk.desktop.target
+
+    def stale_target() -> Any:
+        window = target()
+        return replace(window, focused=True) if window is not None else None
+
+    desk.desktop.target = stale_target
 
     result = desk.say("Click the Subscribe button")
 

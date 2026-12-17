@@ -358,7 +358,16 @@ class Executor:
         """Click a control, after making sure that the click lands in its window."""
         front = self.windows.target()
         if scene.window is not None and (
-            front is None or front.id != scene.window.id or not front.focused
+            (
+                button == "left"
+                and spot.how == "eyes"
+                and spot.element is None
+                and self._opening is None
+                and not self._approved
+            )
+            or front is None
+            or front.id != scene.window.id
+            or not front.focused
         ) and not self.windows.activate(scene.window):
             raise _unproven(
                 f"I could not bring {title(scene.window)} to the front to click it."
@@ -554,7 +563,10 @@ class Executor:
             if text
             else f'Is the field named "{spot.name}" empty?'
         )
-        right = self._sees(_row(scene, spot), question) if value is None else _shows(value, text)
+        picture = _row(scene, spot)
+        right = self._sees(picture, question) if value is None else _shows(value, text)
+        if value is not None and right is False and self._sees(picture, question) is True:
+            right = True
         if right is None:
             raise _unproven(
                 f"I set {spot.name} to {wanted}, but I cannot read whether it worked.",
