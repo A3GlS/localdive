@@ -46,7 +46,10 @@ All notable changes to localdive are recorded here. The format follows [Keep a C
 - Empty model answers are reported instead of being treated as valid replies.
 - Model loops can be interrupted without leaving a request or confirmation running.
 - Voice echo filtering learns the first spoken reply without dropping new speech.
-- macOS key release clears the `fn` modifier before the next shortcut.
+- On macOS, typed text and shortcuts reach the front app (#95).
+- On macOS, a key press with no visible effect is reported as unverified, so a run no longer claims a result it could not see (#96).
+- On macOS, a control that is missing from accessibility is found with the vision model (#97).
+- On macOS, a combo box change counts as done once the new state shows (#98).
 - Closing and minimizing windows use native system actions and preserve control state.
 - llama.cpp startup reports that its model is still loading instead of reporting a missing server.
 - Dict-form deciders inherit the matching catalog prompt and calibration while keeping explicit overrides.
