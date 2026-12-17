@@ -4,6 +4,10 @@ updates:
     directory: /
     schedule:
       interval: weekly
+    ignore:
+      # Intel Macs need cryptography<49. Later releases ship macOS wheels for arm64 only (see pyproject.toml).
+      - dependency-name: cryptography
+        update-types: ["version-update:semver-major"]
     groups:
       python:
         patterns: ["*"]
