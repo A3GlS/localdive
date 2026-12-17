@@ -1048,6 +1048,18 @@ def config_show() -> None:
     typer.echo(tomli_w.dumps(load_config()), nl=False)
 
 
+def _editor_command() -> list[str]:
+    default = "notepad" if sys.platform == "win32" else "vi"
+    raw = (os.environ.get("EDITOR") or "").strip() or default
+    if sys.platform == "win32":
+        parts = shlex.split(raw, posix=False)
+        return [
+            part[1:-1] if len(part) >= 2 and part[0] == part[-1] and part[0] in {'"', "'"} else part
+            for part in parts
+        ]
+    return shlex.split(raw)
+
+
 @config_app.command("edit")
 def config_edit() -> None:
     """Open the configuration file in your editor."""
@@ -1059,8 +1071,12 @@ def config_edit() -> None:
             f"{path} holds only what differs from the {config['profile']} profile. "
             "'localdive config show' prints every setting."
         )
-    editor = shlex.split(os.environ.get("EDITOR", "vi"))
-    result = subprocess.run([*editor, str(path)], check=False)
+    try:
+        editor = _editor_command()
+        result = subprocess.run([*editor, str(path)], check=False)
+    except (OSError, ValueError) as error:
+        typer.echo(describe_error(error), err=True)
+        raise typer.Exit(1) from None
     if result.returncode:
         raise typer.Exit(result.returncode)
 

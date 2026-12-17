@@ -828,7 +828,8 @@ def test_config_edit_opens_only_the_differences_and_says_so(
     path = tmp_path / "config.toml"
     monkeypatch.setattr(cli, "config_path", lambda: path)
     monkeypatch.setattr(cli, "load_config", lambda: profile_config("tiny"))
-    monkeypatch.setenv("EDITOR", "true")
+    noop_editor = f'"{sys.executable}" -c pass' if sys.platform == "win32" else "true"
+    monkeypatch.setenv("EDITOR", noop_editor)
 
     first = CliRunner().invoke(cli.app, ["config", "edit"])
     again = CliRunner().invoke(cli.app, ["config", "edit"])
@@ -839,6 +840,52 @@ def test_config_edit_opens_only_the_differences_and_says_so(
     assert "localdive config show" in first.output
     assert again.exit_code == 0, again.output
     assert "holds only" not in again.output
+
+
+def test_config_edit_windows_defaults_and_quoted_paths(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    path = tmp_path / "config.toml"
+    path.write_text('profile = "tiny"\n', encoding="utf-8")
+    seen: list[list[str]] = []
+
+    def fake_run(cmd: list[str], check: bool = False) -> SimpleNamespace:
+        seen.append(cmd)
+        return SimpleNamespace(returncode=0)
+
+    monkeypatch.setattr(cli.sys, "platform", "win32")
+    monkeypatch.setattr(cli, "config_path", lambda: path)
+    monkeypatch.setattr(cli.subprocess, "run", fake_run)
+    monkeypatch.delenv("EDITOR", raising=False)
+
+    default_res = CliRunner().invoke(cli.app, ["config", "edit"])
+    assert default_res.exit_code == 0, default_res.output
+    assert seen[-1] == ["notepad", str(path)]
+
+    monkeypatch.setenv("EDITOR", r'"C:\Program Files\Editor\ed.exe" --wait')
+    quoted_res = CliRunner().invoke(cli.app, ["config", "edit"])
+    assert quoted_res.exit_code == 0, quoted_res.output
+    assert seen[-1] == [r"C:\Program Files\Editor\ed.exe", "--wait", str(path)]
+
+
+def test_config_edit_reports_missing_editor_cleanly(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    path = tmp_path / "config.toml"
+    path.write_text('profile = "tiny"\n', encoding="utf-8")
+
+    def missing_run(cmd: list[str], check: bool = False) -> SimpleNamespace:
+        raise FileNotFoundError(2, "No such file or directory", cmd[0])
+
+    monkeypatch.setattr(cli, "config_path", lambda: path)
+    monkeypatch.setattr(cli.subprocess, "run", missing_run)
+    monkeypatch.setenv("EDITOR", "nonexistent-editor-binary")
+
+    result = CliRunner().invoke(cli.app, ["config", "edit"])
+
+    assert result.exit_code == 1
+    assert result.exception is None or isinstance(result.exception, SystemExit)
+    assert "nonexistent-editor-binary" in result.output or "No such file" in result.output
 
 
 def fake_task(
