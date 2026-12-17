@@ -108,10 +108,18 @@ def test_wait_returns_the_frame_after_the_last_change() -> None:
     assert len(taken) >= 5
 
 
-def test_wait_sees_a_slow_fade() -> None:
+def test_wait_sees_a_slow_fade(monkeypatch: pytest.MonkeyPatch) -> None:
     level = [0]
+    clock = [0.0]
+
+    monkeypatch.setattr("localdive.perception.change.time.monotonic", lambda: clock[0])
+    monkeypatch.setattr(
+        "localdive.perception.change.time.sleep",
+        lambda seconds: clock.__setitem__(0, clock[0] + seconds),
+    )
 
     def capture() -> Shot:
+        clock[0] += 0.11
         level[0] = min(200, level[0] + 8)
         value = 255 - level[0]
         return shot(lambda canvas: canvas.rectangle((0, 0, 400, 400), fill=(value,) * 3))

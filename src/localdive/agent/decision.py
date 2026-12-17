@@ -8,12 +8,15 @@ import time
 from collections.abc import Callable
 from dataclasses import asdict, dataclass
 from datetime import datetime, timezone
+from functools import partial
 from pathlib import Path
 from typing import Any
 
 from PIL import Image
 
 from localdive.a11y.types import Element, ElementSource, Snapshot
+from localdive.agent.commands import ACTIONS, Command
+from localdive.agent.executor import Executor, StepResult
 from localdive.agent.prompts import ANSWER_PROMPT, with_context, with_wishes
 from localdive.agent.result import AgentResult, ConfirmationUnavailable, declined, failure
 from localdive.agent.route import route
@@ -29,6 +32,43 @@ from localdive.safety.policy import SafetyPolicy
 _FIELD_ROLES = {"textbox", "combobox"}
 _TOGGLE_ROLES = {"checkbox", "radio", "switch"}
 _WORDS = re.compile(r"[a-z0-9]+")
+_COMMAND_SCHEMA = {
+    "type": "object",
+    "properties": {
+        "action": {
+            "type": "string",
+            "enum": [
+                "open",
+                "goto",
+                "click",
+                "double_click",
+                "right_click",
+                "toggle",
+                "set",
+                "type",
+                "search",
+                "press",
+                "scroll",
+                "drag",
+                "switch",
+                "close",
+                "minimize",
+                "wait",
+                "point",
+            ],
+        },
+        "target": {"type": "string"},
+        "text": {"type": "string"},
+        "keys": {"type": "array", "items": {"type": "string"}},
+        "on": {"type": "boolean"},
+        "direction": {"type": "string"},
+        "amount": {"type": "integer"},
+        "to": {"type": "string"},
+        "seconds": {"type": "number"},
+    },
+    "required": ["action"],
+    "additionalProperties": False,
+}
 
 
 @dataclass(frozen=True)
@@ -164,6 +204,7 @@ def _screen_signature(shot: Shot) -> bytes:
 def _brain_step(
     brain: Brain,
     messages: list[dict],
+    stop: KillSwitch,
     **kwargs: object,
 ) -> Any:
     parameters = inspect.signature(brain.step).parameters
@@ -173,7 +214,7 @@ def _brain_step(
     supported = {
         name: value for name, value in kwargs.items() if accepts_kwargs or name in parameters
     }
-    return brain.step(messages, [], **supported)
+    return stop.during(lambda: brain.step(messages, [], **supported))
 
 
 class DecisionLoop:
@@ -198,6 +239,7 @@ class DecisionLoop:
         log_path: Path | None = None,
         instructions: str = "",
         windows: WindowSource | None = None,
+        executor: Executor | None = None,
     ) -> None:
         self.windows = windows or make_windows()
         self.decider = decider
@@ -218,6 +260,7 @@ class DecisionLoop:
         self._sleep = sleep
         self._log_path = log_path
         self.instructions = instructions
+        self.executor = executor
         self._context = ""
         self._history: list[str] = []
         self._eyes_available = True
@@ -249,6 +292,7 @@ class DecisionLoop:
         text_to_type = self._text_to_type(goal)
         for step in range(1, max_steps + 1):
             try:
+                proposed: Command | None = None
                 self.stop.wait()
                 self.bus.emit("status", status="Thinking")
                 self.bus.emit("step", step=step, max_steps=max_steps)
@@ -262,6 +306,8 @@ class DecisionLoop:
                     text_to_type,
                     eyes_available=self._eyes_available,
                 )
+                if self.executor is not None and not self._history:
+                    options = [option for option in options if option.kind != "done"]
                 state: dict[str, object] = {
                     "goal": goal,
                     "text_to_type": text_to_type,
@@ -278,7 +324,15 @@ class DecisionLoop:
                     criteria={option.value: option.text for option in options},
                     abstain=True,
                 )
-                decision = self.decider.decide(state, {"action": question})
+                model_image, _ = downscale(shot.image, self.max_side)
+                decision = self.stop.during(
+                    partial(
+                        self.decider.decide,
+                        state,
+                        {"action": question},
+                        image=model_image,
+                    )
+                )
                 field = decision.fields["action"]
                 self._emit_decision("action", options, field, decision)
                 option = self._selected_option(options, field)
@@ -290,20 +344,23 @@ class DecisionLoop:
                     field.value == UNKNOWN or field.confidence < self.act_min_confidence
                 ):
                     unsure = self._low_confidence(options, field)
-                    if not self._has_confirmer():
-                        return self._finish(False, unsure, step, code="needs_user")
-                    prompt = self._confidence_prompt(option, field.confidence)
-                    try:
-                        approved = self._ask(prompt, option.value)
-                    except ConfirmationUnavailable as exc:
-                        return self._finish(False, unsure, step, str(exc), "needs_user")
-                    if not approved:
-                        return self._end(declined(step))
+                    if self.executor is not None and self.brain is not None:
+                        proposed = self._propose_command(goal, snapshot, options)
+                    if proposed is None:
+                        if not self._has_confirmer():
+                            return self._finish(False, unsure, step, code="needs_user")
+                        prompt = self._confidence_prompt(option)
+                        try:
+                            approved = self._ask(prompt, option.value)
+                        except ConfirmationUnavailable as exc:
+                            return self._finish(False, unsure, step, str(exc), "needs_user")
+                        if not approved:
+                            return self._end(declined(step))
 
-                if option.kind == "done":
+                if proposed is None and option.kind == "done":
                     self._emit_action("done", option, step)
                     return self._finish(True, "Goal complete", step)
-                if option.kind == "ask":
+                if proposed is None and option.kind == "ask":
                     if not self._has_confirmer():
                         return self._finish(
                             False, "User input is required", step, code="needs_user"
@@ -311,12 +368,40 @@ class DecisionLoop:
                     answer = self._ask("What should I do before continuing?", "ask")
                     self._history.append(f"asked user: {'yes' if answer else 'no'}")
                     continue
-                if mode == "do" and not self._authorized(option, snapshot, text_to_type):
-                    return self._end(declined(step))
-
-                self._emit_action("planned", option, step)
-                summary = self._execute(option, goal, shot, text_to_type, mode)
-                self._emit_action("done", option, step)
+                if self.executor is not None:
+                    self.executor.step = step
+                    result = (
+                        self.executor.run(proposed)
+                        if proposed is not None
+                        else self._execute_proven(option, goal, text_to_type, mode)
+                    )
+                    if not result.ok:
+                        return self._end(
+                            AgentResult(
+                                False,
+                                result.error,
+                                step,
+                                result.reason,
+                                result.code,
+                                result.fix,
+                            )
+                        )
+                    summary = result.summary
+                    if mode == "show" or (
+                        not result.changed and "already" in result.summary.lower()
+                    ):
+                        return self._finish(True, summary, step)
+                    if not result.changed:
+                        reason = f"{result.summary} The result could not be proved."
+                        return self._finish(False, reason, step, code="unverified")
+                    if self._complete(goal, summary, step):
+                        return self._finish(True, summary, step)
+                else:
+                    if mode == "do" and not self._authorized(option, snapshot, text_to_type):
+                        return self._end(declined(step))
+                    self._emit_action("planned", option, step)
+                    summary = self._execute(option, goal, shot, text_to_type, mode)
+                    self._emit_action("done", option, step)
                 self._history.append(summary)
                 after_shot = self.screen.capture()
                 after_snapshot = self.elements.snapshot()
@@ -333,10 +418,148 @@ class DecisionLoop:
                 return self._end(failure(exc, step))
         return self._finish(False, f"Reached the {max_steps}-step limit", max_steps, code="limit")
 
+    def _propose_command(
+        self,
+        goal: str,
+        snapshot: Snapshot,
+        options: list[ActionOption],
+    ) -> Command | None:
+        """Ask the language model for one command when the decider is genuinely unsure."""
+        assert self.brain is not None
+        visible = "\n".join(f"- {option.text}" for option in options if option.kind != "done")
+        system = with_wishes(
+            "Choose exactly one safe next screen command as JSON. Use a visible control name. "
+            "Do not claim completion and do not ask the user.",
+            self.instructions,
+        )
+        prompt = (
+            f"Goal: {with_context(goal, self._context)}\n"
+            f"App: {snapshot.app}\nWindow: {snapshot.window}\nVisible choices:\n{visible}"
+        )
+        reply = _brain_step(
+            self.brain,
+            [{"role": "system", "content": system}, {"role": "user", "content": prompt}],
+            self.stop,
+            schema=_COMMAND_SCHEMA,
+            max_tokens=120,
+        )
+        try:
+            raw = json.loads(reply.content or "{}")
+            action = str(raw.pop("action"))
+            if action not in ACTIONS or action in {"answer", "ask"}:
+                return None
+            fields = Command.__dataclass_fields__
+            values = {name: value for name, value in raw.items() if name in fields}
+            if "keys" in values:
+                values["keys"] = tuple(str(key) for key in values["keys"] or ())
+            return Command(action, **values)
+        except (KeyError, TypeError, ValueError):
+            return None
+
+    def _execute_proven(
+        self,
+        option: ActionOption,
+        goal: str,
+        text_to_type: str,
+        mode: str,
+    ) -> StepResult:
+        """Run the selected action through the shared executor and its proof checks."""
+        assert self.executor is not None
+        target = option.target or (
+            (option.element.name or option.element.role) if option.element is not None else ""
+        )
+        if mode == "show":
+            if not target:
+                return StepResult(True, option.text)
+            return self.executor.run(Command("point", target))
+        if option.kind == "type_element":
+            command = Command("type", target, text=text_to_type)
+        elif option.kind == "type":
+            command = Command("type", text=text_to_type)
+        elif option.kind == "eyes":
+            command = Command("click", goal)
+        elif option.kind == "element" and option.element is not None:
+            if option.element.role in _TOGGLE_ROLES and option.element.checked is not None:
+                command = Command("toggle", target, on=not option.element.checked)
+            else:
+                selected = option.element.role in {"listitem", "radio", "tab"}
+                command = Command("click", target, on=True if selected else None)
+        elif option.kind == "enter":
+            command = Command("press", keys=("enter",))
+        elif option.kind in {"scroll_down", "scroll_up"}:
+            command = Command("scroll", direction=option.kind.removeprefix("scroll_"), amount=5)
+        elif option.kind == "wait":
+            command = Command("wait", seconds=0.5)
+        else:
+            return StepResult(
+                False,
+                f"The selected action {option.kind} cannot be executed.",
+                f"The selected action {option.kind} cannot be executed.",
+                code="unverified",
+                reason="It is not a screen command.",
+            )
+        return self.executor.run(command)
+
+    def _complete(self, goal: str, result: str, step: int) -> bool:
+        """Ask about completion only after the executor proved a visible change."""
+        state: dict[str, object] = {
+            "goal": goal,
+            "last_result": result,
+            "history": "\n".join([*self._history[-4:], result]),
+        }
+        if self._context:
+            state["conversation"] = self._context
+        while True:
+            self.stop.wait()
+            shot = self.screen.capture()
+            image, _ = downscale(shot.image, self.max_side)
+            try:
+                decision = self.stop.during(
+                    partial(
+                        self.decider.decide,
+                        state,
+                        {"goal_complete": Question(type="noul")},
+                        image=image,
+                    )
+                )
+                break
+            except PausedError:
+                # The action was already proved. Recheck completion on the fresh screen after
+                # the person is done, without running the action a second time.
+                continue
+        field = decision.fields["goal_complete"]
+        self.bus.emit(
+            "decision",
+            question="goal_complete",
+            options=[
+                {
+                    "value": "no",
+                    "text": "the goal still needs work",
+                    "probability": field.probs.get("no", 0.0),
+                },
+                {
+                    "value": "yes",
+                    "text": "the goal is complete",
+                    "probability": field.probs.get("yes", 0.0),
+                },
+            ],
+            chosen=field.value,
+            confidence=field.confidence,
+            calibrated=decision.calibrated,
+            step=step,
+        )
+        return field.value == "yes"
+
     def _route(self, request: str, max_steps: int) -> AgentResult:
         try:
-            intent = route(
-                request, self._context, self.decider, self.bus, can_answer=self.brain is not None
+            intent = self.stop.during(
+                lambda: route(
+                    request,
+                    self._context,
+                    self.decider,
+                    self.bus,
+                    can_answer=self.brain is not None,
+                )
             )
             if intent in ("act", "show"):
                 return self._run_actions(request, "do" if intent == "act" else "show", max_steps)
@@ -368,6 +591,7 @@ class DecisionLoop:
                 {"role": "system", "content": with_wishes(ANSWER_PROMPT, self.instructions)},
                 message,
             ],
+            self.stop,
         )
         answer = (reply.content or "").strip()
         if not answer:
@@ -394,6 +618,7 @@ class DecisionLoop:
                 },
                 {"role": "user", "content": with_context(goal, self._context)},
             ],
+            self.stop,
             temperature=0,
             max_tokens=40,
         )
@@ -421,9 +646,8 @@ class DecisionLoop:
         return f"Confidence too low to act: {choices}"
 
     @staticmethod
-    def _confidence_prompt(option: ActionOption, confidence: float) -> str:
-        text = option.text[:1].upper() + option.text[1:]
-        return f"{text}? I am {confidence:.0%} sure."
+    def _confidence_prompt(option: ActionOption) -> str:
+        return f"Should I {option.text}?"
 
     def _has_confirmer(self) -> bool:
         return self.confirm is not None or (

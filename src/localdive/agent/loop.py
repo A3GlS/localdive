@@ -1,12 +1,14 @@
 import json
 import time
 from collections.abc import Callable
-from dataclasses import asdict, dataclass
+from dataclasses import asdict, dataclass, replace
 from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any
 
 from localdive.actions.apps import open_target
+from localdive.agent.commands import Command
+from localdive.agent.executor import Executor, StepResult
 from localdive.agent.prompts import system_prompt, with_context
 from localdive.agent.result import AgentResult, ConfirmationUnavailable, declined, failure
 from localdive.agent.tools import normalize_mode, tool_names, tool_schemas
@@ -36,6 +38,24 @@ class ActionParseError(ValueError):
 
 class TargetNotFound(RuntimeError):
     pass
+
+
+_EXECUTOR_TOOLS = {
+    "click",
+    "type_text",
+    "press_keys",
+    "scroll",
+    "drag",
+    "open",
+    "point",
+    "wait",
+}
+
+
+def _boolean(value: object) -> bool:
+    if isinstance(value, str):
+        return value.strip().lower() in {"1", "true", "yes", "on"}
+    return bool(value)
 
 
 @dataclass(frozen=True)
@@ -124,6 +144,7 @@ class AgentLoop:
         windows: WindowSource | None = None,
         log_path: Path | None = None,
         instructions: str = "",
+        executor: Executor | None = None,
     ) -> None:
         self.brain = brain
         self.screen = screen
@@ -143,6 +164,7 @@ class AgentLoop:
         self._window: Window | None = None
         self._log_path = log_path
         self.instructions = instructions
+        self.executor = executor
         self._history: list[str] = []
         self._grounding_notes: list[str] = []
         self._shot: Shot | None = None
@@ -159,6 +181,8 @@ class AgentLoop:
         self._history = []
         self._grounding_notes = []
         failures = 0
+        proven = 0
+        executed: set[tuple[str, str]] = set()
         schemas = tool_schemas(normalized)
         allowed = tool_names(normalized)
 
@@ -188,15 +212,17 @@ class AgentLoop:
                     "role": "user",
                     "content": prompt,
                 }
-                reply = self.brain.step(
-                    [
-                        {
-                            "role": "system",
-                            "content": system_prompt(normalized, self.instructions),
-                        },
-                        message,
-                    ],
-                    schemas,
+                reply = self.stop.during(
+                    lambda message=message: self.brain.step(
+                        [
+                            {
+                                "role": "system",
+                                "content": system_prompt(normalized, self.instructions),
+                            },
+                            message,
+                        ],
+                        schemas,
+                    )
                 )
                 calls = reply_calls(reply)
             except PausedError:
@@ -216,8 +242,12 @@ class AgentLoop:
             for call in calls:
                 try:
                     self.stop.check()
-                    self._validate_call(call, normalized, allowed)
+                    call = self._validate_call(call, normalized, allowed)
                     if call.name == "done":
+                        if self.executor is not None and proven == 0:
+                            raise ActionParseError(
+                                "The task cannot be done before an action has been checked"
+                            )
                         summary = str(call.arguments["summary"])
                         self._emit_action("done", call.name, call.arguments, step)
                         return self._end(AgentResult(True, summary, step, code="done"))
@@ -226,28 +256,52 @@ class AgentLoop:
                         self._emit_action("failed", call.name, call.arguments, step)
                         return self._end(AgentResult(False, reason, step, reason, "error"))
 
-                    decision = self.policy.evaluate(
-                        call.name,
-                        call.arguments,
-                        active,
-                    )
-                    if decision.confirmation_required and not self.policy.dry_run:
-                        prompt = f"Allow {call.name}? {decision.reason}"
-                        self.bus.emit(
-                            "confirm_request",
-                            prompt=prompt,
-                            action=call.name,
-                            arguments=call.arguments,
-                        )
-                        approved = self._confirm(prompt)
-                        self.bus.emit("confirm_reply", approved=approved, action=call.name)
-                        if not approved:
-                            self._emit_action("denied", call.name, call.arguments, step)
-                            return self._end(declined(step, decision.reason))
+                    if self.executor is not None and call.name in _EXECUTOR_TOOLS:
+                        signature = (call.name, json.dumps(call.arguments, sort_keys=True))
+                        if signature in executed:
+                            reason = (
+                                f"Stopped before repeating {call.name}; "
+                                "the screen was checked again."
+                            )
+                            return self._end(
+                                AgentResult(False, reason, step, reason, "unverified")
+                            )
+                        self.executor.step = step
+                        result = self._execute_proven(call)
+                        if not result.ok:
+                            return self._end(
+                                AgentResult(
+                                    False,
+                                    result.error,
+                                    step,
+                                    result.reason,
+                                    result.code,
+                                    result.fix,
+                                )
+                            )
+                        summary = result.summary
+                        executed.add(signature)
+                        if result.changed or "already" in result.summary.lower():
+                            proven += 1
+                    else:
+                        decision = self.policy.evaluate(call.name, call.arguments, active)
+                        if decision.confirmation_required and not self.policy.dry_run:
+                            prompt = f"Allow {call.name}? {decision.reason}"
+                            self.bus.emit(
+                                "confirm_request",
+                                prompt=prompt,
+                                action=call.name,
+                                arguments=call.arguments,
+                            )
+                            approved = self._confirm(prompt)
+                            self.bus.emit("confirm_reply", approved=approved, action=call.name)
+                            if not approved:
+                                self._emit_action("denied", call.name, call.arguments, step)
+                                return self._end(declined(step, decision.reason))
 
-                    self._emit_action("planned", call.name, call.arguments, step)
-                    summary = self._execute(call)
-                    self._emit_action("done", call.name, call.arguments, step)
+                        self._emit_action("planned", call.name, call.arguments, step)
+                        summary = self._execute(call)
+                        self._emit_action("done", call.name, call.arguments, step)
                     self._history.append(summary)
                     failures = 0
                 except PausedError:
@@ -261,14 +315,15 @@ class AgentLoop:
                     if failures >= 3:
                         return self._give_up(exc, step)
 
-                # Reobserve after typing, even if input failed after changing the field.
-                if call.name == "type_text":
+                # The executor proves one action against one observation. Look again before any
+                # further action, including when a model returned a batch.
+                if self.executor is not None or call.name == "type_text":
                     break
 
         summary = f"Reached the {max_steps}-step limit"
         return self._end(AgentResult(False, summary, max_steps, code="limit"))
 
-    def _validate_call(self, call: ToolCall, mode: str, allowed: set[str]) -> None:
+    def _validate_call(self, call: ToolCall, mode: str, allowed: set[str]) -> ToolCall:
         if call.name not in allowed:
             raise ActionParseError(f"Tool {call.name} is unavailable in {mode} mode")
         schema = next(
@@ -276,15 +331,70 @@ class AgentLoop:
             for tool in tool_schemas(mode)
             if tool["function"]["name"] == call.name
         )
-        missing = [name for name in schema["required"] if name not in call.arguments]
-        unknown = set(call.arguments) - set(schema["properties"])
-        if missing or unknown:
-            detail = f"missing={missing}, unknown={unknown}"
+        arguments = {
+            name: value
+            for name, value in call.arguments.items()
+            if name in schema["properties"] and value is not None
+        }
+        missing = [name for name in schema["required"] if name not in arguments]
+        if missing:
+            detail = f"missing={missing}"
             raise ActionParseError(f"Invalid arguments for {call.name}: {detail}")
         if call.name == "click":
-            target = call.arguments["target"]
+            target = arguments["target"]
             if not isinstance(target, str) or not target.strip():
                 raise ActionParseError("Provide a non-empty target for click")
+        return ToolCall(call.name, arguments, call.call_id)
+
+    def _execute_proven(self, call: ToolCall) -> StepResult:
+        """Run one model command through the same proof path as parsed commands and the API."""
+        assert self.executor is not None
+        args = call.arguments
+        if call.name == "click":
+            return self.executor.click_on(
+                str(args["target"]),
+                str(args.get("button") or "left"),
+                _boolean(args.get("double")),
+            )
+        if call.name == "type_text":
+            result = self.executor.run(
+                Command("type", str(args.get("target") or ""), text=str(args["text"]))
+            )
+            if result.ok and _boolean(args.get("enter")):
+                self._history.append(result.summary)
+                pressed = self.executor.run(Command("press", keys=("enter",)))
+                if pressed.ok:
+                    return replace(
+                        pressed,
+                        summary=f"{result.summary} {pressed.summary}",
+                        changed=result.changed or pressed.changed,
+                    )
+                return pressed
+            return result
+        if call.name == "press_keys":
+            return self.executor.run(
+                Command("press", keys=tuple(str(key) for key in args["keys"]))
+            )
+        if call.name == "scroll":
+            return self.executor.run(
+                Command(
+                    "scroll",
+                    str(args.get("target") or ""),
+                    direction=str(args["direction"]),
+                    amount=int(args.get("amount") or 5),
+                )
+            )
+        if call.name == "drag":
+            return self.executor.run(
+                Command("drag", str(args["from_target"]), to=str(args["to_target"]))
+            )
+        if call.name == "open":
+            return self.executor.run(Command("open", str(args["what"])))
+        if call.name == "point":
+            return self.executor.run(Command("point", str(args["target"])))
+        if call.name == "wait":
+            return self.executor.run(Command("wait", seconds=float(args["seconds"])))
+        raise ActionParseError(f"Unknown executor tool: {call.name}")
 
     def _confirm(self, prompt: str) -> bool:
         if self.confirm is not None:

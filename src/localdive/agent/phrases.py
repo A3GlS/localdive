@@ -13,7 +13,7 @@ _ROMANCE_PRONOUNS = (
 )
 _ROMANCE_MINE = (
     "(?:mis?|tus?|sus?|mon|mes|ton|tes|votre|vos|(?:il |la |i |le )?(?:mi[oae]|miei|tu[oae]|tuoi)"
-    "|meus?|minhas?|seus?|suas?) "
+    "|meus?|minhas?|seus?|suas?|lo que|ce qu[ei]|quello che|cio che|o que) |ce qu'"
 )
 
 ENGLISH = {
@@ -30,6 +30,13 @@ ENGLISH = {
         "(?:it|this|that|them|these|those|there|here|something|anything|everything|one|thing"
         "|stuff|me|you|what|him|her)(?: again| now| too| first| once more)?"
     ),
+    # Words for a place that only the sentence before explains.
+    "in_it": "(?:in|into|in to|inside|within|on) (?:it|there|that|this|them)",
+    "by_it": (
+        "(?:next to|beside|near|under|underneath|below|above|over|behind|after|before|of|on|to"
+        "|by|from|with) (?:it|that|this|them|there|these|those)"
+    ),
+    "over_there": "here|there",
     "unsure": (
         "if|unless|until|when|as soon as|once the|without|except|instead of|but|because|whether"
         "|every|each|any|both|all the|whichever|whatever|yesterday|(?<=\\w )(?:i|we|you)"
@@ -181,7 +188,7 @@ ENGLISH = {
         "(?:by|with|from|for|as|of|or|to|into|at|out|up|about)(?: .+)?|(?:all of|most) .+|.+ ones?"
     ),
     # Part of a name only with a capital letter: "click All" and "click my account".
-    "vague": r"(?:my|your|our|his|her) |all(?: \w+s)?$",
+    "vague": r"(?:my|your|our|his|her|what(?:ever)?) |all(?: \w+s)?$",
     "scroll": "scroll|move",
     "down": "down(?:wards?)?",
     "up": "up(?:wards?)?",
@@ -200,11 +207,20 @@ GERMAN = {
     "pronoun": (
         "es|das|dies|dieses|sie|ihn|dort|hier|etwas|alles|darauf|das da|ihm|mich|mir|was|jemand"
     ),
+    "in_it": (
+        "(?:(?:da|dort|hier) )?(?:hinein|herein|rein|drin)|dar(?:in|ein)|in (?:ihm|ihn|es|sie"
+        "|ihr)"
+    ),
+    "by_it": (
+        "daneben|darunter|daruber|dahinter|davor|danach|dabei|darauf|(?:neben|unter|uber"
+        "|hinter|vor|bei|von) (?:ihm|ihr|ihnen)"
+    ),
+    "over_there": "hier|dort",
     "unsure": (
         "wenn|falls|ausser|außer|ohne|statt|anstatt|aber|weil|ob|jede[nrs]?|bis"
         "|sobald|alle|gestern"
     ),
-    "vague": r"(?:mein|dein|unser)(?:e[nmrs]?)? |alle(?: \w+)?$",
+    "vague": r"(?:mein|dein|unser)(?:e[nmrs]?)? |was |alle(?: \w+)?$",
     "copy": (
         r"(?:das |den text |die auswahl )?kopieren"
         r"|kopier(?:e|en sie)?(?: (?:das|es|den text|die auswahl))?"
@@ -382,6 +398,9 @@ SPANISH = {
     "at": "en|a|sobre",
     "pronoun": _ROMANCE_PRONOUNS,
     "vague": _ROMANCE_MINE,
+    "in_it": "(?:ahi |alli )?(?:dentro|adentro)|(?:dentro de|en) (?:el|ella|ellos|eso|esto)",
+    "by_it": "al lado|debajo|encima|detras",
+    "over_there": "aqui|ahi|alli",
     "unsure": "si|salvo|excepto|sin|en vez de|en lugar de|pero|porque|cada|hasta que",
     "copy": r"copia(?:r|lo)?(?: (?:eso|esto|el texto|la seleccion))?",
     "paste": r"pega(?:r|lo)?(?: (?:eso|esto|aqui|el texto))?",
@@ -529,6 +548,9 @@ FRENCH = {
     "at": "sur|a|dans|vers",
     "pronoun": _ROMANCE_PRONOUNS,
     "vague": _ROMANCE_MINE,
+    "in_it": "(?:la-)?dedans|dans (?:lui|elle|ca|cela)|a l'interieur",
+    "by_it": "a cote|dessous|dessus|derriere",
+    "over_there": "ici|la|la-bas",
     "unsure": "si|sauf|sans|au lieu de|mais|parce que|chaque|jusqu'a ce que",
     "copy": r"copi(?:e|er|ez)(?: (?:ca|cela|le texte|la selection))?",
     "paste": r"coll(?:e|er|ez)(?: (?:ca|cela|ici|le texte))?",
@@ -693,6 +715,9 @@ ITALIAN = {
     "at": "su|sul|sulla|sullo|sull'|a|in",
     "pronoun": _ROMANCE_PRONOUNS,
     "vague": _ROMANCE_MINE,
+    "in_it": "(?:la |li |qui )?dentro|in (?:esso|essa|quello|questo)|all'interno",
+    "by_it": "accanto|di fianco|a fianco|sotto|sopra|dietro",
+    "over_there": "qui|qua|li|la",
     "unsure": "se|tranne|eccetto|senza|invece di|ma|perche|ogni|finche|(?:da|de|ne)ll'\\w+",
     "copy": r"copia(?:re|lo)?(?: (?:questo|quello|il testo|la selezione))?",
     "paste": r"incolla(?:re|lo)?(?: (?:questo|quello|qui|il testo))?",
@@ -847,6 +872,9 @@ PORTUGUESE = {
     "at": "em|no|na|nos|nas|para|sobre",
     "pronoun": _ROMANCE_PRONOUNS,
     "vague": _ROMANCE_MINE,
+    "in_it": "(?:ai |ali |la )?dentro|nel[ea]|nisso|nisto",
+    "by_it": "ao lado|embaixo|debaixo|em cima|atras",
+    "over_there": "aqui|ali|ai|la",
     "unsure": "se|exceto|sem|em vez de|mas|porque|cada|ate que",
     "copy": r"copi(?:e|ar|a)(?: (?:isso|isto|o texto|a selecao))?",
     "paste": r"col(?:e|ar|a)(?: (?:isso|isto|aqui|o texto))?",
@@ -1008,6 +1036,12 @@ TURKISH = {
         "bu|su|o|bunu|sunu|onu|buna|suna|ona|bunlari|onlari|burasi|buraya|oraya|surayi|burayi"
         "|bir sey|her sey|her seyi|seyi|beni|bana|ne|neyi|kim|hepsi(?:ni)?|tumu(?:nu)?"
     ),
+    "in_it": "(?:onun |bunun |sunun )?(?:icine|icerisine)|oraya|buraya|suraya",
+    "by_it": (
+        "(?:onun |bunun |sunun )?(?:ic|alt|ust|yan|arka|on|sol|sag)(?:s?[iu])n?daki|(?:onun "
+        "|bunun |sunun )?(?:icindeki|ustundeki|onundeki)"
+    ),
+    "over_there": "oradaki|buradaki|suradaki",
     "unsure": (
         r"eger|haric|ama|fakat|yerine|olmadan|kadar|butun|tum|her bir|degil|asla|sakin|yoksa"
         r"|dun|diger|\w+[dt][iu]g[iu](?:m|miz|n|niz)"

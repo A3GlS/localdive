@@ -72,11 +72,15 @@ There is no acoustic echo cancellation. Automatic barge-in uses a higher VAD thr
 
 ## Model downloads and cache
 
-The voice registry downloads missing assets on first use. Archives and data files are checked against published SHA-256 values before use. Models are stored below the `localdive/models` directory in the platformdirs user cache.
+Download the speech models before the first use:
+
+```sh
+localdive models pull voice
+```
+
+The command downloads only what is missing for the configured voices. Archives and data files are checked against published SHA-256 values before use. Models are stored below the `localdive/models` directory in the platformdirs user cache.
 
 The registry includes the English lexicon and text normalization data required by Kokoro and Piper. Downloads resume from partial files where possible, and a checksum mismatch rejects the asset.
-
-`localdive models pull` handles Ollama brain and eyes models. The default decider reuses the brain model. The command does not download the sherpa-onnx voice assets.
 
 ## Check audio support
 
@@ -84,6 +88,6 @@ The registry includes the English lexicon and text normalization data required b
 localdive doctor --voice
 ```
 
-The voice checks report missing voice extras, available input devices and a measured audio-device round trip. On macOS, grant **System Settings > Privacy & Security > Microphone** to the host app. On other systems, check the selected microphone and PortAudio installation when the doctor reports an audio-device error.
+The voice checks report missing voice extras, missing speech models, the microphones and a measured audio round trip. On macOS, grant **System Settings > Privacy & Security > Microphone** to the host app. On other systems, check the selected microphone and PortAudio installation when the doctor reports an audio-device error.
 
-No microphone permission is needed for typed tasks. Voice tools called through MCP also require the local voice runtime and models to be attached to the running localdive session.
+No microphone permission is needed for typed tasks. The MCP tools `say` and `listen` need the voice extra and the speech models on the same machine.

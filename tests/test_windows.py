@@ -9,6 +9,7 @@ import pytest
 
 import localdive.perception.windows as windows_module
 from localdive.perception.windows import DesktopWindows, NoWindows, Window, make_windows
+from localdive.perception.x11 import _seen
 
 
 def window(number: int, pid: int, title: str = "", *, focused: bool = False) -> Window:
@@ -124,6 +125,17 @@ def test_make_windows_never_raises(monkeypatch: pytest.MonkeyPatch) -> None:
     assert source.windows() == []
     assert source.target() is None
     assert source.activate(window(1, 1)) is False
+    assert source.close(window(1, 1)) is False
+    assert source.minimize(window(1, 1)) is False
+
+
+def test_x11_ignores_helper_windows_outside_the_screens() -> None:
+    screens = [(0, 0, 1920, 1080), (1920, 0, 1920, 1080)]
+
+    assert not _seen((-100, -100, 1, 1), screens)
+    assert not _seen((4000, 0, 100, 100), screens)
+    assert _seen((-50, 100, 100, 100), screens)
+    assert _seen((3000, 100, 100, 100), screens)
 
 
 @pytest.mark.skipif(sys.platform == "linux" and "DISPLAY" not in os.environ, reason="no display")
