@@ -384,6 +384,13 @@ class Browser(World):
         url = f"http://127.0.0.1:{self.port}/"
         program = self._program()
         if "firefox" in program:
+            self.profile.mkdir(parents=True, exist_ok=True)
+            (self.profile / "user.js").write_text(
+                'user_pref("browser.aboutwelcome.enabled", false);\n'
+                'user_pref("browser.preonboarding.enabled", false);\n'
+                'user_pref("termsofuse.bypassNotification", true);\n',
+                encoding="utf-8",
+            )
             command = [program, "--no-remote", "--profile", str(self.profile), url]
         else:
             flags = ["--no-first-run", "--no-default-browser-check", "--start-maximized"]
