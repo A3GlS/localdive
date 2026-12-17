@@ -140,6 +140,10 @@ def test_screenshot_and_voice(tmp_path: Path) -> None:
 
 def test_direct_actions_say_what_they_did(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     desk = desktop_runtime(tmp_path, monkeypatch)
+    assert desk.active is not None
+    desk.active.on_key = lambda keys: (
+        setattr(desk.active, "typed", "sent") if keys == ("enter",) else None
+    )
 
     clicked = api.click(target="OK")
     typed = api.type_text("hello", target="Subject", enter=True)

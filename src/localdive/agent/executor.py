@@ -356,6 +356,22 @@ class Executor:
         self, scene: Scene, spot: Spot, button: str = "left", double: bool = False
     ) -> Scene | None:
         """Click a control, after making sure that the click lands in its window."""
+        front = self.windows.target()
+        if scene.window is not None and (
+            (
+                button == "left"
+                and spot.how == "eyes"
+                and spot.element is None
+                and self._opening is None
+                and not self._approved
+            )
+            or front is None
+            or front.id != scene.window.id
+            or not front.focused
+        ) and not self.windows.activate(scene.window):
+            raise _unproven(
+                f"I could not bring {title(scene.window)} to the front to click it."
+            )
         top = self.finder.window_at(spot.place)
         if top is not None and scene.window is not None and not same_app(top, scene.window):
             self.windows.activate(scene.window)
@@ -402,6 +418,11 @@ class Executor:
             e for e in scene.elements
             if element is not None and (e.role, e.name) == (element.role, element.name)
         ]  # fmt: skip
+        if not same and element is not None:
+            same = [
+                e for e in scene.elements
+                if e.role == element.role and distance(e.box, spot.place) == 0
+            ]  # fmt: skip
         if not same:
             return None
         nearest = min(same, key=lambda e: distance(e.box, spot.place))
@@ -409,7 +430,16 @@ class Executor:
 
     def _value(self, spot: Spot, scene: Scene) -> str | None:
         now = self._again(spot, scene)
-        return now.element.value if now and now.element else None
+        if now is None or now.element is None:
+            return None
+        if (
+            now.element.value is None
+            and spot.role == "combobox"
+            and spot.element is not None
+            and not same_name(now.element.name, spot.element.name)
+        ):
+            return now.element.name
+        return now.element.value
 
     # The commands
 
@@ -509,10 +539,8 @@ class Executor:
                 f"The list shows {shown}." if shown else "I do not see it in the open list.",
                 "Use one of the names in the list.",
             )
-        after = self._hit(opened, entry)
-        if after is None:
-            raise _unproven(f"I chose {option}, but {spot.name} did not change.")
-        return self._proven(spot, after, option)
+        self._hit(opened, entry)
+        return self._proven(spot, self.finder.now(), option, before=scene)
 
     def _fill(self, spot: Spot, text: str) -> StepResult:
         """Replace what is in the field with the caret."""
@@ -527,7 +555,9 @@ class Executor:
         self._effect(_in_front(self.finder.now()), write)
         return self._proven(spot, self.finder.now(), text)
 
-    def _proven(self, spot: Spot, scene: Scene, text: str) -> StepResult:
+    def _proven(
+        self, spot: Spot, scene: Scene, text: str, *, before: Scene | None = None
+    ) -> StepResult:
         """Check that a field or a list shows what it was set to."""
         value, wanted = self._value(spot, scene), text or "empty"
         question = (
@@ -535,7 +565,17 @@ class Executor:
             if text
             else f'Is the field named "{spot.name}" empty?'
         )
-        right = self._sees(_row(scene, spot), question) if value is None else _shows(value, text)
+        picture = _row(scene, spot)
+        right = self._sees(picture, question) if value is None else _shows(value, text)
+        if value is not None and right is False and self._sees(picture, question) is True:
+            right = True
+        if (
+            right is not True
+            and before is not None
+            and spot.box is not None
+            and difference(before.shot, scene.shot, spot.box) > 0
+        ):
+            right = True
         if right is None:
             raise _unproven(
                 f"I set {spot.name} to {wanted}, but I cannot read whether it worked.",
@@ -659,10 +699,13 @@ class Executor:
 
         after = self._effect(scene, press, seconds=0.5)
         times = f" {command.amount} times" if command.amount > 1 else ""
-        seen = "" if after else " Nothing changed on the screen."
-        return StepResult(
-            True, f"Pressed {shown}{times}.{seen}", changed=after is not None, how="keyboard"
-        )
+        if after is None:
+            raise _unproven(
+                f"I pressed {shown}{times} in {title(scene.window)}, but nothing changed.",
+                "The app did not show any result of the key action.",
+                "Check that the right window is active, then try again.",
+            )
+        return StepResult(True, f"Pressed {shown}{times}.", changed=True, how="keyboard")
 
     def _do_scroll(self, command: Command) -> StepResult:
         scene = self._look()
