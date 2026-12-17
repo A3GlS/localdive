@@ -37,7 +37,7 @@ class MacWindows(DesktopWindows):
             Quartz.kCGWindowListOptionOnScreenOnly | Quartz.kCGWindowListExcludeDesktopElements
         )
         listed = Quartz.CGWindowListCopyWindowInfo(options, Quartz.kCGNullWindowID) or []
-        front = focused_app() or next(
+        front = next(
             (int(entry["kCGWindowOwnerPID"]) for entry in listed if not entry["kCGWindowLayer"]), 0
         )
         found = []
@@ -132,15 +132,6 @@ class MacWindows(DesktopWindows):
         bundle = os.environ.get("__CFBundleIdentifier", "")  # noqa: SIM112
         running = NSRunningApplication.runningApplicationsWithBundleIdentifier_(bundle) or []
         return [int(app.processIdentifier()) for app in running] if bundle else []
-
-
-def focused_app() -> int:
-    """Return the process that has the keyboard, or 0 when macOS does not tell."""
-    application = attribute(ax.AXUIElementCreateSystemWide(), "AXFocusedApplication")
-    if application is None:
-        return 0
-    error, pid = ax.AXUIElementGetPid(application, None)
-    return 0 if error else int(pid)
 
 
 def attribute(element: Any, name: str) -> Any:

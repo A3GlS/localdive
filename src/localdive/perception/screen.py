@@ -29,6 +29,11 @@ def enable_dpi_awareness() -> None:
 
 
 def _cursor_position() -> tuple[int, int]:
+    if sys.platform == "darwin":
+        import Quartz
+
+        place = Quartz.CGEventGetLocation(Quartz.CGEventCreate(None))
+        return round(place.x), round(place.y)
     from pynput.mouse import Controller
 
     x, y = Controller().position

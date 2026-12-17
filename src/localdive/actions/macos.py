@@ -6,6 +6,7 @@ else that call ends the whole process, so everything here works without it and f
 
 from __future__ import annotations
 
+import os
 import time
 
 import Quartz
@@ -18,14 +19,8 @@ _MODIFIERS = {
     "cmd": Quartz.kCGEventFlagMaskCommand,
     "fn": Quartz.kCGEventFlagMaskSecondaryFn,
 }
-#: What the user may hold down. The fn mark stays: macOS also sets it on arrow keys by itself.
-_USER_MODIFIERS = (
-    Quartz.kCGEventFlagMaskShift
-    | Quartz.kCGEventFlagMaskControl
-    | Quartz.kCGEventFlagMaskAlternate
-    | Quartz.kCGEventFlagMaskCommand
-    | Quartz.kCGEventFlagMaskAlphaShift
-)
+#: System flags that describe a special key rather than inherited process state.
+_SYSTEM_FLAGS = Quartz.kCGEventFlagMaskSecondaryFn | Quartz.kCGEventFlagMaskNumericPad
 _KEYS = {
     "shift": 56, "ctrl": 59, "alt": 58, "cmd": 55, "fn": 63, "caps_lock": 57,
     "enter": 36, "tab": 48, "space": 49, "backspace": 51, "delete": 117, "esc": 53,
@@ -61,6 +56,19 @@ _BUTTONS = {
         Quartz.kCGEventOtherMouseDragged,
     ),
 }
+
+
+def _front_pid() -> int:
+    options = Quartz.kCGWindowListOptionOnScreenOnly | Quartz.kCGWindowListExcludeDesktopElements
+    listed = Quartz.CGWindowListCopyWindowInfo(options, Quartz.kCGNullWindowID) or []
+    return next(
+        (
+            int(entry["kCGWindowOwnerPID"])
+            for entry in listed
+            if not entry["kCGWindowLayer"] and int(entry["kCGWindowOwnerPID"]) != os.getpid()
+        ),
+        0,
+    )
 
 
 class MacBackend:
@@ -120,22 +128,24 @@ class MacBackend:
         self._press(key, False)
 
     def type_character(self, character: str) -> None:
-        code, flags = self._layout().get(character, (0, 0))
         for down in (True, False):
-            event = Quartz.CGEventCreateKeyboardEvent(self._source, code, down)
+            event = Quartz.CGEventCreateKeyboardEvent(self._source, 0, down)
             units = len(character.encode("utf-16-le")) // 2
             Quartz.CGEventKeyboardSetUnicodeString(event, units, character)
-            self._post(event, flags)
+            self._post(event, 0, keyboard=True)
 
     def _press(self, key: str, down: bool) -> None:
         code, flags = _KEYS.get(key), 0
         if code is None:
-            layout = self._layout()
-            if key not in layout and key not in _US_LETTERS:
-                raise ValueError(f"The keyboard layout in use has no key for {key!r}.")
-            code, flags = layout.get(key) or (_US_LETTERS[key], 0)
+            if key in _US_LETTERS:
+                code = _US_LETTERS[key]
+            else:
+                layout = self._layout()
+                if key not in layout:
+                    raise ValueError(f"The keyboard layout in use has no key for {key!r}.")
+                code, flags = layout[key]
         event = Quartz.CGEventCreateKeyboardEvent(self._source, code, down)
-        self._post(event, self._flags | flags, release=not down)
+        self._post(event, self._flags | flags, release=not down, keyboard=True)
 
     def _mouse(self, kind: int, button: int, clicks: int = 0) -> None:
         place = self._place or self.position()
@@ -145,13 +155,19 @@ class MacBackend:
         self._post(event, self._flags)
 
     @staticmethod
-    def _post(event: object, modifiers: int, *, release: bool = False) -> None:
-        # A new event carries the modifiers the user holds down right now. Only ours may count.
-        kept = Quartz.CGEventGetFlags(event) & ~_USER_MODIFIERS
+    def _post(
+        event: object, modifiers: int, *, release: bool = False, keyboard: bool = False
+    ) -> None:
+        # A new event carries the keyboard state and private flags of this process. Only the
+        # documented system flags and the modifiers set by localdive may reach another app.
+        kept = Quartz.CGEventGetFlags(event) & _SYSTEM_FLAGS
         if release:
             kept &= ~Quartz.kCGEventFlagMaskSecondaryFn
         Quartz.CGEventSetFlags(event, kept | modifiers)
-        Quartz.CGEventPost(Quartz.kCGHIDEventTap, event)
+        if keyboard and (pid := _front_pid()):
+            Quartz.CGEventPostToPid(pid, event)
+        else:
+            Quartz.CGEventPost(Quartz.kCGHIDEventTap, event)
 
     def _layout(self) -> dict[str, tuple[int, int]]:
         """Return key code and modifiers for every character the layout in use can type."""
