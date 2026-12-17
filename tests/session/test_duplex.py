@@ -5,12 +5,14 @@ import threading
 import time
 from collections.abc import Callable, Iterable, Iterator
 from contextlib import contextmanager, suppress
+from types import SimpleNamespace
 from typing import Any
 
 import pytest
 
 from localdive.hotkeys import HotkeyError
 from localdive.interfaces import ModelError
+from localdive.session import duplex
 from localdive.session.duplex import HISTORY_TURNS, DuplexSession
 from localdive.session.events import Event
 from localdive.voice.models import ModelInfo
@@ -685,7 +687,10 @@ def test_a_confirmation_can_be_clicked_and_a_cancel_closes_it() -> None:
         assert [data["choice"] for data in log.of("confirm.closed")] == ["Allow", ""]
 
 
-def test_a_yes_from_before_the_question_does_not_confirm_anything() -> None:
+def test_a_yes_from_before_the_question_does_not_confirm_anything(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    monkeypatch.setattr(duplex, "time", SimpleNamespace(monotonic=lambda: 1.0))
     backend = FakeBackend(route="act")
     backend.question = ("Delete the file?", ["Allow", "Deny"])
     voice = FakeVoice()

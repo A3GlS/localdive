@@ -120,7 +120,7 @@ class _Question:
     options: list[str]
     request: _Request | None
     hints: dict[str, Any]
-    asked: float = 0.0
+    asked: int = 0
     choice: str = ""
     answered: threading.Event = field(default_factory=threading.Event)
 
@@ -130,7 +130,7 @@ class _Speech:
     """What somebody says right now. It can be localdive itself when ``over`` is set."""
 
     item_id: str
-    began: float
+    began: int
     over: _Reply | None
     is_user: bool = False
 
@@ -174,6 +174,7 @@ class DuplexSession:
         self._item_ids = itertools.count(1)
         self._response_ids = itertools.count(1)
         self._question_ids = itertools.count(1)
+        self._order = itertools.count(1)
 
         self._voice_state = "off"
         self._listener: Any = None
@@ -470,7 +471,7 @@ class DuplexSession:
         over = self._speaking
         if over is None and time.monotonic() - self._silent_since < _ECHO_TAIL:
             over = self._last_reply
-        speech = _Speech(f"item-{next(self._item_ids)}", time.monotonic(), over)
+        speech = _Speech(f"item-{next(self._item_ids)}", next(self._order), over)
         self._speech = speech
         if over is None or self.barge_in == "always" or self._key_down:
             speech.over = None
@@ -492,9 +493,9 @@ class DuplexSession:
     def _typed(self, text: str) -> None:
         item_id = f"item-{next(self._item_ids)}"
         self._publish("input_text", item_id=item_id, text=text)
-        self._accept(item_id, text, time.monotonic())
+        self._accept(item_id, text, next(self._order))
 
-    def _accept(self, item_id: str, text: str, began: float) -> None:
+    def _accept(self, item_id: str, text: str, began: int) -> None:
         """Decide what new text does to what is going on."""
         meaning = fixed_request(text)
         if meaning == "clear":
@@ -692,7 +693,7 @@ class DuplexSession:
         if question.request is not None and question.request.done:
             question.answered.set()
             return
-        question.asked = time.monotonic()
+        question.asked = next(self._order)
         self._questions.append(question)
         self._publish(
             "confirm.request",
@@ -707,7 +708,7 @@ class DuplexSession:
             self._questions.remove(question)
             self._publish("confirm.closed", response_id=question.id, choice=question.choice)
 
-    def _open_question(self, began: float) -> _Question | None:
+    def _open_question(self, began: int) -> _Question | None:
         """The question that text can answer. What was said before it appeared does not count."""
         for question in reversed(self._questions):
             if question.asked <= began and not question.answered.is_set():
