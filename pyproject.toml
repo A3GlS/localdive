@@ -52,7 +52,7 @@ dependencies = [
   "platformdirs>=4.0",
   "tomli-w>=1.0",
   "tomli>=2.0; python_version < '3.11'",
-  "mcp>=1.30,<2",
+  "mcp>=2.3,<3",
   # The last release with a wheel for Intel Macs. mcp needs it only for signed logins, and
   # localdive never loads it, so the advisories fixed in 49 and 50 do not apply here.
   "cryptography<49; sys_platform == 'darwin' and platform_machine == 'x86_64'",

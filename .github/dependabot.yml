@@ -7,10 +7,6 @@ updates:
     groups:
       python:
         patterns: ["*"]
-    ignore:
-      # The MCP SDK 2.x move is tracked as its own issue.
-      - dependency-name: "mcp"
-        update-types: ["version-update:semver-major"]
   - package-ecosystem: github-actions
     directory: /
     schedule:

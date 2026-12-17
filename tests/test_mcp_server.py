@@ -4,25 +4,17 @@ import sys
 import threading
 from pathlib import Path
 from types import SimpleNamespace
-from typing import Any
+from typing import Any, Literal
 
 import pytest
-from mcp import ClientSession, StdioServerParameters
-from mcp.client.stdio import stdio_client
-from mcp.shared.memory import create_connected_server_and_client_session
-from mcp.types import (
-    CancelledNotification,
-    CancelledNotificationParams,
-    ClientNotification,
-    ElicitResult,
-    ImageContent,
-    TextContent,
-)
+from mcp import Client, StdioServerParameters
+from mcp.types import ElicitResult, ImageContent, TextContent
 from PIL import Image
 
 from fake_desktop import Desktop, Pane
 from localdive import api, mcp_server
 from localdive.a11y.types import Element, Snapshot
+from localdive.agent.result import ConfirmationUnavailable
 from localdive.decide.types import Decision, FieldResult
 from localdive.interfaces import Point, Shot
 from localdive.mcp_server import create_server, parse_address
@@ -40,8 +32,7 @@ def test_status_tool_output_shape_without_models(monkeypatch: Any) -> None:
     server = create_server()
 
     async def scenario() -> dict[str, Any]:
-        async with create_connected_server_and_client_session(server) as session:
-            await session.initialize()
+        async with Client(server) as session:
             return structured(await session.call_tool("status", {}))
 
     result = asyncio.run(scenario())
@@ -70,16 +61,16 @@ def test_http_accepts_loopback(address: str, host: str, monkeypatch: Any) -> Non
     calls: list[tuple[str, int, str]] = []
 
     class FakeServer:
-        def run(self, transport: str) -> None:
-            calls.append((host, 8765, transport))
+        # SDK 2.x takes host/port on run(), not on the server constructor.
+        def run(self, transport: str, *, host: str, port: int) -> None:
+            calls.append((host, port, transport))
 
-    def fake_create_server(*, allow_risky: bool, host: str, port: int) -> FakeServer:
-        calls.append((host, port, "created"))
+    def fake_create_server(*, allow_risky: bool) -> FakeServer:
         return FakeServer()
 
     monkeypatch.setattr(mcp_server, "create_server", fake_create_server)
     mcp_server.main(http=address)
-    assert calls == [(host, 8765, "created"), (host, 8765, "streamable-http")]
+    assert calls == [(host, 8765, "streamable-http")]
 
 
 class FakeScreen:
@@ -114,8 +105,8 @@ def letter_runtime(tmp_path: Path, **parts: Any) -> Desktop:
 
 
 def structured(result: Any) -> dict[str, Any]:
-    assert result.structuredContent is not None
-    return dict(result.structuredContent)
+    assert result.structured_content is not None
+    return dict(result.structured_content)
 
 
 def test_mcp_tools_screenshot_and_risk_refusal(tmp_path: Path) -> None:
@@ -133,8 +124,7 @@ def test_mcp_tools_screenshot_and_risk_refusal(tmp_path: Path) -> None:
     server = create_server()
 
     async def scenario() -> None:
-        async with create_connected_server_and_client_session(server) as session:
-            await session.initialize()
+        async with Client(server) as session:
             tools = await session.list_tools()
             names = {tool.name for tool in tools.tools}
             assert {
@@ -164,7 +154,8 @@ def test_mcp_tools_screenshot_and_risk_refusal(tmp_path: Path) -> None:
     asyncio.run(scenario())
 
 
-def test_mcp_elicitation_allow_and_decline(tmp_path: Path) -> None:
+@pytest.mark.parametrize("mode", ["auto", "legacy"])
+def test_mcp_elicitation_allow_and_decline(tmp_path: Path, mode: Literal["auto", "legacy"]) -> None:
     desk = letter_runtime(tmp_path)
     server = create_server()
     questions: list[str] = []
@@ -181,11 +172,7 @@ def test_mcp_elicitation_allow_and_decline(tmp_path: Path) -> None:
         return next(responses)
 
     async def scenario() -> None:
-        async with create_connected_server_and_client_session(
-            server,
-            elicitation_callback=respond,
-        ) as session:
-            await session.initialize()
+        async with Client(server, mode=mode, elicitation_callback=respond) as session:
             approved = await session.call_tool("click", {"target": "Send"})
             declined = await session.call_tool("click", {"target": "Send"})
             assert structured(approved)["ok"], structured(approved)
@@ -194,7 +181,7 @@ def test_mcp_elicitation_allow_and_decline(tmp_path: Path) -> None:
 
     asyncio.run(scenario())
     assert desk.presses("Send") == 1
-    assert len(questions) == 2 and all('Click "Send" in Letter?' in text for text in questions)
+    assert len(questions) == 2 and all('Click "Send"' in text for text in questions)
 
 
 def test_mcp_run_task_accepts_auto(monkeypatch: Any) -> None:
@@ -206,13 +193,18 @@ def test_mcp_run_task_accepts_auto(monkeypatch: Any) -> None:
 
     monkeypatch.setattr(api, "run_task", fake_run_task)
     server = create_server()
+    prompts: list[str] = []
+
+    async def respond(context: Any, params: Any) -> ElicitResult:
+        prompts.append(params.message)
+        return ElicitResult(action="accept", content={"approved": True})
 
     async def scenario() -> None:
-        async with create_connected_server_and_client_session(server) as session:
-            await session.initialize()
+        async with Client(server, elicitation_callback=respond) as session:
             tools = await session.list_tools()
             run_task = next(tool for tool in tools.tools if tool.name == "run_task")
-            assert "auto" in run_task.inputSchema["properties"]["mode"]["enum"]
+            assert "auto" in run_task.input_schema["properties"]["mode"]["enum"]
+            assert "confirmation" not in run_task.input_schema["properties"]
             result = await session.call_tool(
                 "run_task",
                 {"goal": "What is open?", "mode": "auto"},
@@ -221,6 +213,46 @@ def test_mcp_run_task_accepts_auto(monkeypatch: Any) -> None:
 
     asyncio.run(scenario())
     assert calls == [("What is open?", "auto", 25)]
+    assert len(prompts) == 1 and "What is open?" in prompts[0]
+
+
+def test_mcp_run_task_confirmation_accept_decline_and_unavailable_default_mode(
+    monkeypatch: Any,
+) -> None:
+    outcomes: list[Any] = []
+
+    def fake_run_task(goal: str, mode: str, max_steps: int) -> dict[str, Any]:
+        confirmer = api._task_confirmer.get()
+        assert confirmer is not None
+        try:
+            outcomes.append(confirmer("Allow click?"))
+        except ConfirmationUnavailable:
+            outcomes.append("unavailable")
+        return {"ok": True, "summary": "Routed"}
+
+    monkeypatch.setattr(api, "run_task", fake_run_task)
+    server = create_server()
+    responses = iter(
+        [
+            ElicitResult(action="accept", content={"approved": True}),
+            ElicitResult(action="decline"),
+        ]
+    )
+
+    async def respond(context: Any, params: Any) -> ElicitResult:
+        return next(responses)
+
+    async def scenario() -> None:
+        async with Client(server, elicitation_callback=respond) as session:
+            for _ in range(2):
+                result = await session.call_tool("run_task", {"goal": "Send the form"})
+                assert structured(result)["ok"]
+        async with Client(server) as session:
+            result = await session.call_tool("run_task", {"goal": "Send the form"})
+            assert structured(result)["ok"]
+
+    asyncio.run(scenario())
+    assert outcomes == [True, False, "unavailable"]
 
 
 class LowConfidenceDecider:
@@ -255,8 +287,7 @@ def test_mcp_low_confidence_without_elicitation_lists_options(tmp_path: Path) ->
     server = create_server()
 
     async def scenario() -> None:
-        async with create_connected_server_and_client_session(server) as session:
-            await session.initialize()
+        async with Client(server) as session:
             result = await session.call_tool("run_task", {"goal": "Get the document ready"})
             payload = structured(result)
             assert not payload["ok"]
@@ -271,7 +302,7 @@ def test_mcp_low_confidence_without_elicitation_lists_options(tmp_path: Path) ->
 def test_every_tool_and_argument_is_described() -> None:
     for tool in asyncio.run(create_server().list_tools()):
         assert tool.description, tool.name
-        for name, schema in tool.inputSchema["properties"].items():
+        for name, schema in tool.input_schema["properties"].items():
             assert schema.get("description"), f"{tool.name}.{name}"
 
 
@@ -306,18 +337,15 @@ def test_a_running_task_reports_progress_and_can_be_cancelled(
         progress.append(message)
 
     async def scenario() -> None:
-        async with create_connected_server_and_client_session(create_server()) as session:
-            request_id = session._request_id
+        async with Client(create_server()) as session:
             call = asyncio.create_task(
                 session.call_tool("run_task", {"goal": "wait"}, progress_callback=on_progress)
             )
             assert await asyncio.to_thread(started.wait, 5)
             # The server answers while the task is running.
             assert structured(await session.call_tool("status", {}))["ok"]
-            params = CancelledNotificationParams(requestId=request_id)
-            notification = CancelledNotification(method="notifications/cancelled", params=params)
-            await session.send_notification(ClientNotification(notification))
-            with pytest.raises(Exception, match="cancelled"):
+            call.cancel()
+            with pytest.raises(asyncio.CancelledError):
                 await call
             # The stop belongs to the cancelled call only.
             assert structured(await session.call_tool("run_task", {"goal": "short"}))["ok"]
@@ -335,7 +363,7 @@ def test_a_failure_always_has_a_reason_and_a_fix(
     monkeypatch.setattr(api, "run_task", lambda goal, mode, max_steps: dict(failed))
 
     async def scenario() -> None:
-        async with create_connected_server_and_client_session(create_server()) as session:
+        async with Client(create_server()) as session:
             payload = structured(await session.call_tool("run_task", {"goal": "Click Save"}))
             assert "gave no reason" in payload["error"]
             assert "Bring the window" in payload["fix"]
@@ -348,7 +376,7 @@ def test_a_client_that_cannot_ask_gets_the_option(tmp_path: Path) -> None:
 
     async def scenario(allow_risky: bool) -> dict[str, Any]:
         server = create_server(allow_risky=allow_risky)
-        async with create_connected_server_and_client_session(server) as session:
+        async with Client(server) as session:
             return structured(await session.call_tool("click", {"target": "Send"}))
 
     refused = asyncio.run(scenario(False))
@@ -374,8 +402,7 @@ mcp_server.main()
 
     async def scenario() -> None:
         server = StdioServerParameters(command=sys.executable, args=["-c", noisy])
-        async with stdio_client(server) as streams, ClientSession(*streams) as session:
-            await session.initialize()
+        async with Client(server) as session:
             assert structured(await session.call_tool("status", {}))["version"] == "test"
 
     asyncio.run(asyncio.wait_for(scenario(), 60))

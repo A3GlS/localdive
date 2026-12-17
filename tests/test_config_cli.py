@@ -1067,7 +1067,7 @@ class FakeElements:
 def test_every_way_to_run_a_request_is_logged_once(
     monkeypatch: pytest.MonkeyPatch, run_log: Path
 ) -> None:
-    from mcp.shared.memory import create_connected_server_and_client_session
+    from mcp import Client
 
     from localdive.mcp_server import create_server
 
@@ -1092,7 +1092,7 @@ def test_every_way_to_run_a_request_is_logged_once(
     monkeypatch.setattr(cli, "_attach_temporary_overlay", lambda runtime: None)
 
     async def over_mcp() -> None:
-        async with create_connected_server_and_client_session(create_server()) as session:
+        async with Client(create_server()) as session:
             await session.call_tool("run_task", {"goal": "Click Save"})
 
     ways = {

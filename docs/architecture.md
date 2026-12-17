@@ -6,7 +6,7 @@ localdive separates screen capture, accessibility snapshots, action decisions, v
 flowchart LR
     User[User] --> CLI[Typer CLI]
     User --> Desktop[Overlay and hotkeys]
-    OtherAgent[MCP client] --> MCP[FastMCP server]
+    OtherAgent[MCP client] --> MCP[MCP server]
     Hermes[Hermes Agent plugin] --> MCP
     CLI --> API[Python API]
     Desktop --> API
