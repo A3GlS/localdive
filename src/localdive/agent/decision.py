@@ -379,11 +379,12 @@ class DecisionLoop:
                     continue
                 if self.executor is not None:
                     self.executor.step = step
-                    result = (
-                        self.executor.run(proposed)
-                        if proposed is not None
-                        else self._execute_proven(option, goal, text_to_type, mode)
-                    )
+                    if proposed is not None:
+                        result = self.executor.run(proposed)
+                        vision_click = proposed == Command("click", goal)
+                    else:
+                        result = self._execute_proven(option, goal, text_to_type, mode)
+                        vision_click = mode != "show" and option.kind == "eyes"
                     if not result.ok:
                         return self._end(
                             AgentResult(
@@ -395,7 +396,11 @@ class DecisionLoop:
                                 result.fix,
                             )
                         )
-                    summary = result.summary
+                    summary = (
+                        "Clicked where the vision model pointed for the goal."
+                        if vision_click and result.changed and result.how == "eyes"
+                        else result.summary
+                    )
                     if mode == "show" or (
                         not result.changed and "already" in result.summary.lower()
                     ):

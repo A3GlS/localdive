@@ -5,12 +5,14 @@ from collections.abc import Callable
 from pathlib import Path
 from typing import Any
 
+import pytest
 from PIL import Image
 
+from fake_desktop import Clock, Desktop, Pane
 from localdive.a11y.types import Element, Snapshot
 from localdive.agent.commands import Command
 from localdive.agent.decision import DecisionLoop, build_options
-from localdive.agent.executor import StepResult
+from localdive.agent.executor import Executor, StepResult
 from localdive.decide.types import Decision, FieldResult
 from localdive.events import EventBus
 from localdive.interfaces import BrainReply, Point, Shot
@@ -671,3 +673,47 @@ def test_repeated_vision_choice_clicks_for_the_goal() -> None:
 
     assert result.ok
     assert executor.commands == [Command("click", "find the settings button and click it")]
+
+
+@pytest.mark.parametrize("confidence", [0.95, 0.41])
+def test_vision_click_does_not_report_whole_request_as_control_name(
+    monkeypatch: pytest.MonkeyPatch, confidence: float
+) -> None:
+    class VisionThenComplete:
+        def decide(
+            self, state: dict[str, object], questions: dict[str, Any], *, image: Any = None
+        ) -> Decision:
+            field = next(iter(questions))
+            if field == "goal_complete":
+                result = FieldResult("yes", {"yes": 1.0, "no": 0.0}, 1.0)
+            else:
+                probs = {"eyes": confidence, "wait": 1 - confidence}
+                result = FieldResult("eyes", probs, confidence)
+            return Decision({field: result}, "fake", 0.0, False)
+
+    Clock(monkeypatch)
+    pane = Pane(1, "Probe Notes")
+    button = pane.button("Settings", lambda: setattr(pane, "typed", "settings"))
+    desktop = Desktop(pane, tree=False)
+    goal = "find the settings button and click it"
+    desktop.sees[goal] = (pane.box[0] + button.box[0] + 20, pane.box[1] + button.box[1] + 15)
+    executor = Executor(desktop, desktop, desktop, desktop, lambda: desktop, ask=lambda _: True)
+    brain = FakeBrain(["NONE", '{"action": "click", "target": "the vision model points to"}'])
+    loop = DecisionLoop(
+        VisionThenComplete(),
+        desktop,
+        desktop,
+        desktop,
+        desktop,
+        brain=brain if confidence < 0.6 else None,
+        windows=desktop,
+        executor=executor,
+    )
+
+    result = loop.run(goal)
+
+    assert (result.ok, result.summary) == (
+        True,
+        "Clicked where the vision model pointed for the goal.",
+    )
+    assert pane.typed == "settings"
