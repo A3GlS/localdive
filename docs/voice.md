@@ -29,7 +29,10 @@ The voice registry includes these STT choices:
 | Registry key | Model | Languages | License |
 |---|---|---|---|
 | `stt-moonshine-tiny-en` | Moonshine tiny, quantized | English | MIT |
+| `stt-gigaam-v4` | GigaAM v4 transducer, int8 | Russian and English | MIT |
 | `stt-sense-voice` | SenseVoice small, int8 | Chinese, English, Japanese, Korean and Cantonese | Custom; see the FunAudioLLM/SenseVoiceSmall model card |
+
+Set `listen.model` to `stt-gigaam-v4` for bilingual recognition. The pinned download is about 167 MB. Partial results decode the accumulated audio again.
 
 The default registry entry is `stt-moonshine-tiny-en`. Profile metadata in `src/localdive/models.toml` also records the exact STT tags listed in [models](models.md).
 

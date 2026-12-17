@@ -30,9 +30,20 @@ def _pick(model_dir: Path, pattern: str) -> Path:
 
 def build_recognizer(info: ModelInfo, model_dir: Path, *, num_threads: int = 1) -> object:
     """Create the sherpa-onnx recognizer for a registry entry."""
-    if info.engine not in ("moonshine_v2", "moonshine", "sense_voice"):
+    if info.engine not in ("moonshine_v2", "moonshine", "sense_voice", "gigaam_v4"):
         raise STTError(f"{info.key}: unknown STT engine {info.engine!r}")
     tokens = str(_pick(model_dir, "tokens.txt"))
+    if info.engine == "gigaam_v4":
+        return sherpa_onnx.OfflineRecognizer.from_transducer(
+            encoder=str(_pick(model_dir, "encoder.int8.onnx")),
+            decoder=str(_pick(model_dir, "decoder.onnx")),
+            joiner=str(_pick(model_dir, "joiner.onnx")),
+            tokens=tokens,
+            model_type="nemo_transducer",
+            feature_dim=64,
+            sample_rate=SAMPLE_RATE,
+            num_threads=num_threads,
+        )
     if info.engine == "moonshine_v2":
         loader = getattr(sherpa_onnx.OfflineRecognizer, "from_moonshine_v2", None)
         if loader is None:

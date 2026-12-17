@@ -69,6 +69,20 @@ _MODELS = (
         engine="moonshine_v2",
     ),
     ModelInfo(
+        key="stt-gigaam-v4",
+        kind="stt",
+        name="GigaAM v4, Russian and English, int8",
+        url=(
+            f"{RELEASE}/asr-models/"
+            "sherpa-onnx-nemo-transducer-punct-giga-am-v4-ru-en-2026-11-28.tar.bz2"
+        ),
+        size=166_999_918,
+        sha256="e4221f872c942dd8b552df3c855eb7a7a01ab11893a0aceae7578bef2b5b2b23",
+        license="MIT",
+        languages="ru en",
+        engine="gigaam_v4",
+    ),
+    ModelInfo(
         key="stt-sense-voice",
         kind="stt",
         name="SenseVoice small, Chinese, English, Japanese, Korean and Cantonese, int8",
