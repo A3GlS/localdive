@@ -37,14 +37,14 @@ _CACHE_PROPERTIES = (
 )
 
 
-def _load_comtypes() -> tuple[Any, Any]:
+def _load_uia() -> tuple[Any, Any]:
     import comtypes
     from comtypes import client
 
     return comtypes, client
 
 
-def _load_uia(comtypes: Any, client: Any) -> tuple[Any, Any]:
+def _create_uia(comtypes: Any, client: Any) -> tuple[Any, Any]:
     comtypes.CoInitializeEx(comtypes.COINIT_MULTITHREADED)
     automation = None
     try:
@@ -83,7 +83,7 @@ class _UiaState:
 
 
 def _start_uia(local: threading.local, comtypes: Any, client: Any) -> None:
-    automation, definitions = _load_uia(comtypes, client)
+    automation, definitions = _create_uia(comtypes, client)
     local.state = _UiaState(comtypes, automation, definitions)
 
 
@@ -104,7 +104,7 @@ class UiaSource:
         self._clock = clock or time.monotonic
         # UI Automation must not be called from a thread that owns windows, so it gets its own.
         self._uia = threading.local()
-        comtypes, client = _load_comtypes()
+        comtypes, client = _load_uia()
         self._worker: ThreadPoolExecutor | None = ThreadPoolExecutor(
             1, "uia", initializer=_start_uia, initargs=(self._uia, comtypes, client)
         )

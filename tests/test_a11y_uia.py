@@ -119,8 +119,8 @@ def make_source(
 ) -> tuple[uia.UiaSource, FakeAutomation]:
     automation = FakeAutomation(root)
     comtypes = SimpleNamespace(CoUninitialize=lambda: None)
-    monkeypatch.setattr(uia, "_load_comtypes", lambda: (comtypes, object()))
-    monkeypatch.setattr(uia, "_load_uia", lambda *_: (automation, DEFINITIONS))
+    monkeypatch.setattr(uia, "_load_uia", lambda: (comtypes, object()))
+    monkeypatch.setattr(uia, "_create_uia", lambda *_: (automation, DEFINITIONS))
     return uia.UiaSource(FakeWindows(), clock=clock), automation
 
 
@@ -282,10 +282,10 @@ def test_uia_runs_on_one_thread_of_its_own(monkeypatch: pytest.MonkeyPatch) -> N
 
     monkeypatch.setattr(
         uia,
-        "_load_comtypes",
+        "_load_uia",
         lambda: (SimpleNamespace(CoUninitialize=lambda: None), object()),
     )
-    monkeypatch.setattr(uia, "_load_uia", load)
+    monkeypatch.setattr(uia, "_create_uia", load)
     source = uia.UiaSource(FakeWindows())
     source.snapshot()
     source.snapshot()
@@ -331,7 +331,7 @@ def test_uia_releases_pointers_before_uninitializing_com_on_the_worker(
         CreateObject=lambda _class, interface: Pointer(),
     )
 
-    monkeypatch.setattr(uia, "_load_comtypes", lambda: (comtypes, client))
+    monkeypatch.setattr(uia, "_load_uia", lambda: (comtypes, client))
     source = uia.UiaSource(FakeWindows())
 
     assert "the window is gone" in source.snapshot().note
