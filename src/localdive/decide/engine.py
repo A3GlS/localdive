@@ -136,7 +136,9 @@ class JevDecider:
         }
         count = len(field.values)
         orders = [list(range(count)), list(range(count))[::-1]]
-        orders.append(orders[0][count // 2 :] + orders[0][: count // 2])
+        rotated = orders[0][count // 2 :] + orders[0][: count // 2]
+        if rotated not in orders:
+            orders.append(rotated)
         for order in orders:
             if len(votes) == 1 and votes.total() == 2:
                 break
