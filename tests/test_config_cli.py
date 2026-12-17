@@ -1034,8 +1034,6 @@ def test_up_does_not_blame_qt_for_a_voice_problem(monkeypatch: pytest.MonkeyPatc
     assert result.exit_code == 1
     assert "voice models are missing: vad-silero" in result.output
     assert "Qt" not in result.output
-
-
 def test_config_path_is_absolute_and_does_not_create_files(
     monkeypatch: pytest.MonkeyPatch, tmp_path: Path,
 ) -> None:

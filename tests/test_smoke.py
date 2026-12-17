@@ -13,7 +13,7 @@ else:
 
 
 def test_import() -> None:
-    assert localdive.__version__ == "0.1.0"
+    assert localdive.__version__ == "0.1.1"
 
 
 def test_cli_help() -> None:

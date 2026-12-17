@@ -3,6 +3,7 @@ import json
 import sys
 import threading
 from pathlib import Path
+from types import SimpleNamespace
 from typing import Any
 
 import pytest
@@ -26,6 +27,27 @@ from localdive.decide.types import Decision, FieldResult
 from localdive.interfaces import Point, Shot
 from localdive.mcp_server import create_server, parse_address
 from localdive.perception.windows import Window
+
+
+def test_status_tool_output_shape_without_models(monkeypatch: Any) -> None:
+    runtime = SimpleNamespace(
+        config={}, stop=SimpleNamespace(stopped=False), overlay=None, tts=None
+    )
+    monkeypatch.setattr(api, "_get_runtime", lambda: runtime)
+    server = create_server()
+
+    async def scenario() -> dict[str, Any]:
+        async with create_connected_server_and_client_session(server) as session:
+            await session.initialize()
+            return structured(await session.call_tool("status", {}))
+
+    result = asyncio.run(scenario())
+    assert set(result) == {"ok", "version", "profile", "stopped", "overlay", "voice"}
+    assert isinstance(result["ok"], bool) and result["ok"]
+    assert isinstance(result["version"], str)
+    assert result["profile"] is None or isinstance(result["profile"], str)
+    for field in ("stopped", "overlay", "voice"):
+        assert isinstance(result[field], bool)
 
 
 @pytest.mark.parametrize(
