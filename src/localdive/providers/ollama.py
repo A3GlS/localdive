@@ -59,6 +59,7 @@ class OllamaBrain:
         role: str = "brain",
         vision: bool = True,
         context: int = 8192,
+        num_gpu: int | None = None,
         timeout: float = 60.0,
         load_timeout: float = 600.0,
         on_event: ModelEvent | None = None,
@@ -69,6 +70,7 @@ class OllamaBrain:
         self.role = role
         self.vision = vision
         self.context = context
+        self.num_gpu = num_gpu
         self.timeout = timeout
         self.load_timeout = load_timeout
         self._on_event = on_event
@@ -168,6 +170,13 @@ class OllamaBrain:
         self._emit("call", time.monotonic() - started)
 
     def _payload(self, messages: list[dict[str, Any]], max_tokens: int | None) -> dict[str, Any]:
+        options: dict[str, Any] = {
+            "temperature": 0,
+            "num_ctx": self.context,
+            "num_predict": max_tokens or 1024,
+        }
+        if self.num_gpu is not None:
+            options["num_gpu"] = self.num_gpu
         return {
             "model": self.model,
             "messages": messages,
@@ -175,11 +184,7 @@ class OllamaBrain:
             "think": False,
             "keep_alive": KEEP_ALIVE,
             "truncate": False,
-            "options": {
-                "temperature": 0,
-                "num_ctx": self.context,
-                "num_predict": max_tokens or 1024,
-            },
+            "options": options,
         }
 
     def _emit(self, phase: str, seconds: float = 0.0) -> None:

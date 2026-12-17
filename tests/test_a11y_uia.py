@@ -381,3 +381,47 @@ def test_uia_can_be_collected_after_close() -> None:
     source.close()
     del source
     gc.collect()
+
+
+def test_uia_uses_subtree_cache_fast_path_and_falls_back_on_error(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    class SubtreeNode(FakeNode):
+        def __init__(self, **kwargs: Any) -> None:
+            super().__init__(**kwargs)
+            self.find_calls = 0
+
+        def GetCachedChildren(self) -> FakeResult:
+            return FakeResult(self.children)
+
+        def FindAllBuildCache(self, scope: str, condition: object, cache: FakeCache) -> FakeResult:
+            self.find_calls += 1
+            return super().FindAllBuildCache(scope, condition, cache)
+
+    button = SubtreeNode(name="Apply", control_type=50000, box=(10, 20, 80, 30))
+    root = SubtreeNode(name="Main", localized_type="Window", children=[button])
+    defs = SimpleNamespace(**vars(DEFINITIONS), TreeScope_Subtree="subtree")
+    auto = FakeAutomation(root)
+    comtypes = SimpleNamespace(CoUninitialize=lambda: None)
+    monkeypatch.setattr(uia, "_load_uia", lambda: (comtypes, object()))
+    monkeypatch.setattr(uia, "_create_uia", lambda *_: (auto, defs))
+
+    source = uia.UiaSource(FakeWindows())
+    snap = source.snapshot()
+    assert [e.name for e in snap.elements] == ["Apply"]
+    assert root.find_calls == 0
+    assert getattr(auto.cache, "TreeScope", None) == "subtree"
+
+    # When subtree ElementFromHandleBuildCache fails, fall back cleanly to per-node children walk.
+    orig_from_handle = auto.ElementFromHandleBuildCache
+
+    def fail_subtree(hwnd: int, cache: FakeCache) -> FakeNode:
+        if getattr(cache, "TreeScope", None) == "subtree":
+            raise OSError("subtree timeout")
+        return orig_from_handle(hwnd, cache)
+
+    auto.ElementFromHandleBuildCache = fail_subtree  # type: ignore[method-assign]
+    snap_fallback = source.snapshot()
+    assert [e.name for e in snap_fallback.elements] == ["Apply"]
+    assert root.find_calls == 1
+    source.close()

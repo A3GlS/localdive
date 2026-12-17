@@ -182,14 +182,27 @@ class UiaSource:
             return [], note
 
     def _read(self, window: Window, budget: TraversalBudget) -> tuple[list[Element], str]:
+        subtree_scope = getattr(self._definitions, "TreeScope_Subtree", None)
+        if subtree_scope is not None:
+            subtree_cache = self._cache_request(subtree_scope)
+            try:
+                root = self._automation.ElementFromHandleBuildCache(window.id, subtree_cache)
+                if hasattr(root, "GetCachedChildren"):
+                    return self._walk(root, subtree_cache, budget, window.box, cached_children=True)
+            except Exception:
+                # Very large trees or broken providers can reject subtree caching; fall back below.
+                pass
         cache = self._cache_request()
         root = self._automation.ElementFromHandleBuildCache(window.id, cache)
         return self._walk(root, cache, budget, window.box)
 
-    def _cache_request(self) -> Any:
+    def _cache_request(self, tree_scope: Any | None = None) -> Any:
         cache = self._automation.CreateCacheRequest()
         for name in _CACHE_PROPERTIES:
             cache.AddProperty(getattr(self._definitions, name))
+        if tree_scope is not None:
+            cache.TreeScope = tree_scope
+            cache.TreeFilter = self._automation.ControlViewCondition
         return cache
 
     def _walk(
@@ -198,6 +211,8 @@ class UiaSource:
         cache: Any,
         budget: TraversalBudget,
         area: tuple[int, int, int, int],
+        *,
+        cached_children: bool = False,
     ) -> tuple[list[Element], str]:
         elements: list[Element] = []
         stack = [(root, area)]
@@ -213,7 +228,9 @@ class UiaSource:
                 continue
             inside = clip(box, area) if box[2] > 0 and box[3] > 0 else area
             try:
-                children = self._children(node, cache)
+                children = (
+                    self._cached_children(node) if cached_children else self._children(node, cache)
+                )
             except Exception:
                 children = []
                 partial = True
@@ -227,6 +244,13 @@ class UiaSource:
                 elements.append(element)
         note = budget.note or ("some accessibility nodes could not be read" if partial else "")
         return elements, note
+
+    @staticmethod
+    def _cached_children(node: Any) -> list[Any]:
+        result = node.GetCachedChildren()
+        if result is None:
+            return []
+        return [result.GetElement(index) for index in range(result.Length)]
 
     def _children(self, node: Any, cache: Any) -> list[Any]:
         result = node.FindAllBuildCache(

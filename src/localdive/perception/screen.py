@@ -53,7 +53,7 @@ def downscale(image: Image.Image, max_side: int = 1280) -> tuple[Image.Image, fl
 
 def png_bytes(image: Image.Image) -> bytes:
     buffer = BytesIO()
-    image.save(buffer, format="PNG")
+    image.save(buffer, format="PNG", compress_level=1)
     return buffer.getvalue()
 
 

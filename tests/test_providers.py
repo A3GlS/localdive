@@ -314,3 +314,29 @@ def test_an_address_works_without_http_in_front(runtime: str) -> None:
 
     assert caught.value.kind == "unreachable"
     assert hosts == ["http://192.0.2.7:1234"]
+
+
+def test_ollama_brain_forwards_optional_num_gpu() -> None:
+    seen: list[dict[str, Any]] = []
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        if request.url.path == "/api/ps":
+            return httpx.Response(
+                200, json={"models": [{"name": "m:latest", "context_length": 4096}]}
+            )
+        seen.append(json.loads(request.content))
+        return httpx.Response(200, json={"message": {"content": "ok"}})
+
+    brain_default = make_brain(
+        {"runtime": "ollama", "model": "m", "context": 4096},
+        transport=httpx.MockTransport(handler),
+    )
+    brain_default.step([{"role": "user", "content": "hi"}], [])
+    assert "num_gpu" not in seen[-1]["options"]
+
+    brain_cpu = make_brain(
+        {"runtime": "ollama", "model": "m", "context": 4096, "num_gpu": 0},
+        transport=httpx.MockTransport(handler),
+    )
+    brain_cpu.step([{"role": "user", "content": "hi"}], [])
+    assert seen[-1]["options"]["num_gpu"] == 0

@@ -55,6 +55,8 @@ def make_brain(
         "transport": transport,
     }
     if runtime == "ollama":
+        if "num_gpu" in settings and settings["num_gpu"] is not None:
+            options["num_gpu"] = int(settings["num_gpu"])
         return OllamaBrain(base_url, str(model), **options)
     return OpenAICompatBrain(base_url, str(model), api_key=settings.get("api_key"), **options)
 
