@@ -1,1 +1,1 @@
-exclude_path = ["^tests/desktop/page\\.html$"]
+exclude_path = ["tests/desktop/page\\.html$"]
