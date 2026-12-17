@@ -278,3 +278,58 @@ def test_capture_raises_when_no_monitor_is_available() -> None:
     backend = FakeMSS(monitors=[{"left": 0, "top": 0, "width": 0, "height": 0}], scale=1.0)
     with pytest.raises(RuntimeError, match="No monitor"):
         MSSScreen(backend=backend, cursor=lambda: (0, 0)).capture()
+
+
+def test_default_capture_opens_and_closes_fresh_mss_per_thread(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    import threading
+
+    opened: list[int] = []
+    closed: list[int] = []
+
+    class ThreadBoundMSS(FakeMSS):
+        def __init__(self) -> None:
+            super().__init__(scale=1.0)
+            self.owner = threading.get_ident()
+            opened.append(self.owner)
+
+        def __enter__(self) -> "ThreadBoundMSS":
+            return self
+
+        def __exit__(self, *args: object) -> None:
+            closed.append(self.owner)
+
+        def grab(self, area: dict[str, int]) -> FakeCapture:
+            if threading.get_ident() != self.owner:
+                raise RuntimeError("Windows graphics function failed: BitBlt")
+            return super().grab(area)
+
+    monkeypatch.setattr(screen, "_open_mss", ThreadBoundMSS)
+    screen_client = MSSScreen(cursor=lambda: (100, 100))
+
+    results: list[int] = []
+    for _ in range(2):
+        worker = threading.Thread(target=lambda: results.append(screen_client.capture().monitor))
+        worker.start()
+        worker.join()
+
+    assert results == [1, 1]
+    assert len(opened) == 2
+    assert closed == opened
+    assert screen_client._backend is None
+
+
+def test_injected_backend_is_reused_without_closing() -> None:
+    closed = False
+
+    class CountingMSS(FakeMSS):
+        def __exit__(self, *args: object) -> None:
+            nonlocal closed
+            closed = True
+
+    backend = CountingMSS(scale=1.0)
+    screen_client = MSSScreen(backend=backend, cursor=lambda: (100, 100))
+    assert screen_client.capture().monitor == 1
+    assert screen_client.capture().monitor == 1
+    assert not closed
