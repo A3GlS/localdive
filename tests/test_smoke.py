@@ -13,7 +13,7 @@ else:
 
 
 def test_import() -> None:
-    assert localdive.__version__ == "0.1.1"
+    assert localdive.__version__ == "0.2.0"
 
 
 def test_cli_help() -> None:
@@ -25,7 +25,7 @@ def test_cli_help() -> None:
 def test_cli_version_option() -> None:
     result = CliRunner().invoke(app, ["--version"])
     assert result.exit_code == 0
-    assert result.stdout.strip() == f"localdive {localdive.__version__}"
+    assert result.stdout.strip() == "localdive 0.2.0"
 
 
 def test_every_command_has_one_line_help() -> None:

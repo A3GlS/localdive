@@ -4,7 +4,7 @@ All notable changes to localdive are recorded here. The format follows [Keep a C
 
 ## [Unreleased]
 
-## [0.1.1] - 2026-12-17
+## [0.2.0] - 2026-12-17
 
 ### Added
 
@@ -13,16 +13,10 @@ All notable changes to localdive are recorded here. The format follows [Keep a C
 - `localdive models pull voice` downloads the speech models.
 - `--verbose` shows every decision, how a control was found and the seconds per model call. `localdive logs` prints the last run for a bug report.
 - MCP tools describe every argument, report progress, can be cancelled, and answer errors with a reason and a fix.
-- The desktop overlay follows the system language for controls, status text and confirmations, and mirrors its layout for right-to-left languages.
-- `localdive doctor --voice` marks the default microphone (#73, thanks @luckey8031).
-- The install guide explains how to uninstall localdive and which files stay behind (#65, thanks @luckey8031).
-- The architecture guide has a worked example of grounding coordinates (#64, thanks @kanalia7355).
-
-### Changed
-
-- `localdive up --no-voice` also leaves the microphone off unless `--listen` is given, so it starts without the speech models (#74, thanks @luckey8031).
-- The error for an unknown scroll direction names the four that work (#68, thanks @luckey8031).
-- The Japanese README explains the voice controls and local audio privacy more clearly (#53, thanks @suirindo).
+- Plain desktop commands in seven languages can run without a language model and verify each action.
+- Voice sessions listen, act and reply together, accept follow-ups, and support stop, clear, restart, yes and no in every overlay language.
+- Global shortcuts register with Windows, macOS and X11 and move to a free default when another application has claimed one.
+- Window discovery can list, choose and activate windows on Windows, macOS and X11.
 
 ### Changed
 
@@ -34,12 +28,48 @@ All notable changes to localdive are recorded here. The format follows [Keep a C
 - `localdive mcp --http` accepts only `127.0.0.1`, `localhost` and `::1`.
 - A risky action over MCP needs an explicit yes from the person. An accepted but empty answer counts as no.
 - The voice extra needs sherpa-onnx 2.0.4 or newer.
+- Decision models use the selected brain runtime and now work with Ollama, LM Studio, llama.cpp, mlx-vlm, vLLM and custom endpoints.
+- Model discovery asks servers concurrently and distinguishes llama.cpp from mlx-vlm.
+- Visual grounding starts with the active window and uses a larger image when the window is small.
+- The overlay and tray show the global text shortcut that is actually active.
 
 ### Fixed
 
 - Intel Macs install a ready-made cryptography package and need no Rust compiler.
 - `localdive up --no-voice` starts without the speech models (#59).
 - The npm launcher runs on systems with an older Python, names the command that installs uv on your system, and passes Ctrl+C on only once.
+- The decision planner rechecks completion after a successful action before asking another question (#81).
+- Both planners verify completed actions and preserve the reason when an action fails (#82).
+- Typed characters and shortcuts reach X11 applications through the X server, including with Caps Lock (#83).
+- The text shortcut opens a folded overlay instead of hiding it on the first press (#84).
+- Windows accessibility initializes UI Automation correctly and reads the active window (#61).
+- Empty model answers are reported instead of being treated as valid replies.
+- Model loops can be interrupted without leaving a request or confirmation running.
+- Voice echo filtering learns the first spoken reply without dropping new speech.
+- macOS key release clears the `fn` modifier before the next shortcut.
+- Closing and minimizing windows use native system actions and preserve control state.
+- Slow screen fades no longer make action verification fail early.
+- llama.cpp startup reports that its model is still loading instead of reporting a missing server.
+- Dict-form deciders inherit the matching catalog prompt and calibration while keeping explicit overrides.
+- Equal schema answers receive balanced scores when a decision has two options.
+
+## [0.1.1] - 2026-12-17
+
+### Added
+
+- The desktop overlay follows the system language for controls, status text and confirmations, and mirrors its layout for right-to-left languages.
+- `localdive doctor --voice` marks the default microphone (#73, thanks @luckey8031).
+- The install guide explains how to uninstall localdive and which files stay behind (#65, thanks @luckey8031).
+- The architecture guide has a worked example of grounding coordinates (#64, thanks @kanalia7355).
+
+### Changed
+
+- `localdive up --no-voice` also leaves the microphone off unless `--listen` is given, so it starts without the speech models (#74, thanks @luckey8031).
+- The error for an unknown scroll direction names the four that work (#68, thanks @luckey8031).
+- The Japanese README explains the voice controls and local audio privacy more clearly (#53, thanks @suirindo).
+
+### Fixed
+
 - The overlay keeps the bar, the reply card and the orb in one fixed window and cross-fades between them in place, so it no longer jumps or resizes in two steps (#86).
 - The overlay no longer repaints while nothing changes (#86).
 - Clicks pass through the pointer on every X11 window manager, including openbox and xfwm4 (#86).
@@ -79,3 +109,8 @@ All notable changes to localdive are recorded here. The format follows [Keep a C
 
 - `point` and Show me tasks open a temporary pointer when `localdive up` is absent. Headless runs print the coordinates, target box and a hint about starting the overlay.
 - Qt import and startup failures print one warning with an install hint. `do` and `point` continue without the overlay, `up` exits cleanly, and `doctor` reports the failure.
+
+[Unreleased]: https://github.com/EschatiaLabs/localdive/compare/v0.2.0...HEAD
+[0.2.0]: https://github.com/EschatiaLabs/localdive/compare/v0.1.1...v0.2.0
+[0.1.1]: https://github.com/EschatiaLabs/localdive/compare/v0.1.0...v0.1.1
+[0.1.0]: https://github.com/EschatiaLabs/localdive/releases/tag/v0.1.0
