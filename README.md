@@ -59,7 +59,7 @@
 
 <p align="center">
   <a href="https://localdive.mertkayacs.com/">
-    <img src="https://raw.githubusercontent.com/EschatiaLabs/localdive/media/demo/v2/en.webp" alt="localdive real interface demo showing an interrupted reply, a theme change, typed input and mute" width="1200">
+    <img src="https://raw.githubusercontent.com/EschatiaLabs/localdive/media/demo/v5/en.webp" alt="localdive real interface demo showing an interrupted reply, a theme change, typed input and mute" width="1200">
   </a>
 </p>
 <p align="center"><sub>Real interface, scripted session. <a href="https://localdive.mertkayacs.com/">Watch the narrated demo.</a></sub></p>

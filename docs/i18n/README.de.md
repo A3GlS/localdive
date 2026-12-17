@@ -59,7 +59,7 @@
 
 <p align="center">
   <a href="https://localdive.mertkayacs.com/de/">
-    <img src="https://raw.githubusercontent.com/EschatiaLabs/localdive/media/demo/v2/de.webp" alt="Echte localdive-Oberfläche mit unterbrochener Antwort, Themenwechsel, Texteingabe und Stummschaltung" width="1200">
+    <img src="https://raw.githubusercontent.com/EschatiaLabs/localdive/media/demo/v5/de.webp" alt="Echte localdive-Oberfläche mit unterbrochener Antwort, Themenwechsel, Texteingabe und Stummschaltung" width="1200">
   </a>
 </p>
 <p align="center"><sub>Echte Oberfläche, geskriptete Sitzung. <a href="https://localdive.mertkayacs.com/de/">Demo mit Sprecher ansehen.</a></sub></p>

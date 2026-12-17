@@ -59,7 +59,7 @@
 
 <p align="center">
   <a href="https://localdive.mertkayacs.com/tr/">
-    <img src="https://raw.githubusercontent.com/EschatiaLabs/localdive/media/demo/v2/tr.webp" alt="Yanıtı kesme, temayı değiştirme, istek yazma ve sessize alma adımlarını gösteren gerçek localdive arayüzü" width="1200">
+    <img src="https://raw.githubusercontent.com/EschatiaLabs/localdive/media/demo/v5/tr.webp" alt="Yanıtı kesme, temayı değiştirme, istek yazma ve sessize alma adımlarını gösteren gerçek localdive arayüzü" width="1200">
   </a>
 </p>
 <p align="center"><sub>Gerçek arayüz, senaryolu oturum. <a href="https://localdive.mertkayacs.com/tr/">Anlatımlı demoyu izleyin.</a></sub></p>

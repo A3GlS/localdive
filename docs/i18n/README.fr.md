@@ -61,7 +61,7 @@
 
 <p align="center">
   <a href="https://localdive.mertkayacs.com/">
-    <img src="https://raw.githubusercontent.com/EschatiaLabs/localdive/media/demo/v2/fr.webp" alt="Interface réelle de localdive avec interruption d'une réponse, changement de thème, saisie de texte et microphone coupé" width="1200">
+    <img src="https://raw.githubusercontent.com/EschatiaLabs/localdive/media/demo/v5/fr.webp" alt="Interface réelle de localdive avec interruption d'une réponse, changement de thème, saisie de texte et microphone coupé" width="1200">
   </a>
 </p>
 <p align="center"><sub>Interface réelle, session scénarisée. <a href="https://localdive.mertkayacs.com/">Voir la démo commentée.</a></sub></p>

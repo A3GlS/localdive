@@ -61,7 +61,7 @@
 
 <p align="center">
   <a href="https://localdive.mertkayacs.com/">
-    <img src="https://raw.githubusercontent.com/EschatiaLabs/localdive/media/demo/v2/sw.webp" alt="Kiolesura halisi cha localdive kikionyesha jibu kukatizwa, mandhari kubadilishwa, ombi kuandikwa na maikrofoni kunyamazishwa" width="1200">
+    <img src="https://raw.githubusercontent.com/EschatiaLabs/localdive/media/demo/v5/sw.webp" alt="Kiolesura halisi cha localdive kikionyesha jibu kukatizwa, mandhari kubadilishwa, ombi kuandikwa na maikrofoni kunyamazishwa" width="1200">
   </a>
 </p>
 <p align="center"><sub>Kiolesura halisi, kipindi chenye hatua zilizopangwa. <a href="https://localdive.mertkayacs.com/">Tazama onyesho lenye simulizi.</a></sub></p>

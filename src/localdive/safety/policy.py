@@ -133,6 +133,7 @@ _SYSTEM_TITLES = re.compile(
     r"|kimlik dogrulama.*|.* (?:setup|installer|setup wizard|installationsassistent|kurulumu))$"
 )
 
+_KEY_ALIASES = {"control": "ctrl", "command": "cmd", "option": "alt"}
 _CLOSING = (
     {"alt", "f4"}, {"cmd", "q"}, {"command", "q"}, {"mod", "q"}, {"ctrl", "q"},
     {"cmd", "w"}, {"command", "w"}, {"mod", "w"}, {"ctrl", "w"},
@@ -190,7 +191,13 @@ class SafetyPolicy:
         if deed != "open" and is_system_dialog(window):
             reason = "Only you may answer a system window that asks for a permission or a password."
             return PolicyDecision(True, True, reason, forbidden=True)
-        reason = getattr(self, f"_{deed}")(name, role, text, {key.lower() for key in keys}, window)
+        raw_keys = keys if isinstance(keys, (list, tuple, set)) else ()
+        normalized_keys = {
+            _KEY_ALIASES.get(normalized, normalized)
+            for key in raw_keys
+            if (normalized := str(key).strip().lower())
+        }
+        reason = getattr(self, f"_{deed}")(name, role, text, normalized_keys, window)
         return PolicyDecision(bool(reason), bool(reason) and not self.yolo, reason)
 
     def _press(self, name: str, role: str, *_: Any) -> str:
@@ -248,7 +255,7 @@ class SafetyPolicy:
             deed[action],
             name=target,
             text=str(arguments.get("text") or ""),
-            keys=tuple(str(key) for key in arguments.get("keys") or ()),
+            keys=arguments.get("keys"),
             window=Window(0, title=window_title),
         )
 
