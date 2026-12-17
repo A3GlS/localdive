@@ -11,6 +11,7 @@ from typing import Any, Protocol
 import numpy as np
 
 from localdive.voice.audio import SAMPLE_RATE, AudioError, Microphone, refresh_devices
+from localdive.voice.echo import EchoFilter
 from localdive.voice.stt import Utterance
 
 BEFORE = 0.5
@@ -151,13 +152,17 @@ class Listener:
         self,
         sentences: Sentences,
         on_event: OnEvent,
+        echo: EchoFilter,
         *,
         device: int | str | None = None,
     ) -> None:
         self._sentences = sentences
         self._on_event = on_event
-        self._inbox: queue.SimpleQueue[Callable[[], None] | np.ndarray | None] = queue.SimpleQueue()
-        self._microphone = Microphone(self._inbox.put, device)
+        self._echo = echo
+        self._inbox: queue.SimpleQueue[
+            Callable[[], None] | tuple[np.ndarray, np.ndarray] | None
+        ] = queue.SimpleQueue()
+        self._microphone = Microphone(self._on_block, device)
         self._muted = False
         self._waited = False
         self._lost = False
@@ -176,6 +181,9 @@ class Listener:
     def close(self) -> None:
         self._microphone.close()
         self._inbox.put(None)
+
+    def _on_block(self, block: np.ndarray) -> None:
+        self._inbox.put((block, self._echo.reference(block.size)))
 
     def _mute(self, muted: bool) -> None:
         self._muted = muted
@@ -202,7 +210,8 @@ class Listener:
                 if self._lost:
                     self._lost = False
                     self._on_event("microphone", "")
-                self._sentences.feed(item)
+                for block in self._echo.clean(*item):
+                    self._sentences.feed(block)
 
     def _revive(self) -> None:
         """No sound arrives: the device was unplugged or the computer slept. Open it again."""

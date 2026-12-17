@@ -9,6 +9,7 @@ from typing import Any
 
 import pytest
 
+from localdive.hotkeys import HotkeyError
 from localdive.interfaces import ModelError
 from localdive.session.duplex import HISTORY_TURNS, DuplexSession
 from localdive.session.events import Event
@@ -57,6 +58,8 @@ class FakeBackend:
         self.next_route = route
         self.answer_chunks: tuple[str, ...] = tuple(answer)
         self.calls: list[tuple[str, str, tuple[dict[str, str], ...]]] = []
+        self.routing = threading.Event()
+        self.routing.set()
         self.block = threading.Event()
         self.block.set()
         self.ignore_cancel = False
@@ -73,6 +76,7 @@ class FakeBackend:
         self.on_model = on_model
 
     def route(self, text: str, turns: tuple[dict[str, str], ...]) -> str:
+        self.routing.wait(2)
         return self.next_route
 
     def run(
@@ -183,9 +187,7 @@ class FakeVoice:
         if self.models:
             raise VoiceUnavailable("voice_models", "The speech models are missing: X. Run Y.")
 
-    def download(
-        self, parts: tuple[str, ...], on_model: Callable[[dict[str, Any]], None]
-    ) -> None:
+    def download(self, parts: tuple[str, ...], on_model: Callable[[dict[str, Any]], None]) -> None:
         self.downloads.append(parts)
         on_model({"role": "listen", "model": "X", "phase": "download", "done": 1, "total": 2})
         self.models = []
@@ -330,15 +332,60 @@ def test_broken_speaker_keeps_listening() -> None:
         assert log.state()["reply_voice"] is False
 
 
+def test_a_model_that_does_not_load_is_one_notice_with_its_kind() -> None:
+    class Broken(FakeBackend):
+        def preload(self, on_model: Callable[[dict[str, Any]], None]) -> None:
+            error = ModelError("X is not installed.", "missing", "Run Y.")
+            vars(error)["values"] = {"model": "X", "url": "http://z"}
+            raise error
+
+    with live(Broken()) as (session, log, _):
+        assert wait_for(lambda: bool(log.of("notice")))
+        assert log.of("notice") == [
+            {
+                "code": "model",
+                "message": "X is not installed. Run Y.",
+                "values": {"kind": "missing", "model": "X", "url": "http://z"},
+            }
+        ]
+        session.submit_text("Hello")
+        assert wait_for(lambda: log.statuses() == ["completed"])
+
+
 def test_model_events_of_the_agent_reach_the_session() -> None:
     with live() as (_, log, backend):
         assert wait_for(lambda: backend.on_model is not None)
         assert backend.on_model is not None
         backend.on_model({"role": "brain", "model": "qwen3.5:4b", "phase": "loading"})
         assert wait_for(
-            lambda: log.of("model")
-            == [{"role": "brain", "model": "qwen3.5:4b", "phase": "loading"}]
+            lambda: (
+                log.of("model") == [{"role": "brain", "model": "qwen3.5:4b", "phase": "loading"}]
+            )
         )
+
+
+def test_the_shortcuts_that_work_are_published_with_what_was_replaced() -> None:
+    replaced = HotkeyError("hotkey_replaced", key="ctrl+alt+space", new="ctrl+alt+shift+space")
+    with live() as (session, log, _):
+        session.set_shortcuts(
+            {"push_to_talk": "ctrl+alt+shift+space", "text_box": "ctrl+alt+l", "stop": "escape"},
+            [replaced],
+        )
+        assert wait_for(lambda: bool(log.of("notice")))
+        assert log.of("shortcuts") == [
+            {
+                "push_to_talk": "ctrl+alt+shift+space",
+                "text_box": "ctrl+alt+l",
+                "stop": "escape",
+            }
+        ]
+        assert log.of("notice") == [
+            {
+                "code": "hotkey_replaced",
+                "message": str(replaced),
+                "values": {"key": "ctrl+alt+space", "new": "ctrl+alt+shift+space"},
+            }
+        ]
 
 
 # Requests and their context
@@ -354,6 +401,46 @@ def test_typed_request_shows_its_commands_and_summary() -> None:
         assert log.of("pointer.show") == [{"x": 4, "y": 5, "label": "Click Compose"}]
         assert log.of("computer.command.results")[0]["results"] == [{"id": "c1", "ok": True}]
         assert log.replies() == ["Clicked Compose"]
+
+
+@pytest.mark.parametrize("route", ["answer", "act"])
+def test_the_state_tells_a_request_that_is_worked_on_from_a_fixed_phrase(route: str) -> None:
+    backend = FakeBackend(route)
+    backend.routing.clear()
+    with live(backend) as (session, log, _):
+        session.submit_text("clear")
+        assert wait_for(lambda: log.of("drawings.clear") != [])
+        assert log.state()["thinking"] is False
+        session.submit_text("Open the settings")
+        assert wait_for(lambda: log.state()["thinking"])
+        backend.routing.set()
+        assert wait_for(lambda: log.statuses() == ["completed"])
+        order = [
+            event.data["thinking"] if event.type == "session.state" else event.type
+            for event in log.events
+            if event.type in {"session.state", "response.text.delta", "computer.commands"}
+        ]
+        # It ends with the first word, or before the first action.
+        ends = [False, "computer.commands"] if route == "act" else ["response.text.delta", False]
+        first = order.index(True)
+        assert order[first + 1 : first + 3] == ends
+        assert True not in order[first + 1 :]
+
+
+def test_a_request_that_waits_for_a_stopped_task_counts_as_worked_on() -> None:
+    backend = FakeBackend("act")
+    backend.block.clear()
+    backend.ignore_cancel = True
+    with live(backend) as (session, log, _):
+        session.submit_text("Open the mail")
+        assert wait_for(lambda: log.state()["acting"])
+        session.submit_text("Open the calendar")
+        assert wait_for(lambda: log.state()["thinking"])
+        assert log.state()["acting"] is False
+        session.submit_text("stop")
+        assert wait_for(lambda: not log.state()["thinking"])
+        assert backend.running == 1
+        backend.block.set()
 
 
 def test_the_agent_gets_the_request_as_it_was_said_and_the_context_apart() -> None:
@@ -610,7 +697,8 @@ def test_a_yes_from_before_the_question_does_not_confirm_anything() -> None:
         assert wait_for(lambda: bool(log.of("confirm.request")))
         voice.listener_made.on_event("final", "yes")
         assert wait_for(lambda: log.statuses()[:1] == ["cancelled"])
-        assert backend.choices[0] == ""
+        # The task learns it up to 0.2 s later, when its question has looked again.
+        assert wait_for(lambda: backend.choices[:1] == [""])
 
 
 def test_nobody_is_asked_when_nobody_can_answer() -> None:

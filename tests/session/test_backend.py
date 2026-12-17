@@ -10,7 +10,7 @@ import pytest
 from localdive import api
 from localdive.a11y.types import Element, Snapshot
 from localdive.events import EventBus
-from localdive.interfaces import BrainReply, Point
+from localdive.interfaces import BrainReply, ModelError, Point
 from localdive.safety.killswitch import KillSwitch
 from localdive.session.backend import LocalBackend, context_text
 
@@ -48,7 +48,7 @@ class FakeRuntime:
         return self.brain
 
     def get_decider(self) -> Any:
-        return self._model("decider")
+        return SimpleNamespace(client=self._model("decider"))
 
     def get_grounder(self) -> Any:
         return SimpleNamespace(brain=self._model("eyes"))
@@ -79,6 +79,16 @@ def run(
         cancelled or threading.Event(),
     )
     return result, events
+
+
+def test_a_model_that_does_not_load_names_itself_and_its_server(runtime: FakeRuntime) -> None:
+    def load() -> float:
+        raise ModelError("X is not installed.", "missing", "Run Y.")
+
+    runtime.brain = SimpleNamespace(model="X", base_url="http://z", load=load)
+    with pytest.raises(ModelError) as info:
+        LocalBackend(runtime).preload(lambda event: None)
+    assert vars(info.value)["values"] == {"model": "X", "url": "http://z"}
 
 
 def test_models_load_in_the_order_the_first_request_needs_them(runtime: FakeRuntime) -> None:
@@ -218,6 +228,21 @@ def test_a_cancelled_answer_does_not_start_the_model(runtime: FakeRuntime) -> No
 def test_models_without_streaming_answer_in_one_piece(runtime: FakeRuntime) -> None:
     runtime.brain = SimpleNamespace(step=lambda messages, tools: BrainReply(content="Yes."))
     assert list(LocalBackend(runtime).answer("Ok?", "answer", (), threading.Event())) == ["Yes."]
+
+
+@pytest.mark.parametrize(
+    "brain",
+    [
+        SimpleNamespace(stream=lambda messages, tools: iter(())),
+        SimpleNamespace(step=lambda messages, tools: BrainReply()),
+    ],
+)
+def test_an_empty_model_answer_is_an_error(runtime: FakeRuntime, brain: Any) -> None:
+    runtime.brain = brain
+    with pytest.raises(ModelError, match="returned no answer") as info:
+        list(LocalBackend(runtime).answer("Ok?", "answer", (), threading.Event()))
+    assert info.value.kind == "invalid"
+    assert "Try again" in info.value.fix
 
 
 def test_without_a_language_model_it_says_what_is_possible(runtime: FakeRuntime) -> None:
