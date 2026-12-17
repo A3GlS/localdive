@@ -8,6 +8,8 @@ from PySide6.QtCore import QAbstractAnimation, QPoint, QPointF, QRect, Qt, QVari
 from PySide6.QtGui import QGuiApplication
 from PySide6.QtTest import QTest
 
+from localdive import cli
+from localdive.interfaces import Point
 from localdive.overlay import theme
 from localdive.overlay.pointer import PointerLayer, PointerOverlay, exclude_from_capture
 
@@ -276,6 +278,74 @@ def test_reduced_motion_puts_the_ghost_on_the_target_at_once(
     assert finished == [QPointF(340, 180)]
     QTest.qWait(200)
     assert layer._ghost == QPointF(340, 180)
+
+
+def test_ghost_glides_to_its_target_as_the_clock_advances(qapp, backdrop, screens, motion) -> None:
+    layer = PointerLayer(screens[0], parent=backdrop)
+    finished: list[QPointF] = []
+    layer.glide_finished.connect(lambda: finished.append(QPointF(layer._ghost)))
+    layer.glide_to(340, 180, theme.GHOST_GLIDE_MS)
+    glide = layer._glide
+    assert glide is not None
+    start = QPointF(layer._ghost)
+
+    glide.setCurrentTime(theme.GHOST_GLIDE_MS // 2)
+    middle = QPointF(layer._ghost)
+    glide.setCurrentTime(theme.GHOST_GLIDE_MS)
+
+    assert min(start.x(), 340.0) < middle.x() < max(start.x(), 340.0)
+    assert min(start.y(), 180.0) < middle.y() < max(start.y(), 180.0)
+    assert layer._ghost == QPointF(340, 180)
+    assert finished == [QPointF(340, 180)]
+
+
+def test_the_overlay_glide_lasts_one_theme_duration(qapp, backdrop, screens, motion) -> None:
+    overlay = PointerOverlay(screens=screens, parent=backdrop)
+
+    layer = overlay.glide_to(100, 100)
+
+    assert layer is overlay.layers[0]
+    assert layer._glide is not None
+    assert layer._glide.duration() == theme.GHOST_GLIDE_MS
+
+
+def test_the_overlay_glide_jumps_at_once_under_reduced_motion(
+    qapp, backdrop, screens, reduced_motion
+) -> None:
+    overlay = PointerOverlay(screens=screens, parent=backdrop)
+
+    layer = overlay.glide_to(100, 100)
+
+    assert layer is not None
+    assert layer._glide is None
+    assert layer._ghost == QPointF(100, 100)
+
+
+def test_temporary_overlay_returns_once_the_ghost_arrived(
+    qapp, backdrop, screens, motion, monkeypatch
+) -> None:
+    monkeypatch.setattr(theme, "GHOST_GLIDE_MS", 20)
+    pointer = PointerOverlay(screens=screens, parent=backdrop)
+    overlay = cli._TemporaryOverlay(qapp, pointer)
+
+    overlay.glide_to(Point(100, 100))
+
+    assert pointer.layers[0]._ghost == QPointF(100, 100)
+    assert not overlay.failed
+
+
+def test_temporary_overlay_glide_jumps_at_once_under_reduced_motion(
+    qapp, backdrop, screens, reduced_motion
+) -> None:
+    pointer = PointerOverlay(screens=screens, parent=backdrop)
+    overlay = cli._TemporaryOverlay(qapp, pointer)
+
+    overlay.glide_to(Point(100, 100))
+
+    layer = pointer.layers[0]
+    assert layer._glide is None
+    assert layer._ghost == QPointF(100, 100)
+    assert not overlay.failed
 
 
 def test_hide_for_capture_restores_only_visible_layers(overlay: PointerOverlay) -> None:

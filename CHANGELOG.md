@@ -4,6 +4,10 @@ All notable changes to localdive are recorded here. The format follows [Keep a C
 
 ## [Unreleased]
 
+### Changed
+
+- The ghost cursor glides to the target before a click, a typing or a point, and the action starts when it arrives. With reduced motion the cursor jumps as before.
+
 ## [0.2.1] - 2026-12-17
 
 ### Added

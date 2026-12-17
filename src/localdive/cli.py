@@ -349,6 +349,38 @@ class _TemporaryOverlay:
         except Exception as error:
             self._fail(error)
 
+    def glide_to(self, point: Point) -> None:
+        """Glide the ghost cursor to the point, then return once it arrived.
+
+        The command runs on Qt's own thread, so the wait pumps the event loop. A bound keeps
+        a stuck animation from holding the action back.
+        """
+        if self.failed:
+            return
+        try:
+            from PySide6.QtCore import Qt
+
+            from localdive.overlay import theme
+
+            layer = self._pointer.glide_to(point.x, point.y)
+            if layer is None or layer._glide is None:
+                return
+            self._shown = True
+            arrived = False
+
+            def mark_arrived() -> None:
+                nonlocal arrived
+                arrived = True
+
+            # Each glide connects once and lets go of the mark when it fired.
+            layer.glide_finished.connect(mark_arrived, Qt.ConnectionType.SingleShotConnection)
+            deadline = time.monotonic() + theme.GHOST_GLIDE_MS / 1000 + 0.5
+            while not arrived and time.monotonic() < deadline:
+                self._application.processEvents()
+                time.sleep(0.01)
+        except Exception as error:
+            self._fail(error)
+
     def show_box(self, box: tuple[int, int, int, int], label: str = "") -> None:
         if self.failed:
             return
@@ -556,6 +588,7 @@ def point(
         )
         if runtime.overlay is not None:
             runtime.overlay.show_point(located, located.note)
+            runtime.overlay.glide_to(located)
         typer.echo(f"Pointed at {located.x},{located.y}")
         _echo_target_box(located.box)
         if not had_overlay and (temporary is None or temporary.failed):

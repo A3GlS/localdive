@@ -97,6 +97,7 @@ class Desktop:
         self.sees: dict[str, Any] = {}
         self.stubborn: set[int] = set()
         self.ring: Point | None = None
+        self.glides: list[tuple[int, int]] = []
         self.menu: Pane | None = None  # lies on top, and no system lists it as a window
 
     # Windows
@@ -299,6 +300,9 @@ class Desktop:
 
     def show_point(self, point: Point, label: str = "") -> None:
         self.ring = replace(point)
+
+    def glide_to(self, point: Point) -> None:
+        self.glides.append((point.x, point.y))
 
     def clear(self) -> None:
         self.ring = None

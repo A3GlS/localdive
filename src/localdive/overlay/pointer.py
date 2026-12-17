@@ -402,25 +402,16 @@ def screen_index(geometries: Sequence[QRect], x: int, y: int) -> int | None:
     return None
 
 
-def glide_duration_ms(distance_px: float, speed_px_per_s: float) -> int:
-    """How long a ghost cursor glide takes, clamped so short hops stay visible."""
-    if speed_px_per_s <= 0:
-        return 0
-    return int(min(1500.0, max(80.0, distance_px / speed_px_per_s * 1000.0)))
-
-
 class PointerOverlay:
     """Routes global points to the layer of the screen they fall on."""
 
     def __init__(
         self,
         *,
-        cursor_speed: float = 1200.0,
         palette: Palette | None = None,
         screens: Sequence[QScreen] | None = None,
         parent: QWidget | None = None,
     ) -> None:
-        self.cursor_speed = cursor_speed
         self._palette = palette
         self._parent = parent
         self._layout_direction = Qt.LayoutDirection.LeftToRight
@@ -482,13 +473,11 @@ class PointerOverlay:
         return layer
 
     def glide_to(self, x: int, y: int) -> PointerLayer | None:
-        """Glide the ghost cursor to a point at the configured speed."""
+        """Glide the ghost cursor to a point over the theme's glide duration."""
         layer = self.layer_for(x, y)
         if layer is None:
             return None
-        start = layer.mapFromGlobal(QCursor.pos())
-        distance = (QPointF(start) - QPointF(layer.to_local(x, y))).manhattanLength()
-        layer.glide_to(x, y, glide_duration_ms(distance, self.cursor_speed))
+        layer.glide_to(x, y, theme.GHOST_GLIDE_MS)
         return layer
 
     def clear(self) -> None:

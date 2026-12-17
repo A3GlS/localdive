@@ -12,11 +12,11 @@ import pytest
 
 from fake_desktop import Clock, Control, Desktop, Pane
 from localdive.a11y.types import Element, Snapshot
-from localdive.agent.commands import parse
+from localdive.agent.commands import Command, parse
 from localdive.agent.executor import _FIELD, _SWITCH, _VALUE, Executor, StepResult
 from localdive.agent.instant import carry_out
 from localdive.agent.result import AgentResult, ConfirmationUnavailable
-from localdive.interfaces import BrainReply, ModelError
+from localdive.interfaces import BrainReply, ModelError, Point
 from localdive.safety.killswitch import KillSwitch, StoppedError
 from localdive.safety.policy import SafetyPolicy
 
@@ -64,7 +64,7 @@ class Bench:
         self.opened.append(what)
         self.launches[what]()
 
-    def executor(self) -> Executor:
+    def executor(self, overlay: Any = ...) -> Executor:
         desktop = self.desktop
         executor = Executor(
             desktop,
@@ -75,7 +75,7 @@ class Bench:
             ask=self.ask,
             stop=self.stop,
             policy=self.policy,
-            overlay=desktop,
+            overlay=desktop if overlay is ... else overlay,
             brain=self.brain,
             launch=self.launch,
             log_path=self.log,
@@ -325,6 +325,67 @@ def test_show_mode_shows_once_and_ends(bench: Any) -> None:
     assert [kind for kind, _ in desk.events].count("point") == 1
     assert desk.desktop.input() == []
     assert desk.desktop.ring is not None
+
+
+class ArrivalGuard:
+    """The desktop overlay that fails when an input lands before the ghost cursor arrives."""
+
+    def __init__(self, desktop: Desktop) -> None:
+        self.desktop = desktop
+        self.arrivals: list[tuple[int, int]] = []
+
+    def show_point(self, point: Point, label: str = "") -> None:
+        self.desktop.show_point(point, label)
+
+    def glide_to(self, point: Point) -> None:
+        assert not self.desktop.input(), f"input before the ghost arrived: {self.desktop.input()}"
+        self.arrivals.append((point.x, point.y))
+
+    def clear(self) -> None:
+        self.desktop.clear()
+
+
+def test_the_ghost_glides_to_the_target_before_the_click(bench: Any) -> None:
+    pane = practice()
+    desk = bench(pane)
+    guard = ArrivalGuard(desk.desktop)
+
+    result = desk.executor(overlay=guard).click_on("Launch")
+
+    assert (result.ok, result.summary) == (True, "Clicked Launch.")
+    assert guard.arrivals == [(130, 220)]
+    assert desk.desktop.input() == [("left", "Launch")]
+
+
+def test_typing_starts_once_the_ghost_arrives(bench: Any) -> None:
+    pane = form()
+    desk = bench(pane)
+    guard = ArrivalGuard(desk.desktop)
+
+    result = desk.executor(overlay=guard).run(Command("type", "City", text="Ada"))
+
+    assert (result.ok, result.summary) == (True, 'Typed "Ada" into City.')
+    assert guard.arrivals == [(170, 145)]
+    assert pane.controls[1].value == "Ada"
+
+
+def test_the_command_path_glides_to_every_pointed_target(bench: Any) -> None:
+    desk = bench(practice())
+
+    assert desk.say("Click the Launch button").ok
+
+    assert desk.desktop.glides == [(130, 220)]
+
+
+def test_without_an_overlay_nothing_glides_and_the_click_lands_at_once(bench: Any) -> None:
+    pane = practice()
+    desk = bench(pane)
+
+    result = desk.executor(overlay=None).click_on("Launch")
+
+    assert result.ok
+    assert desk.desktop.glides == []
+    assert desk.desktop.input() == [("left", "Launch")]
 
 
 def test_a_checkbox_is_switched_once_without_a_question(bench: Any) -> None:

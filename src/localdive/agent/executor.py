@@ -252,6 +252,8 @@ class Executor:
         self.bus.emit("point", point=point, target=spot.name, note=label)
         if self.overlay is not None:
             self.overlay.show_point(point, label)
+            # The action at the point starts once the ghost cursor arrives there.
+            self.overlay.glide_to(point)
         return point
 
     def _permit(

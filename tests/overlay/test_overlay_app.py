@@ -2,13 +2,14 @@ import gc
 import threading
 import time
 
-from PySide6.QtCore import QRect, Qt
+from PySide6.QtCore import QPointF, QRect, Qt
 from PySide6.QtGui import QCursor
 from PySide6.QtTest import QTest
 
 from localdive.events import EventBus as ApplicationEventBus
+from localdive.interfaces import Point
 from localdive.overlay import strings, theme
-from localdive.overlay.app import FakeSession, OverlayApp
+from localdive.overlay.app import FakeSession, OverlayApp, SessionOverlay
 from localdive.overlay.pill import ActionState, Pill
 from localdive.overlay.pointer import PointerOverlay
 
@@ -134,6 +135,104 @@ def test_scripted_events_drive_every_overlay_surface(qapp, backdrop, pump) -> No
         pump(0.01)
     assert app.pointer.layers[0]._ring is None, "pointer hide event was not handled"
     app.close()
+    theme.set_reduced_motion(None)
+
+
+def _glide_on_a_worker(overlay: SessionOverlay, point: Point, returned: list[bool]) -> None:
+    worker = threading.Thread(
+        target=lambda: (overlay.glide_to(point), returned.append(True)), daemon=True
+    )
+    worker.start()
+    return worker
+
+
+def test_session_overlay_reports_the_arrival_of_the_ghost(qapp, backdrop, pump) -> None:
+    theme.set_reduced_motion(False)
+    pointer = PointerOverlay(screens=[FakeScreen()], parent=backdrop)
+    overlay = SessionOverlay(pointer, parent=backdrop)
+    returned: list[bool] = []
+
+    worker = _glide_on_a_worker(overlay, Point(690, 80), returned)
+    layer = pointer.layers[0]
+    wait_for(lambda: layer._glide is not None, pump, "the glide did not start")
+    assert not returned
+
+    layer._glide.setCurrentTime(theme.GHOST_GLIDE_MS)
+    worker.join(1)
+
+    assert returned == [True]
+    assert layer._ghost == QPointF(690, 80)
+    theme.set_reduced_motion(None)
+
+
+def test_session_overlay_glide_jumps_at_once_under_reduced_motion(qapp, backdrop, pump) -> None:
+    theme.set_reduced_motion(True)
+    pointer = PointerOverlay(screens=[FakeScreen()], parent=backdrop)
+    overlay = SessionOverlay(pointer, parent=backdrop)
+    returned: list[bool] = []
+
+    worker = _glide_on_a_worker(overlay, Point(690, 80), returned)
+    wait_for(lambda: returned == [True], pump, "the jump was not reported")
+    worker.join(1)
+
+    layer = pointer.layers[0]
+    assert layer._glide is None
+    assert layer._ghost == QPointF(690, 80)
+    theme.set_reduced_motion(None)
+
+
+def test_session_overlay_glide_off_every_screen_returns_at_once(qapp, backdrop, pump) -> None:
+    theme.set_reduced_motion(False)
+    pointer = PointerOverlay(screens=[FakeScreen()], parent=backdrop)
+    overlay = SessionOverlay(pointer, parent=backdrop)
+    returned: list[bool] = []
+
+    worker = _glide_on_a_worker(overlay, Point(9000, 80), returned)
+    wait_for(lambda: returned == [True], pump, "the miss was not reported")
+    worker.join(1)
+
+    assert pointer.layers[0]._ghost is None
+    theme.set_reduced_motion(None)
+
+
+def test_session_overlay_drops_every_arrival_after_it_fires(
+    qapp, backdrop, pump, monkeypatch
+) -> None:
+    """The layers live for the whole session: a later glide must not fire an earlier arrival."""
+    theme.set_reduced_motion(False)
+
+    class CountedEvent(threading.Event):
+        def __init__(self) -> None:
+            super().__init__()
+            self.sets = 0
+
+        def set(self) -> None:
+            self.sets += 1
+            super().set()
+
+    monkeypatch.setattr(threading, "Event", CountedEvent)
+    pointer = PointerOverlay(screens=[FakeScreen()], parent=backdrop)
+    overlay = SessionOverlay(pointer, parent=backdrop)
+    layer = pointer.layers[0]
+    arrivals: list[threading.Event] = []
+    overlay._glide_requested.connect(lambda x, y, arrived: arrivals.append(arrived))
+
+    for _ in range(3):
+        returned: list[bool] = []
+        before = layer._glide
+        worker = _glide_on_a_worker(overlay, Point(690, 80), returned)
+        wait_for(
+            lambda before=before: layer._glide is not None and layer._glide is not before,
+            pump,
+            "the glide did not start",
+        )
+        layer._glide.setCurrentTime(theme.GHOST_GLIDE_MS)
+        worker.join(1)
+        assert returned == [True]
+
+    # The arrivals travel the queued signal: they are all delivered before they are counted.
+    wait_for(lambda: len(arrivals) == 3, pump, "an arrival was not delivered")
+    assert [event.sets for event in arrivals] == [1, 1, 1]
     theme.set_reduced_motion(None)
 
 

@@ -12,11 +12,12 @@ from collections.abc import Callable, Iterable
 from dataclasses import dataclass
 from typing import Any
 
-from PySide6.QtCore import QObject, QTimer, Signal, Slot
+from PySide6.QtCore import QObject, Qt, QTimer, Signal, Slot
 from PySide6.QtGui import QColor, QGuiApplication, QIcon, QPainter, QPixmap
 from PySide6.QtWidgets import QApplication, QMenu, QSystemTrayIcon
 
 from localdive.hotkeys import DOUBLE_TAP_SECONDS, GlobalHotkeys
+from localdive.interfaces import Point
 from localdive.overlay import strings, theme
 from localdive.overlay.pill import Pill
 from localdive.overlay.pointer import PointerOverlay
@@ -206,6 +207,57 @@ class TrayController(QObject):
         if self.icon is not None:
             self.icon.setToolTip(label)
         return label
+
+
+class SessionOverlay(QObject):
+    """The overlay handle that the resident session gives to the agent's worker thread.
+
+    Rings, statuses and questions already travel by session events, so the rest of the
+    Overlay protocol has nothing to do here. The ghost glide is added: the worker asks for
+    it, the Qt thread moves the ghost, and the worker returns once the ghost arrived, at
+    the latest after a bound.
+    """
+
+    _glide_requested = Signal(int, int, object)
+
+    def __init__(self, pointer: PointerOverlay, parent: QObject) -> None:
+        super().__init__(parent)
+        self._pointer = pointer
+        self._glide_requested.connect(self._start_glide)
+
+    # The worker thread sees the Overlay protocol.
+
+    def show_point(self, point: Point, label: str = "") -> None:
+        """Rings travel by pointer.show session events."""
+
+    def show_box(self, box: tuple[int, int, int, int], label: str = "") -> None:
+        """Boxes travel by pointer.show session events."""
+
+    def clear(self) -> None:
+        """Marks go away with the pointer.hide session event."""
+
+    def set_status(self, status: str) -> None:
+        """The bar shows the session state events."""
+
+    def ask_confirm(self, prompt: str) -> bool:
+        """Questions travel by confirm.request session events. Never reached."""
+        return False
+
+    def glide_to(self, point: Point) -> None:
+        arrived = threading.Event()
+        self._glide_requested.emit(point.x, point.y, arrived)
+        arrived.wait(theme.GHOST_GLIDE_MS / 1000 + 0.5)
+
+    # The Qt thread moves the ghost.
+
+    @Slot(int, int, object)
+    def _start_glide(self, x: int, y: int, arrived: threading.Event) -> None:
+        layer = self._pointer.glide_to(x, y)
+        if layer is None or layer._glide is None:
+            arrived.set()
+            return
+        # The layers live for the whole session: each arrival leaves once it fired.
+        layer.glide_finished.connect(arrived.set, Qt.ConnectionType.SingleShotConnection)
 
 
 class OverlayApp(QObject):
@@ -582,6 +634,7 @@ def _set_dpi_awareness() -> None:
 
 def run_up(config: dict[str, Any]) -> int:
     """Build and run the resident duplex session with the floating overlay."""
+    from localdive import api
     from localdive.events import bus as application_bus
     from localdive.session.autostart import AutostartManager
     from localdive.session.duplex import create_local_session
@@ -597,6 +650,7 @@ def run_up(config: dict[str, Any]) -> int:
         application_bus=application_bus,
         hotkey_settings=dict(config.get("hotkeys") or {}),
     )
+    api.attach_overlay(SessionOverlay(overlay.pointer, parent=overlay))
     overlay.start()
     quit_requested = threading.Event()
 
