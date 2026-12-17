@@ -743,7 +743,7 @@ def test_a_list_final_value_is_proof_when_the_click_change_was_missed(
         ),
         "fake",
     )
-    desk.brain = Seer("yes")
+    desk.brain = Seer("no")
     executor = desk.executor()
     hit = executor._hit
 

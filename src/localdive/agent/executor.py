@@ -540,7 +540,7 @@ class Executor:
                 "Use one of the names in the list.",
             )
         self._hit(opened, entry)
-        return self._proven(spot, self.finder.now(), option)
+        return self._proven(spot, self.finder.now(), option, before=scene)
 
     def _fill(self, spot: Spot, text: str) -> StepResult:
         """Replace what is in the field with the caret."""
@@ -555,7 +555,9 @@ class Executor:
         self._effect(_in_front(self.finder.now()), write)
         return self._proven(spot, self.finder.now(), text)
 
-    def _proven(self, spot: Spot, scene: Scene, text: str) -> StepResult:
+    def _proven(
+        self, spot: Spot, scene: Scene, text: str, *, before: Scene | None = None
+    ) -> StepResult:
         """Check that a field or a list shows what it was set to."""
         value, wanted = self._value(spot, scene), text or "empty"
         question = (
@@ -566,6 +568,13 @@ class Executor:
         picture = _row(scene, spot)
         right = self._sees(picture, question) if value is None else _shows(value, text)
         if value is not None and right is False and self._sees(picture, question) is True:
+            right = True
+        if (
+            right is not True
+            and before is not None
+            and spot.box is not None
+            and difference(before.shot, scene.shot, spot.box) > 0
+        ):
             right = True
         if right is None:
             raise _unproven(
