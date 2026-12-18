@@ -16,6 +16,10 @@ Webpages, email, documents and accessibility labels can contain prompt injection
 
 The system prompt marks screen text as untrusted. The safety policy runs outside the model and checks actions against the active window title, target and typed content. Keep tasks narrow and inspect confirmation prompts before approving them.
 
+Hosted test mode sends screenshots and typed text to Hugging Face or Ollama Cloud. It requires
+explicit consent, names the remote host at the start of each run and keeps API keys out of the
+configuration and diagnostic output. Fully local inference remains the goal.
+
 ## Confirmation policy
 
 The policy checks action type, target text, typed text and the active window title. Confirmation covers:
