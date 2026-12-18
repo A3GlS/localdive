@@ -1,0 +1,193 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Atlas Workspace</title>
+    <style>
+      :root {
+        color-scheme: light;
+        --accent: #2867e8;
+        --accent-soft: #e9f0ff;
+        --bg: #f3f5f8;
+        --surface: #ffffff;
+        --border: #dde1e7;
+        --text: #19202b;
+        --muted: #687281;
+        --shadow: 0 18px 48px rgba(28, 38, 53, 0.08);
+      }
+
+      * { box-sizing: border-box; }
+      html, body { width: 100%; height: 100%; margin: 0; overflow: hidden; }
+      body {
+        background: var(--bg);
+        color: var(--text);
+        font-family: "Noto Sans", system-ui, sans-serif;
+      }
+      body.dark {
+        color-scheme: dark;
+        --accent-soft: #182b49;
+        --bg: #10141b;
+        --surface: #171d26;
+        --border: #2e3744;
+        --text: #edf1f7;
+        --muted: #a6b0bd;
+        --shadow: 0 22px 60px rgba(0, 0, 0, 0.28);
+      }
+      body[data-accent="blue"] { --accent: #4d8dff; --accent-soft: #dce8ff; }
+      body.dark[data-accent="blue"] { --accent-soft: #182b49; }
+      button { color: inherit; font: inherit; }
+      .shell { display: grid; grid-template-columns: 190px 1fr; min-height: 100vh; }
+      .sidebar { padding: 28px 20px; background: var(--surface); border-right: 1px solid var(--border); }
+      .brand { display: flex; align-items: center; gap: 10px; margin: 0 8px 32px; font-weight: 750; }
+      .mark { display: grid; width: 34px; height: 34px; place-items: center; border-radius: 11px; color: white; background: linear-gradient(145deg, #1d58c9, #66a1ff); }
+      nav { display: grid; gap: 7px; }
+      .nav-item { width: 100%; padding: 13px 14px; border: 0; border-radius: 11px; background: transparent; color: var(--muted); cursor: pointer; text-align: left; }
+      .nav-item.active { color: var(--accent); background: var(--accent-soft); font-weight: 650; }
+      main { padding: 40px 42px; }
+      h1 { margin: 0; font-size: 30px; letter-spacing: -0.035em; }
+      .subtitle { margin: 8px 0 30px; color: var(--muted); }
+      .card { padding: 26px; border: 1px solid var(--border); border-radius: 18px; background: var(--surface); box-shadow: var(--shadow); }
+      .overview { display: grid; grid-template-columns: 1fr 1fr; gap: 18px; }
+      .metric { min-height: 150px; }
+      .metric strong { display: block; margin-top: 20px; font-size: 34px; }
+      .settings { display: none; grid-template-columns: 1fr 1fr; gap: 18px; }
+      .settings.visible { display: grid; }
+      .setting { display: flex; min-height: 82px; align-items: center; justify-content: space-between; border-bottom: 1px solid var(--border); }
+      .setting-copy strong, .setting-copy span { display: block; }
+      .setting-copy span { margin-top: 5px; color: var(--muted); font-size: 13px; }
+      .switch { position: relative; width: 54px; height: 30px; padding: 0; border: 1px solid var(--border); border-radius: 999px; background: var(--bg); cursor: pointer; }
+      .switch::after { position: absolute; top: 3px; left: 3px; width: 22px; height: 22px; border-radius: 50%; background: var(--surface); box-shadow: 0 2px 6px rgba(15, 23, 42, 0.25); content: ""; }
+      .switch[aria-pressed="true"] { border-color: var(--accent); background: var(--accent); }
+      .switch[aria-pressed="true"]::after { transform: translateX(24px); }
+      .themes { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; margin-top: 18px; }
+      .theme { min-height: 76px; border: 1px solid var(--border); border-radius: 12px; background: var(--bg); cursor: pointer; }
+      .theme.selected { border: 2px solid var(--accent); }
+      .dot { display: inline-block; width: 14px; height: 14px; margin-right: 7px; border-radius: 50%; background: var(--accent); vertical-align: -2px; }
+      .export { display: grid; min-height: 250px; align-content: center; justify-items: start; }
+      .export-button { margin-top: 22px; padding: 12px 18px; border: 0; border-radius: 10px; color: white; background: var(--accent); cursor: pointer; font-weight: 650; }
+      #export-result { min-height: 20px; margin-top: 14px; color: var(--muted); font-size: 13px; }
+      .toast { position: fixed; top: 24px; left: 50%; padding: 10px 15px; border: 1px solid var(--border); border-radius: 10px; background: var(--surface); box-shadow: var(--shadow); opacity: 0; transform: translate(-50%, -8px); transition: 150ms; }
+      .toast.visible { opacity: 1; transform: translate(-50%, 0); }
+    </style>
+  </head>
+  <body data-accent="system">
+    <div class="shell">
+      <aside class="sidebar">
+        <div class="brand"><span class="mark">A</span><span>Atlas</span></div>
+        <nav aria-label="Workspace">
+          <button id="overview-nav" class="nav-item active" type="button">Overview</button>
+          <button id="settings-nav" class="nav-item" type="button">Settings</button>
+          <button class="nav-item" type="button">People</button>
+          <button class="nav-item" type="button">Notifications</button>
+        </nav>
+      </aside>
+      <main>
+        <section id="overview-page">
+          <h1>Workspace overview</h1>
+          <p class="subtitle">A quick view of this week across Atlas.</p>
+          <div class="overview">
+            <article class="card metric">Open tasks<strong>12</strong></article>
+            <article class="card metric">Reports<strong>4</strong></article>
+          </div>
+        </section>
+        <section id="settings-page" class="settings">
+          <div style="grid-column: 1 / -1">
+            <h1>Settings</h1>
+            <p class="subtitle">Personalize Atlas and manage notifications.</p>
+          </div>
+          <article class="card">
+            <h2>Appearance</h2>
+            <div class="setting">
+              <div class="setting-copy"><strong>Dark mode</strong><span>Use a darker workspace.</span></div>
+              <button id="dark-toggle" class="switch" type="button" aria-label="Dark mode" aria-pressed="false"></button>
+            </div>
+            <div class="setting-copy" style="margin-top: 24px"><strong>Accent</strong><span>Choose a workspace color.</span></div>
+            <div class="themes">
+              <button class="theme selected" data-accent="system" type="button">System</button>
+              <button id="blue-theme" class="theme" data-accent="blue" type="button"><span class="dot"></span>Blue</button>
+            </div>
+          </article>
+          <article class="card">
+            <h2>Notifications</h2>
+            <div class="setting">
+              <div class="setting-copy"><strong>Email notifications</strong><span>Receive Atlas updates by email.</span></div>
+              <button id="email-toggle" class="switch" type="button" aria-label="Email notifications" aria-pressed="true"></button>
+            </div>
+          </article>
+          <article class="card export" style="grid-column: 1 / -1">
+            <h2>Export report</h2>
+            <p class="subtitle" style="margin: 8px 0 0">Download the current workspace report.</p>
+            <button id="export-button" class="export-button" type="button">Export CSV</button>
+            <div id="export-result" role="status"></div>
+          </article>
+        </section>
+      </main>
+    </div>
+    <div id="toast" class="toast" role="status"></div>
+    <script>
+      const state = { page: "overview", dark_mode: false, accent: "system", email_notifications: true };
+      const toast = document.querySelector("#toast");
+      let toastTimer;
+
+      function notify(message) {
+        clearTimeout(toastTimer);
+        toast.textContent = message;
+        toast.classList.add("visible");
+        toastTimer = setTimeout(() => toast.classList.remove("visible"), 1400);
+      }
+
+      function saveState() {
+        return fetch("/state", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify(state),
+        });
+      }
+
+      function showPage(page) {
+        state.page = page;
+        document.querySelector("#overview-page").hidden = page !== "overview";
+        document.querySelector("#settings-page").classList.toggle("visible", page === "settings");
+        document.querySelector("#overview-nav").classList.toggle("active", page === "overview");
+        document.querySelector("#settings-nav").classList.toggle("active", page === "settings");
+        saveState();
+      }
+
+      document.querySelector("#overview-nav").addEventListener("click", () => showPage("overview"));
+      document.querySelector("#settings-nav").addEventListener("click", () => showPage("settings"));
+
+      document.querySelector("#dark-toggle").addEventListener("click", (event) => {
+        state.dark_mode = !state.dark_mode;
+        event.currentTarget.setAttribute("aria-pressed", String(state.dark_mode));
+        document.body.classList.toggle("dark", state.dark_mode);
+        saveState();
+        notify(state.dark_mode ? "Dark mode on" : "Dark mode off");
+      });
+
+      document.querySelectorAll(".theme").forEach((button) => {
+        button.addEventListener("click", () => {
+          state.accent = button.dataset.accent;
+          document.body.dataset.accent = state.accent;
+          document.querySelectorAll(".theme").forEach((item) => item.classList.toggle("selected", item === button));
+          saveState();
+          notify(`${button.textContent.trim()} accent selected`);
+        });
+      });
+
+      document.querySelector("#email-toggle").addEventListener("click", (event) => {
+        state.email_notifications = !state.email_notifications;
+        event.currentTarget.setAttribute("aria-pressed", String(state.email_notifications));
+        saveState();
+        notify(state.email_notifications ? "Email notifications on" : "Email notifications off");
+      });
+
+      document.querySelector("#export-button").addEventListener("click", async () => {
+        const response = await fetch("/export", { method: "POST" });
+        const result = await response.json();
+        document.querySelector("#export-result").textContent = `Exported ${result.filename}`;
+        notify("CSV exported");
+      });
+    </script>
+  </body>
+</html>

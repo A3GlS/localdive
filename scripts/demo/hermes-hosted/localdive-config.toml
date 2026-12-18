@@ -1,0 +1,20 @@
+profile = "tiny"
+max_steps = 12
+
+[reply]
+voice = false
+
+[brain]
+runtime = "openai"
+base_url = "http://127.0.0.1:8777/v1"
+model = "gemma4:31b"
+vision = true
+context = 8192
+
+[eyes]
+runtime = "openai"
+base_url = "http://127.0.0.1:8777/v1"
+model = "gemma4:31b"
+adapter = "generic-json"
+vision = true
+context = 8192
