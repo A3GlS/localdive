@@ -55,7 +55,7 @@ uv pip install --python /opt/demo-venv/bin/python "$REPO_ROOT[all]" huggingface_
 
 JOB_ROOT="/tmp/hermes-hosted"
 RUNS_ROOT="$JOB_ROOT/runs"
-OUTPUT_DIR="$JOB_ROOT/output"
+OUTPUT_DIR="${OUTPUT_DIR:-$JOB_ROOT/output}"
 HERMES_HOME="$JOB_ROOT/hermes-home"
 export HERMES_HOME
 mkdir -p "$RUNS_ROOT" "$OUTPUT_DIR" "$HERMES_HOME"
@@ -214,8 +214,10 @@ done
 printf '\nPass rate: %s/5.\n' "$pass_count" >> "$OUTPUT_DIR/RUNS.md"
 if [ -z "$published" ]; then
   printf '\nFailure: NVIDIA Build did not complete the gated take.\n' >> "$OUTPUT_DIR/RUNS.md"
-  hf upload mertkayacs/localdive-e2e-results "$OUTPUT_DIR" "hermes-hosted/${LOCALDIVE_RUN_ID:-unlabeled}" \
-    --repo-type dataset --private --commit-message "Add Hermes hosted demo failure"
+  if [ "${UPLOAD_RESULTS:-1}" = 1 ]; then
+    hf upload mertkayacs/localdive-e2e-results "$OUTPUT_DIR" "hermes-hosted/${LOCALDIVE_RUN_ID:-unlabeled}" \
+      --repo-type dataset --private --commit-message "Add Hermes hosted demo failure"
+  fi
   exit 1
 fi
 
@@ -255,5 +257,7 @@ jq -n \
 QUALITY_TOOLS_DIR="${QUALITY_TOOLS_DIR:-/quality-tools}"
 "$QUALITY_TOOLS_DIR/blankscan.sh" "$OUTPUT_DIR/hermes-hosted-v1.mp4" left | tee "$OUTPUT_DIR/blankscan.txt"
 "$QUALITY_TOOLS_DIR/themeband.sh" "$OUTPUT_DIR/hermes-hosted-v1.mp4" | tee "$OUTPUT_DIR/themeband.txt"
-hf upload mertkayacs/localdive-e2e-results "$OUTPUT_DIR" "hermes-hosted/${LOCALDIVE_RUN_ID:-unlabeled}" \
-  --repo-type dataset --private --commit-message "Add Hermes hosted demo"
+if [ "${UPLOAD_RESULTS:-1}" = 1 ]; then
+  hf upload mertkayacs/localdive-e2e-results "$OUTPUT_DIR" "hermes-hosted/${LOCALDIVE_RUN_ID:-unlabeled}" \
+    --repo-type dataset --private --commit-message "Add Hermes hosted demo"
+fi
