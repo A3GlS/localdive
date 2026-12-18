@@ -165,7 +165,7 @@ def up(
         with suppress(OSError):
             _autostart_manager().refresh()
         config = load_config()
-        _start_hosted(config)
+        _start_hosted(config, err=headless)
         if listen is not None:
             config["listen"]["mode"] = listen
         if voice is not None:
