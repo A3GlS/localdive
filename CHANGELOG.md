@@ -4,6 +4,11 @@ All notable changes to localdive are recorded here. The format follows [Keep a C
 
 ## [Unreleased]
 
+### Fixed
+
+- After a click through the vision model, the step summary says `Clicked where the vision model pointed for the goal.` Before, it named the whole request as the clicked control (#145, thanks @zt90nqm).
+- A click on a window's close button, such as a target named `close button` or `Close window` in any supported language, now asks first, the same way the close shortcut does (#148, thanks @zt90nqm).
+
 ## [0.2.3] - 2026-12-17
 
 ### Added
