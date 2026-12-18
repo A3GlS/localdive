@@ -9,7 +9,7 @@
 
 <p align="center"><strong>The fully local, free and open source alternative to OpenAI Skydive.</strong></p>
 
-<p align="center">Talk to your computer. It listens, answers and does the task, with local models on your own machine.</p>
+<p align="center">Talk to your computer and it does the task. localdive listens, answers, points and clicks with models that run on your own machine, on Windows, macOS and Linux.</p>
 
 <!-- mcp-name: io.github.EschatiaLabs/localdive -->
 <p align="center">
@@ -23,39 +23,7 @@
   <a href="https://localdive.mertkayacs.com"><img src="https://img.shields.io/badge/site-localdive.mertkayacs.com-176b58" alt="Site"></a>
 </p>
 
-<p align="center">
-  <a href="README.md"><strong>English</strong></a>&nbsp;&nbsp;
-  <a href="docs/i18n/README.tr.md">Türkçe</a>&nbsp;&nbsp;
-  <a href="docs/i18n/README.de.md">Deutsch</a>&nbsp;&nbsp;
-  <a href="docs/i18n/README.es.md">Español</a>&nbsp;&nbsp;
-  <a href="docs/i18n/README.fr.md">Français</a>&nbsp;&nbsp;
-  <a href="docs/i18n/README.pt-BR.md">Português (Brasil)</a>&nbsp;&nbsp;
-  <a href="docs/i18n/README.ar.md">العربية</a>&nbsp;&nbsp;
-  <a href="docs/i18n/README.sw.md">Kiswahili</a>&nbsp;&nbsp;
-  <a href="docs/i18n/README.hi.md">हिन्दी</a>&nbsp;&nbsp;
-  <a href="docs/i18n/README.bn.md">বাংলা</a>&nbsp;&nbsp;
-  <a href="docs/i18n/README.zh-CN.md">简体中文</a>&nbsp;&nbsp;
-  <a href="docs/i18n/README.ja.md">日本語</a>&nbsp;&nbsp;
-  <a href="docs/i18n/README.ko.md">한국어</a>&nbsp;&nbsp;
-  <a href="docs/i18n/README.md"><strong>All languages</strong></a>
-</p>
-
-<p align="center">
-  <a href="#quick-start">Install</a>&nbsp;&nbsp;
-  <a href="#demo">Demo</a>&nbsp;&nbsp;
-  <a href="docs/duplex.md">Duplex voice</a>&nbsp;&nbsp;
-  <a href="#how-it-works">How it works</a>&nbsp;&nbsp;
-  <a href="#models">Models</a>&nbsp;&nbsp;
-  <a href="docs/modes.md">Modes</a>&nbsp;&nbsp;
-  <a href="#faq">FAQ</a>&nbsp;&nbsp;
-  <a href="CONTRIBUTING.md">Contribute</a>
-</p>
-
-> Want to support us? For sponsorship inquiries: **[founders@eschatialabs.com](mailto:founders@eschatialabs.com?subject=Sponsorship%20inquiry%3A%20localdive)**. We also accept GPU sponsorships.
-
 <a id="demo"></a>
-
-## Demo
 
 <p align="center">
   <a href="https://localdive.mertkayacs.com/">
@@ -64,67 +32,71 @@
 </p>
 <p align="center"><sub>Real interface, scripted session. <a href="https://localdive.mertkayacs.com/">Watch the narrated demo.</a></sub></p>
 
-<a id="install"></a>
+<p align="center">
+  <a href="#install"><strong>Install</strong></a>&nbsp;&nbsp;·&nbsp;&nbsp;
+  <a href="#talk-to-your-computer">Talk to it</a>&nbsp;&nbsp;·&nbsp;&nbsp;
+  <a href="#how-it-works">How it works</a>&nbsp;&nbsp;·&nbsp;&nbsp;
+  <a href="#models">Models</a>&nbsp;&nbsp;·&nbsp;&nbsp;
+  <a href="#use-it-from-your-ai-agent">MCP and agents</a>&nbsp;&nbsp;·&nbsp;&nbsp;
+  <a href="docs/duplex.md">Duplex voice</a>&nbsp;&nbsp;·&nbsp;&nbsp;
+  <a href="#faq">FAQ</a>&nbsp;&nbsp;·&nbsp;&nbsp;
+  <a href="CONTRIBUTING.md">Contribute</a>
+</p>
 
-## Quick start
+<p align="center"><sub>
+  <a href="README.md"><strong>English</strong></a>&nbsp;·&nbsp;
+  <a href="docs/i18n/README.tr.md">Türkçe</a>&nbsp;·&nbsp;
+  <a href="docs/i18n/README.de.md">Deutsch</a>&nbsp;·&nbsp;
+  <a href="docs/i18n/README.es.md">Español</a>&nbsp;·&nbsp;
+  <a href="docs/i18n/README.fr.md">Français</a>&nbsp;·&nbsp;
+  <a href="docs/i18n/README.pt-BR.md">Português (Brasil)</a>&nbsp;·&nbsp;
+  <a href="docs/i18n/README.ar.md">العربية</a>&nbsp;·&nbsp;
+  <a href="docs/i18n/README.sw.md">Kiswahili</a>&nbsp;·&nbsp;
+  <a href="docs/i18n/README.hi.md">हिन्दी</a>&nbsp;·&nbsp;
+  <a href="docs/i18n/README.bn.md">বাংলা</a>&nbsp;·&nbsp;
+  <a href="docs/i18n/README.zh-CN.md">简体中文</a>&nbsp;·&nbsp;
+  <a href="docs/i18n/README.ja.md">日本語</a>&nbsp;·&nbsp;
+  <a href="docs/i18n/README.ko.md">한국어</a>&nbsp;·&nbsp;
+  <a href="docs/i18n/README.md"><strong>All languages</strong></a>
+</sub></p>
 
-Install and start [Ollama](https://ollama.com) 0.12.11 or newer for the default model profiles. The decider reads first-token logprobs. Then install localdive.
+> Want to support us? For sponsorship inquiries: **[founders@eschatialabs.com](mailto:founders@eschatialabs.com?subject=Sponsorship%20inquiry%3A%20localdive)**. We also accept GPU sponsorships.
 
-The easiest start on any OS is npm. It needs [Node.js](https://nodejs.org) 18 or newer and either [uv](https://docs.astral.sh/uv/getting-started/installation/) or pipx on `PATH`:
+<a id="quick-start"></a>
+
+## Install
+
+Install and start [Ollama](https://ollama.com) 0.12.11 or newer first. The default models run there, and the decider reads first-token logprobs from it. Then pick the line for your system.
+
+**Any OS with Node.js 18 or newer.** Run it once without a global install:
 
 ```sh
 npx localdive
 ```
 
-To keep the `localdive` command, install it globally instead:
+Or keep the `localdive` command on your machine:
 
 ```sh
 npm install -g localdive
 ```
 
-### macOS
+**macOS and Linux with Homebrew:**
 
 ```sh
 brew install eschatialabs/tap/localdive
 ```
 
-Homebrew installs uv for you. With Node.js, run `npx localdive` or `npm install -g localdive` instead.
-
-### Windows
-
-In PowerShell:
+**Windows with Scoop**, in PowerShell:
 
 ```powershell
 scoop bucket add eschatialabs https://github.com/EschatiaLabs/scoop-bucket
 scoop install localdive
 ```
 
-Scoop installs uv for you. With Node.js, run `npx localdive` or `npm install -g localdive` instead.
+Homebrew and Scoop install uv for you. The npm launcher needs uv or pipx on `PATH` and links to the uv installation page when both are missing.
 
-### Linux
-
-```sh
-brew install eschatialabs/tap/localdive
-```
-
-With Node.js, run `npx localdive` or `npm install -g localdive` instead. On Debian or Ubuntu, install the audio and Qt libraries if they are missing:
-
-```sh
-sudo apt install libportaudio2 libegl1 libgl1 libxkbcommon-x11-0 libxcb-cursor0
-```
-
-Use an X11 session. Wayland has input and capture limits in this release.
-
-### Any OS (npm, pnpm, Bun)
-
-The Node.js launchers need Node.js 18 or newer and either uv or pipx on `PATH`. The launcher links to the uv installation page when both are missing.
-
-With npm, run once or install globally:
-
-```sh
-npx localdive
-npm install -g localdive
-```
+<details>
+<summary><strong>pnpm, Bun, uv, pipx and Linux libraries</strong></summary>
 
 With pnpm, run once or install globally:
 
@@ -139,47 +111,55 @@ With Bun:
 bunx localdive
 ```
 
-### From source
-
-With uv:
+From source with uv:
 
 ```sh
 uv tool install "localdive[all] @ git+https://github.com/EschatiaLabs/localdive"
 ```
 
-With pipx:
+From source with pipx:
 
 ```sh
 pipx install "localdive[all] @ git+https://github.com/EschatiaLabs/localdive"
 ```
 
-Review the recommended profile and approve its model downloads:
+On Debian or Ubuntu, install the audio and Qt libraries if they are missing:
+
+```sh
+sudo apt install libportaudio2 libegl1 libgl1 libxkbcommon-x11-0 libxcb-cursor0
+```
+
+Use an X11 session on Linux. Wayland has input and capture limits in this release.
+
+</details>
+
+### First run
+
+Let localdive check your hardware, pick a model profile and download it after you approve:
 
 ```sh
 localdive setup
 ```
 
-Start the assistant once:
+Start the assistant. It stays in the tray or menu bar and keeps listening, like Skydive:
 
 ```sh
 localdive up
 ```
 
-Enable Start at login from the tray or menu bar, or run:
-
-```sh
-localdive autostart enable
-```
-
-It stays in the background and keeps listening, like Skydive. Closing the bar hides it. Use the tray or menu bar icon to show it again, mute the microphone, turn voice replies on or off, enable Start at login, or quit.
-
-Then try a task:
+Then give it a task:
 
 ```sh
 localdive do "Open https://github.com/EschatiaLabs/localdive in my browser"
 ```
 
-Read the [installation guide](docs/install.md) for OS permissions, X11 and Wayland notes, and installer options.
+To have it ready after you sign in, enable Start at login from the tray or menu bar, or run:
+
+```sh
+localdive autostart enable
+```
+
+Closing the bar hides it. The tray or menu bar icon brings it back, mutes the microphone, turns voice replies on or off and quits. The [installation guide](docs/install.md) covers OS permissions, X11 and Wayland, and every installer option.
 
 ## Talk to your computer
 
@@ -206,7 +186,7 @@ Speakers can make localdive hear its own voice. Headphones work best. Read [dupl
 </table>
 <p align="center"><sub>Rendered from the built-in FakeSession. The resident bar expands for a request and collapses to an idle orb between requests.</sub></p>
 
-## What it does
+## What it can do
 
 - **Decision loop** picks each action with one forward pass and a probability. The optional brain writes replies, text to type and spoken status lines.
 - **Do mode** carries out a task. It can click, type, scroll, drag, open apps and press keys.
@@ -251,7 +231,9 @@ For each action, localdive captures the screen and reads the OS accessibility tr
 
 The older language-model tool-call loop remains available with `--planner llm`. See [models](docs/models.md), [architecture](docs/architecture.md) and [configuration](docs/configuration.md).
 
-## localdive and Skydive
+<a id="localdive-and-skydive"></a>
+
+## localdive compared with Skydive
 
 This comparison uses the launch facts published on December 14, 2026. localdive is an independent project and has no affiliation with OpenAI.
 
@@ -285,17 +267,18 @@ localdive models pull balanced
 
 You can also point the brain and eyes at any OpenAI-compatible server. A custom decider endpoint must return first-token logprobs. See [models](docs/models.md) and [configuration](docs/configuration.md) for endpoint, decider and adapter settings.
 
-## Use it from your agent
+<a id="use-it-from-your-agent"></a>
 
-Start MCP from the source repository with this command:
+## Use it from your AI agent
+
+localdive is a local MCP server with screen, input and voice tools. Claude, Cursor, Codex, Hermes Agent and other MCP clients can use it. If localdive is installed, the server command is `localdive mcp`. Without an install, uvx starts it from the repository:
 
 ```sh
 uvx --from "localdive @ git+https://github.com/EschatiaLabs/localdive" localdive mcp
 ```
 
-An existing installation can run `localdive mcp` directly.
-
-### Hermes Agent
+<details>
+<summary><strong>Hermes Agent</strong></summary>
 
 Merge this entry into `~/.hermes/config.yaml`:
 
@@ -315,7 +298,10 @@ hermes plugins enable localdive
 
 See the [Hermes guide](docs/hermes.md).
 
-### Claude Desktop
+</details>
+
+<details>
+<summary><strong>Claude Desktop</strong></summary>
 
 Merge into `claude_desktop_config.json` and restart Claude Desktop:
 
@@ -330,7 +316,10 @@ Merge into `claude_desktop_config.json` and restart Claude Desktop:
 }
 ```
 
-### Cursor
+</details>
+
+<details>
+<summary><strong>Cursor</strong></summary>
 
 Merge into `.cursor/mcp.json` in a project or `~/.cursor/mcp.json` for every project:
 
@@ -346,7 +335,10 @@ Merge into `.cursor/mcp.json` in a project or `~/.cursor/mcp.json` for every pro
 }
 ```
 
-### Codex
+</details>
+
+<details>
+<summary><strong>Codex</strong></summary>
 
 Merge into `~/.codex/config.toml`:
 
@@ -356,7 +348,10 @@ command = "uvx"
 args = ["--from", "localdive @ git+https://github.com/EschatiaLabs/localdive", "localdive", "mcp"]
 ```
 
-### OpenCode
+</details>
+
+<details>
+<summary><strong>OpenCode</strong></summary>
 
 Merge into `opencode.jsonc`:
 
@@ -372,6 +367,8 @@ Merge into `opencode.jsonc`:
   }
 }
 ```
+
+</details>
 
 Find the other clients and provider presets in [docs/integrations](docs/integrations/README.md), or read the [MCP guide](docs/mcp.md).
 
