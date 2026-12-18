@@ -513,3 +513,64 @@ def test_a_desktop_without_an_accessibility_service_says_what_to_do(
         RuntimeError, match="no accessibility service. Install the package at-spi2-core"
     ):
         atspi._bus_address()
+
+
+def test_atspi_marks_only_title_bar_close_buttons_as_closing_window(buses: Buses) -> None:
+    app = Item(ROOT, "application", "gedit", state=states(*SHOWN), box=(100, 100, 800, 600))
+    app.bus, app.pid = ":1.7", 4242
+    frame = Item(
+        f"{ROOT}/frame",
+        "frame",
+        " Files ",
+        state=states("active", *SHOWN),
+        box=(100, 100, 800, 600),
+        inside=(100, 100, 800, 600),
+    )
+    title_bar = Item(
+        f"{ROOT}/frame/title",
+        "title bar",
+        "",
+        state=states(*SHOWN),
+        box=(100, 100, 800, 32),
+    )
+    title_min = Item(
+        f"{ROOT}/frame/title/min",
+        "push button",
+        "Minimize",
+        state=states(*SHOWN),
+        box=(820, 102, 24, 24),
+    )
+    title_close = Item(
+        f"{ROOT}/frame/title/close",
+        "push button",
+        "Close",
+        state=states(*SHOWN),
+        box=(860, 102, 24, 24),
+    )
+    dialog_panel = Item(
+        f"{ROOT}/frame/dialog",
+        "panel",
+        "",
+        state=states(*SHOWN),
+        box=(200, 200, 400, 200),
+    )
+    dialog_close = Item(
+        f"{ROOT}/frame/dialog/close",
+        "push button",
+        "Close",
+        state=states(*SHOWN),
+        box=(500, 350, 80, 30),
+    )
+    title_bar.children = [title_min, title_close]
+    dialog_panel.children = [dialog_close]
+    frame.children = [title_bar, dialog_panel]
+    app.children = [frame]
+    buses.use(app)
+
+    snapshot = atspi.AtspiSource(FakeWindows()).snapshot()
+
+    assert [(e.name, e.closes_window) for e in snapshot.elements] == [
+        ("Minimize", False),
+        ("Close", True),
+        ("Close", False),
+    ]

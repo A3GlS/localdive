@@ -184,6 +184,68 @@ def test_mcp_elicitation_allow_and_decline(tmp_path: Path, mode: Literal["auto",
     assert len(questions) == 2 and all('Click "Send"' in text for text in questions)
 
 
+@pytest.mark.parametrize("mode", ["auto", "legacy"])
+def test_mcp_elicitation_title_bar_close_allow_and_decline(
+    tmp_path: Path, mode: Literal["auto", "legacy"]
+) -> None:
+    window = Pane(1, "Notes", app="Editor")
+    window.button(
+        "Close",
+        lambda: setattr(window, "typed", window.typed + "closed "),
+        closes_window=True,
+    )
+    desk = Desktop(window)
+    api.use_runtime(
+        api.Runtime(
+            {"action_log": str(tmp_path / "actions.jsonl")},
+            screen=desk,
+            actuator=desk,
+            grounder=desk,
+            elements=desk,
+            windows=desk,
+        )
+    )
+    server = create_server()
+    questions: list[str] = []
+
+    responses = iter(
+        [
+            ElicitResult(action="accept", content={"approved": True}),
+            ElicitResult(action="decline"),
+        ]
+    )
+
+    async def respond(context: Any, params: Any) -> ElicitResult:
+        questions.append(params.message)
+        return next(responses)
+
+    async def scenario() -> None:
+        async with Client(server, mode=mode, elicitation_callback=respond) as session:
+            approved = await session.call_tool("click", {"target": "Close"})
+            declined = await session.call_tool("click", {"target": "Close"})
+            assert structured(approved)["ok"], structured(approved)
+            assert not structured(declined)["ok"]
+            assert structured(declined)["code"] == "declined"
+
+    asyncio.run(scenario())
+    assert desk.presses("Close") == 1
+    assert len(questions) == 2 and all('Click "Close"' in text for text in questions)
+
+    # An ordinary in-app "Close" button (not marked closes_window) proceeds without asking.
+    dialog = Pane(2, "Dialog", app="Editor")
+    dialog.button("Close", lambda: setattr(dialog, "typed", dialog.typed + "closed "))
+    desk.add(dialog)
+
+    async def harmless_scenario() -> None:
+        async with Client(server, mode=mode, elicitation_callback=respond) as session:
+            result = await session.call_tool("click", {"target": "Close"})
+            assert structured(result)["ok"], structured(result)
+
+    asyncio.run(harmless_scenario())
+    assert desk.presses("Close") == 2
+    assert len(questions) == 2
+
+
 def test_mcp_run_task_accepts_auto(monkeypatch: Any) -> None:
     calls: list[tuple[str, str, int]] = []
 

@@ -184,10 +184,11 @@ class AxSource:
         box: tuple[int, int, int, int] | None,
         area: tuple[int, int, int, int],
     ) -> Element | None:
+        subrole = self._attribute(node, "AXSubrole")
         role = normalize_role(
             self._attribute(node, "AXRole"),
             AX_ROLES,
-            self._attribute(node, "AXSubrole"),
+            subrole,
         )
         enabled = bool(self._attribute(node, "AXEnabled"))
         focused = bool(self._attribute(node, "AXFocused"))
@@ -209,6 +210,7 @@ class AxSource:
         raw_value = self._attribute(node, "AXValue")
         value = str(raw_value) if role in _VALUE_ROLES and raw_value is not None else None
         checked = self._checked(raw_value) if role in _CHECKED_ROLES else None
+        closes_window = role == "button" and clean_name(subrole) == "AXCloseButton"
         return Element(
             id=element_id,
             role=role,
@@ -219,6 +221,7 @@ class AxSource:
             focused=focused,
             checked=checked,
             visible=shown,
+            closes_window=closes_window,
         )
 
     def _name(self, node: Any) -> str:

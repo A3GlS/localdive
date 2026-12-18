@@ -179,8 +179,10 @@ class PolicyDecision:
     forbidden: bool = False
 
 
-def press_risk(name: str, role: str = "") -> str:
+def press_risk(name: str, role: str = "", *, closes_window: bool = False) -> str:
     """What pressing a control with this name can do, or nothing when it is harmless."""
+    if closes_window:
+        return _UNSAVED
     plain = " ".join(fold(name).split())
     if role in _CHOICES or (role == "link" and len(plain.split()) > _LINK_WORDS):
         return ""
@@ -210,6 +212,7 @@ class SafetyPolicy:
         text: str = "",
         keys: tuple[str, ...] = (),
         window: Window | None = None,
+        closes_window: bool = False,
     ) -> PolicyDecision:
         """Judge what is about to happen.
 
@@ -225,13 +228,31 @@ class SafetyPolicy:
             for key in raw_keys
             if (normalized := str(key).strip().lower())
         }
-        reason = getattr(self, f"_{deed}")(name, role, text, normalized_keys, window)
+        reason = getattr(self, f"_{deed}")(
+            name, role, text, normalized_keys, window, closes_window
+        )
         return PolicyDecision(bool(reason), bool(reason) and not self.yolo, reason)
 
-    def _press(self, name: str, role: str, *_: Any) -> str:
-        return press_risk(name, role)
+    def _press(
+        self,
+        name: str,
+        role: str,
+        _text: str,
+        _keys: set[str],
+        _window: Window | None,
+        closes_window: bool = False,
+    ) -> str:
+        return press_risk(name, role, closes_window=closes_window)
 
-    def _type(self, name: str, role: str, text: str, _: set[str], window: Window | None) -> str:
+    def _type(
+        self,
+        name: str,
+        role: str,
+        text: str,
+        _: set[str],
+        window: Window | None,
+        _closes_window: bool = False,
+    ) -> str:
         if _SECRET.search(fold(name)):
             return "This types into a field for a password or a payment."
         if _valid_card_number(text):
@@ -244,7 +265,15 @@ class SafetyPolicy:
             return _SEND
         return ""
 
-    def _keys(self, name: str, role: str, text: str, keys: set[str], window: Window | None) -> str:
+    def _keys(
+        self,
+        name: str,
+        role: str,
+        text: str,
+        keys: set[str],
+        window: Window | None,
+        closes_window: bool = False,
+    ) -> str:
         if keys in _CLOSING:
             return _UNSAVED
         if _in(_TERMINALS, window):
@@ -252,7 +281,7 @@ class SafetyPolicy:
         if keys & _ENTER and _in(_MESSENGERS, window) and "search" not in fold(name):
             return _SEND
         if keys <= _ENTER | {"space"}:
-            return press_risk(name, role)
+            return press_risk(name, role, closes_window=closes_window)
         if "delete" in keys and role in {"listitem", "treeitem"}:
             return _DELETE
         return ""
@@ -262,7 +291,15 @@ class SafetyPolicy:
             return "This starts a program or an installer from a file."
         return press_risk(name)
 
-    def _close(self, name: str, role: str, text: str, _: set[str], window: Window | None) -> str:
+    def _close(
+        self,
+        name: str,
+        role: str,
+        text: str,
+        _: set[str],
+        window: Window | None,
+        _closes_window: bool = False,
+    ) -> str:
         title = window.title if window else ""
         unsaved = re.match(r"[*•●]", title) or re.search(
             r"(?:\*|\((?:unsaved|modified)\)| [-–] (?:edited|bearbeitet))$", title, re.I
@@ -270,7 +307,12 @@ class SafetyPolicy:
         return _UNSAVED if unsaved else ""
 
     def evaluate(
-        self, action: str, arguments: dict[str, Any], window_title: str = ""
+        self,
+        action: str,
+        arguments: dict[str, Any],
+        window_title: str = "",
+        *,
+        closes_window: bool = False,
     ) -> PolicyDecision:
         """Judge a tool call of a model that names what it wants to use."""
         target = str(arguments.get("target") or arguments.get("what") or "")
@@ -285,6 +327,7 @@ class SafetyPolicy:
             text=str(arguments.get("text") or ""),
             keys=arguments.get("keys"),
             window=Window(0, title=window_title),
+            closes_window=closes_window,
         )
 
 

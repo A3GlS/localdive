@@ -12,6 +12,7 @@ from pydantic import BaseModel, Field
 
 from localdive import api
 from localdive.agent.result import ConfirmationUnavailable
+from localdive.agent.targets import CONTROLS, exact, readings
 from localdive.linux_session import NO_DESKTOP, adopt_desktop
 from localdive.perception.screen import active_window
 from localdive.report import NO_REASON, fix_for, print_events
@@ -81,6 +82,29 @@ def _policy(allow_risky: bool) -> SafetyPolicy:
     return SafetyPolicy(yolo=allow_risky or base.yolo, dry_run=base.dry_run)
 
 
+def _target_closes_window(runtime: Any, action: str, arguments: dict[str, Any]) -> bool:
+    if action != "click":
+        return False
+    target = arguments.get("target")
+    if not isinstance(target, str) or not target.strip():
+        return False
+    try:
+        windows = getattr(runtime, "windows", None)
+        window = windows.target() if windows is not None else None
+        snapshot = runtime.get_elements().snapshot(window=window)
+    except Exception:
+        return False
+    for reading in readings(target):
+        if not reading.name:
+            continue
+        found = [
+            element for element in exact(reading, snapshot.elements) if element.role in CONTROLS
+        ]
+        if found:
+            return any(element.closes_window for element in found)
+    return False
+
+
 def _checked(result: dict[str, Any]) -> dict[str, Any]:
     """Every failure says why and, when it is known, what to do."""
     if result.get("ok"):
@@ -118,7 +142,15 @@ def create_server(
     ) -> ConfirmationOutcome:
         runtime = api._get_runtime()
         window = active_window()
-        decision = _policy(allow_risky).evaluate(action, arguments, window.title)
+        policy = _policy(allow_risky)
+        decision = policy.evaluate(action, arguments, window.title)
+        if (
+            not decision.confirmation_required
+            and not policy.yolo
+            and runtime.overlay is None
+            and _target_closes_window(runtime, action, arguments)
+        ):
+            decision = policy.evaluate(action, arguments, window.title, closes_window=True)
         if not decision.confirmation_required or runtime.overlay is not None:
             return _NOT_REQUIRED
         if not _can_elicit(ctx):

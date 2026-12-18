@@ -281,6 +281,43 @@ def test_close_button_clicks_require_confirmation(target: str) -> None:
     assert decision.reason == shortcut.reason
 
 
+def test_marked_window_close_control_requires_confirmation_while_plain_close_does_not() -> None:
+    window = Window(1, "Untitled - Notepad")
+    shortcut = SafetyPolicy().judge("keys", keys=("alt", "f4"), window=window)
+
+    dialog_close = SafetyPolicy().judge("press", name="Close", role="button", window=window)
+    assert not dialog_close.risky
+    assert not dialog_close.confirmation_required
+
+    title_close = SafetyPolicy().judge(
+        "press", name="Close", role="button", window=window, closes_window=True
+    )
+    assert title_close.risky
+    assert title_close.confirmation_required
+    assert not title_close.forbidden
+    assert title_close.reason == shortcut.reason
+
+    yolo_close = SafetyPolicy(yolo=True).judge(
+        "press", name="Close", role="button", window=window, closes_window=True
+    )
+    assert yolo_close.risky
+    assert not yolo_close.confirmation_required
+
+    focused_enter = SafetyPolicy().judge(
+        "keys", name="Close", role="button", keys=("enter",), window=window, closes_window=True
+    )
+    assert focused_enter.risky
+    assert focused_enter.confirmation_required
+    assert focused_enter.reason == shortcut.reason
+
+    evaluated = SafetyPolicy().evaluate(
+        "click", {"target": "Close"}, "Untitled - Notepad", closes_window=True
+    )
+    assert evaluated.risky
+    assert evaluated.confirmation_required
+    assert evaluated.reason == shortcut.reason
+
+
 @pytest.mark.parametrize(
     "arguments",
     [

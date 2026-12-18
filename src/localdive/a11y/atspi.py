@@ -28,6 +28,7 @@ from localdive.a11y.base import (
     clean_name,
     clip,
     flatten,
+    is_title_bar_role,
     normalize_role,
 )
 from localdive.a11y.types import Element
@@ -360,6 +361,7 @@ class _Look:
         page: bool = False,
         popup: bool = False,
         hidden: bool = False,
+        title_bar: bool = False,
     ) -> _Task:
         """Read one object and start a task for each child. area is where it can be seen."""
         if not node.states:
@@ -370,6 +372,7 @@ class _Look:
             node.get("ChildCount"),
         ]
         node.kind, node.box, node.area = kind or "", box or node.box, area
+        node.in_title_bar = title_bar
         if hidden and (min(node.box) < ANYWHERE[0] or clip(node.box, area) == node.box):
             # Closed menus have no place, and what is in sight but not shown is on another page.
             return
@@ -398,11 +401,19 @@ class _Look:
             node.children = _objects(addresses)
             yield from _states(node.children)
             shown = [index for index, child in enumerate(node.children) if child.has(_SHOWING)]
+            child_title_bar = title_bar or is_title_bar_role(kind)
             for index, child in enumerate(node.children):
                 if child.has(_SHOWING) or hidden:
                     popups = node.has(_HAS_POPUP)
                     self._bus.start(
-                        self._visit(child, area, page=page, popup=popups, hidden=hidden)
+                        self._visit(
+                            child,
+                            area,
+                            page=page,
+                            popup=popups,
+                            hidden=hidden,
+                            title_bar=child_title_bar,
+                        )
                     )
                 elif child.has(_VISIBLE):
                     far = min((abs(index - other) for other in shown), default=index)

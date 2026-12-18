@@ -15,6 +15,8 @@ from localdive.a11y.base import (
     TraversalBudget,
     clean_name,
     clip,
+    is_title_bar_close,
+    is_title_bar_role,
     keep_element,
     normalize_role,
 )
@@ -215,10 +217,10 @@ class UiaSource:
         cached_children: bool = False,
     ) -> tuple[list[Element], str]:
         elements: list[Element] = []
-        stack = [(root, area)]
+        stack = [(root, area, False)]
         partial = False
         while stack:
-            node, area = stack.pop()
+            node, area, in_title_bar = stack.pop()
             if not budget.visit():
                 break
             try:
@@ -228,15 +230,20 @@ class UiaSource:
                 continue
             inside = clip(box, area) if box[2] > 0 and box[3] > 0 else area
             try:
+                child_in_title_bar = in_title_bar or self._is_title_bar(node)
+            except Exception:
+                child_in_title_bar = in_title_bar
+                partial = True
+            try:
                 children = (
                     self._cached_children(node) if cached_children else self._children(node, cache)
                 )
             except Exception:
                 children = []
                 partial = True
-            stack.extend((child, inside) for child in reversed(children))
+            stack.extend((child, inside, child_in_title_bar) for child in reversed(children))
             try:
-                element = self._element(node, len(elements), box, area)
+                element = self._element(node, len(elements), box, area, in_title_bar=in_title_bar)
             except Exception:
                 partial = True
                 continue
@@ -244,6 +251,13 @@ class UiaSource:
                 elements.append(element)
         note = budget.note or ("some accessibility nodes could not be read" if partial else "")
         return elements, note
+
+    @staticmethod
+    def _is_title_bar(node: Any) -> bool:
+        return is_title_bar_role(
+            node.CachedControlType,
+            getattr(node, "CachedLocalizedControlType", None),
+        )
 
     @staticmethod
     def _cached_children(node: Any) -> list[Any]:
@@ -276,6 +290,8 @@ class UiaSource:
         element_id: int,
         box: tuple[int, int, int, int],
         area: tuple[int, int, int, int],
+        *,
+        in_title_bar: bool = False,
     ) -> Element | None:
         role = normalize_role(
             node.CachedControlType,
@@ -294,16 +310,18 @@ class UiaSource:
             focused=focused,
         ):
             return None
+        name = clean_name(node.CachedName)
         return Element(
             id=element_id,
             role=role,
-            name=clean_name(node.CachedName),
+            name=name,
             value=self._value(node, role),
             box=box,
             enabled=enabled,
             focused=focused,
             checked=self._checked(node, role),
             visible=visible,
+            closes_window=in_title_bar and is_title_bar_close(role, name),
         )
 
     def _property(self, node: Any, name: str) -> Any | None:

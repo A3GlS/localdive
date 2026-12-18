@@ -731,7 +731,13 @@ class DecisionLoop:
         if self.policy.dry_run:
             return True
         action, arguments = self._option_action(option, text_to_type)
-        decision = self.policy.evaluate(action, arguments, f"{snapshot.app} {snapshot.window}")
+        closes_window = bool(option.element and option.element.closes_window)
+        decision = self.policy.evaluate(
+            action,
+            arguments,
+            f"{snapshot.app} {snapshot.window}",
+            closes_window=closes_window,
+        )
         if not decision.confirmation_required:
             return True
         return self._ask(f"Allow {action}? {decision.reason}", action)

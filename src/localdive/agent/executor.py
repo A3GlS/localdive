@@ -270,8 +270,15 @@ class Executor:
     ) -> None:
         """Ask before something risky. After a yes the command starts again with a new look."""
         name, role = (spot.name, spot.role) if spot else (name, "")
+        closes_window = bool(spot and spot.element and spot.element.closes_window)
         judged = self.policy.judge(
-            deed, name=name, role=role, text=text, keys=keys, window=scene.window
+            deed,
+            name=name,
+            role=role,
+            text=text,
+            keys=keys,
+            window=scene.window,
+            closes_window=closes_window,
         )
         if judged.forbidden:
             raise _for_the_user(scene.window, judged.reason)

@@ -258,3 +258,26 @@ def test_ax_snapshot_stops_at_timeout(monkeypatch: pytest.MonkeyPatch) -> None:
 
     assert snapshot.elements == ()
     assert snapshot.note == "snapshot timed out"
+
+
+def test_ax_marks_only_ax_close_button_subrole_as_closing_window(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    controls = [
+        FakeElement(AXRole="AXButton", AXSubrole="AXCloseButton"),
+        FakeElement(AXRole="AXButton", AXTitle="Close", AXSubrole="AXCloseButton"),
+        FakeElement(AXRole="AXButton", AXTitle="Minimize", AXSubrole="AXMinimizeButton"),
+        FakeElement(AXRole="AXButton", AXTitle="Close"),
+    ]
+    window = FakeElement(
+        AXRole="AXWindow", AXSize=FakeValueRef((800, 600)), AXChildren=controls
+    )
+
+    snapshot = make_source(monkeypatch, window).snapshot()
+
+    assert [(e.name, e.closes_window) for e in snapshot.elements] == [
+        ("close button", True),
+        ("Close", True),
+        ("Minimize", False),
+        ("Close", False),
+    ]

@@ -425,3 +425,43 @@ def test_uia_uses_subtree_cache_fast_path_and_falls_back_on_error(
     assert [e.name for e in snap_fallback.elements] == ["Apply"]
     assert root.find_calls == 1
     source.close()
+
+
+def test_uia_marks_only_title_bar_close_buttons_as_closing_window(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    title_close = FakeNode(name="Close", control_type=50000, box=(760, 0, 40, 30))
+    title_min = FakeNode(name="Minimize", control_type=50000, box=(680, 0, 40, 30))
+    nested_close = FakeNode(name="Schließen", control_type=50000, box=(720, 0, 40, 30))
+    title_group = FakeNode(control_type=50026, box=(720, 0, 40, 30), children=[nested_close])
+    title_bar = FakeNode(
+        control_type=50037,
+        localized_type="title bar",
+        box=(0, 0, 800, 32),
+        children=[title_min, title_group, title_close],
+    )
+    dialog_close = FakeNode(name="Close", control_type=50000, box=(360, 260, 80, 30))
+    dialog = FakeNode(
+        control_type=50033,
+        localized_type="pane",
+        box=(200, 150, 400, 200),
+        children=[dialog_close],
+    )
+    root = FakeNode(
+        name="Untitled - Notepad",
+        control_type=50032,
+        localized_type="window",
+        box=(0, 0, 800, 600),
+        children=[title_bar, dialog],
+    )
+    source, _ = make_source(monkeypatch, root)
+
+    snapshot = source.snapshot()
+    source.close()
+
+    assert [(e.name, e.closes_window) for e in snapshot.elements] == [
+        ("Minimize", False),
+        ("Schließen", True),
+        ("Close", True),
+        ("Close", False),
+    ]

@@ -11,7 +11,7 @@ from PIL import Image
 from fake_desktop import Clock, Desktop, Pane
 from localdive.a11y.types import Element, Snapshot
 from localdive.agent.commands import Command
-from localdive.agent.decision import DecisionLoop, build_options
+from localdive.agent.decision import ActionOption, DecisionLoop, build_options
 from localdive.agent.executor import Executor, StepResult
 from localdive.decide.types import Decision, FieldResult
 from localdive.events import EventBus
@@ -717,3 +717,21 @@ def test_vision_click_does_not_report_whole_request_as_control_name(
         "Clicked where the vision model pointed for the goal.",
     )
     assert pane.typed == "settings"
+
+
+def test_decision_loop_asks_before_clicking_marked_title_bar_close_button() -> None:
+    title_close = Element(1, "button", "Close", None, (760, 0, 40, 30), closes_window=True)
+    dialog_close = Element(2, "button", "Close", None, (360, 260, 80, 30))
+    snapshot = Snapshot("Notepad", "Untitled - Notepad", (title_close, dialog_close), "uia")
+    asked: list[str] = []
+    loop, _, _ = make_loop(
+        FakeElements(snapshot), ["close"], confirm=lambda q: asked.append(q) or False
+    )
+
+    title_option = ActionOption("close", "click button Close", "element", title_close, "Close")
+    dialog_option = ActionOption("close", "click button Close", "element", dialog_close, "Close")
+
+    assert not loop._authorized(title_option, snapshot, "")
+    assert asked == ["Allow click? This can close work that is not saved."]
+    assert loop._authorized(dialog_option, snapshot, "")
+    assert len(asked) == 1

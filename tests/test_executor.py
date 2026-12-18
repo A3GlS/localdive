@@ -1065,6 +1065,34 @@ def test_clicking_a_windows_close_button_asks_for_confirmation(bench: Any) -> No
     ]
 
 
+def test_clicking_title_bar_close_asks_while_dialog_close_does_not(bench: Any) -> None:
+    notepad = Pane(1, "Untitled - Notepad")
+    closed: list[bool] = []
+    notepad.button("Close", lambda: closed.append(True), closes_window=True)
+    desk = bench(notepad)
+    desk.yes = False
+
+    result = desk.one("Click Close")
+
+    assert (result.ok, result.code) == (False, "declined")
+    assert closed == []
+    assert desk.questions == [
+        'Click "Close" in Untitled - Notepad? This can close work that is not saved.'
+    ]
+
+    dialog = Pane(2, "Settings")
+    dismissed: list[bool] = []
+    dialog.button("Close", lambda: (dismissed.append(True), setattr(dialog, "typed", "closed")))
+    dialog_desk = bench(dialog)
+    dialog_desk.yes = False
+
+    dialog_result = dialog_desk.one("Click Close")
+
+    assert dialog_result.ok
+    assert dismissed == [True]
+    assert dialog_desk.questions == []
+
+
 # What moves on its own, the ring, pauses and stops
 
 

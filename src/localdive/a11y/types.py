@@ -30,6 +30,7 @@ class Element:
     """One control, or a plain text. box is x, y, width, height in the units the mouse uses.
 
     visible is False for a control that has to be scrolled into view first.
+    closes_window is True for a window's own close button in the title bar.
     """
 
     id: int
@@ -45,6 +46,7 @@ class Element:
     description: str = ""
     window: str = ""
     visible: bool = True
+    closes_window: bool = False
 
     @property
     def center(self) -> tuple[int, int]:

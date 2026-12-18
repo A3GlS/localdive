@@ -32,6 +32,7 @@ class Control:
     checked: bool | None = None
     selected: bool | None = None
     visible: bool = True
+    closes_window: bool = False
 
 
 @dataclass
@@ -51,9 +52,22 @@ class Pane:
     keys: list[tuple[str, ...]] = field(default_factory=list)
     on_key: Callable[[tuple[str, ...]], None] | None = None
 
-    def button(self, name: str, act: Callable[[], None] | None = None, role: str = "button") -> Any:
+    def button(
+        self,
+        name: str,
+        act: Callable[[], None] | None = None,
+        role: str = "button",
+        *,
+        closes_window: bool = False,
+    ) -> Any:
         row = len(self.controls)
-        control = Control(role, name, (20 + 160 * (row % 3), 30 + 50 * (row // 3), 140, 36), act)
+        control = Control(
+            role,
+            name,
+            (20 + 160 * (row % 3), 30 + 50 * (row // 3), 140, 36),
+            act,
+            closes_window=closes_window,
+        )
         self.controls.append(control)
         return control
 
@@ -179,6 +193,7 @@ class Desktop:
                 focused=c is pane.focused and pane is self.active,
                 checked=c.checked,
                 selected=c.selected,
+                closes_window=c.closes_window,
             )
             for number, c in enumerate(pane.controls, first)
             if c.visible

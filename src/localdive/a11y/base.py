@@ -5,6 +5,7 @@ from __future__ import annotations
 import math
 import re
 import time
+import unicodedata
 from collections.abc import Callable, Iterable, Iterator
 from dataclasses import dataclass, field, replace
 from typing import Any
@@ -17,6 +18,15 @@ ANYWHERE = (-(10**6), -(10**6), 2 * 10**6, 2 * 10**6)
 _NO_WINDOW = "no window is open"
 #: Without a name these say nothing. A field or a button can still be found by its place.
 _NAMED_ONLY = {"text", "menuitem", "listitem", "treeitem"}
+_UIA_TITLE_BAR = 50037
+_TITLE_BAR_ROLES = {"titlebar", "controltypetitlebar"}
+_TITLE_BAR_CLOSE = re.compile(
+    r"^(?:"
+    r"close(?: (?:window|button))?|close-button|window close"
+    r"|schlie(?:ss|ß)en|cerrar|fermer|chiud(?:i|ere)|fechar|kapat|funga"
+    r"|إغلاق|बंद करें|বন্ধ করুন|閉じる|닫기|关闭|關閉|[×✕✖]"
+    r")$"
+)
 
 ATSPI_ROLES: dict[Any, str] = {
     "button": "button",
@@ -150,6 +160,34 @@ def normalize_role(role: object, table: dict[Any, str], subrole: object = None) 
     return "other"
 
 
+def is_title_bar_role(role: object, subrole: object = None) -> bool:
+    """Tell whether an accessibility node is a window's title bar."""
+    for candidate in (subrole, role):
+        if candidate is None:
+            continue
+        if candidate == _UIA_TITLE_BAR:
+            return True
+        if re.sub(r"[^a-z0-9]+", "", str(candidate).lower()) in _TITLE_BAR_ROLES:
+            return True
+    return False
+
+
+def _fold_label(text: str) -> str:
+    # Mirrors localdive.agent.targets.fold; kept inline to avoid a circular import.
+    plain = []
+    for char in text:
+        base = "i" if char in "ıİ" else char
+        if base < "\u0250" or "\u1e00" <= base < "\u1f00":
+            base = unicodedata.normalize("NFD", base)[0]
+        plain.append((base.lower() or base)[0])
+    return " ".join("".join(plain).split())
+
+
+def is_title_bar_close(role: str, name: str) -> bool:
+    """Tell whether a button inside a title bar is the window's close control."""
+    return role == "button" and bool(_TITLE_BAR_CLOSE.match(_fold_label(name)))
+
+
 @dataclass(eq=False)
 class Node:
     """One object of an accessibility tree. area is the part of the screen where it can show."""
@@ -158,6 +196,8 @@ class Node:
     area: Box = ANYWHERE
     #: A piece of the text of its parent.
     piece: bool = False
+    #: Whether this node sits inside the window's title bar.
+    in_title_bar: bool = False
     children: list[Any] = field(default_factory=list)
 
     def texts(self) -> Iterator[str]:
@@ -182,6 +222,12 @@ def flatten(node: Node, owner: Element | None = None) -> Iterator[Element]:
     element = node.element
     if element.role != "other" or element.focused:
         element = _seen(_named(element, node), node.area)
+        if (
+            node.in_title_bar
+            and not element.closes_window
+            and is_title_bar_close(element.role, element.name)
+        ):
+            element = replace(element, closes_window=True)
         if owner is None or not _repeats(element, owner, node.piece):
             yield element
             if element.role not in {"other", "tab"}:
