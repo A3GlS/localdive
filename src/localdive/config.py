@@ -1,10 +1,13 @@
+import os
 import re
 import sys
+from collections.abc import Iterable
 from copy import deepcopy
 from functools import lru_cache
 from importlib.resources import files
 from pathlib import Path
 from typing import Any
+from urllib.parse import urlsplit
 
 import tomli_w
 from platformdirs import user_config_dir
@@ -50,6 +53,23 @@ _DEFAULTS: dict[str, Any] = {
     },
 }
 
+_HOSTED: dict[str, dict[str, Any]] = {
+    "hf": {
+        "base_url": "https://router.huggingface.co/v1",
+        "api_key_env": "HF_TOKEN",
+        "brain": "Qwen/Qwen3.5-9B",
+        "eyes": "Qwen/Qwen3-VL-8B-Instruct",
+        "decider": "Qwen/Qwen3.5-9B",
+    },
+    "ollama": {
+        "base_url": "https://ollama.com/v1",
+        "api_key_env": "OLLAMA_API_KEY",
+        "brain": "gemma4:31b",
+        "eyes": "gemma4:31b",
+        "decider": "gemma4:31b",
+    },
+}
+
 
 def config_path() -> Path:
     return Path(user_config_dir("localdive")) / "config.toml"
@@ -70,6 +90,61 @@ def available_profiles() -> dict[str, Any]:
 
 def available_deciders() -> dict[str, Any]:
     return deepcopy(_profile_data().get("deciders", {}))
+
+
+def hosted_config(name: str) -> dict[str, Any]:
+    """Return the hosted test preset without reading or storing its API key."""
+    try:
+        preset = _HOSTED[name]
+    except KeyError as error:
+        raise ValueError("hosted must be hf or ollama") from error
+    config = profile_config("balanced")
+    shared = {
+        "runtime": "openai",
+        "base_url": preset["base_url"],
+        "api_key_env": preset["api_key_env"],
+    }
+    config.update(hosted=name, hosted_consent=True)
+    config["brain"] = {**shared, "model": preset["brain"], "vision": True}
+    config["eyes"] = {
+        **shared,
+        "model": preset["eyes"],
+        "adapter": "generic-json",
+        "vision": True,
+    }
+    config["decider"] = {**shared, "model": preset["decider"]}
+    return config
+
+
+def hosted_host(config: dict[str, Any]) -> str | None:
+    """Return the remote host when the configuration is a hosted test preset."""
+    if not config.get("hosted"):
+        return None
+    base_url = str(config.get("brain", {}).get("base_url") or "")
+    return urlsplit(base_url).hostname or base_url or "the configured provider"
+
+
+def hosted_banner(config: dict[str, Any]) -> str | None:
+    host = hosted_host(config)
+    if host is None:
+        return None
+    return (
+        f"hosted test mode: screen captures go to {host}; "
+        "the aim of localdive is fully local"
+    )
+
+
+def require_hosted_consent(config: dict[str, Any]) -> None:
+    """Refuse hosted inference unless setup or the caller recorded explicit consent."""
+    if not config.get("hosted"):
+        return
+    saved = config.get("hosted_consent") is True
+    environment = os.environ.get("LOCALDIVE_HOSTED_CONSENT") == "1"
+    if not saved and not environment:
+        raise ValueError(
+            "Hosted test mode needs consent. Fix: set LOCALDIVE_HOSTED_CONSENT=1 or run "
+            "'localdive setup --hosted hf --yes'."
+        )
 
 
 def resolve_decider(config: dict[str, Any]) -> dict[str, Any]:
@@ -100,8 +175,62 @@ def resolve_decider(config: dict[str, Any]) -> dict[str, Any]:
 
 
 def _connection(settings: dict[str, Any]) -> dict[str, Any]:
-    keys = ("base_url", "api_key", "prefer_ipv4", "timeout", "load_timeout", "context")
+    keys = (
+        "base_url",
+        "api_key",
+        "api_key_env",
+        "prefer_ipv4",
+        "timeout",
+        "load_timeout",
+        "context",
+    )
     return {key: settings[key] for key in keys if key in settings}
+
+
+def configured_secrets(config: dict[str, Any]) -> list[str]:
+    """Collect literal and environment-backed API keys for output redaction."""
+    found: set[str] = set()
+
+    def walk(node: Any) -> None:
+        if not isinstance(node, dict):
+            return
+        for key, value in node.items():
+            if isinstance(value, dict):
+                walk(value)
+            elif key == "api_key" and isinstance(value, str) and value.strip():
+                found.add(value.strip())
+            elif key == "api_key_env" and isinstance(value, str) and value.strip():
+                environment = os.environ.get(value.strip(), "").strip()
+                if environment:
+                    found.add(environment)
+
+    walk(config)
+    return sorted(found, key=len, reverse=True)
+
+
+def redact_text(text: str, secrets: Iterable[str]) -> str:
+    """Mask configured API keys wherever a provider included them in text."""
+    ordered = sorted(
+        {secret.strip() for secret in secrets if isinstance(secret, str) and secret.strip()},
+        key=len,
+        reverse=True,
+    )
+    for secret in ordered:
+        text = text.replace(secret, "***")
+    return text
+
+
+def redact_secrets(config: dict[str, Any]) -> dict[str, Any]:
+    """Copy a configuration and mask literal API keys for display."""
+    redacted: dict[str, Any] = {}
+    for key, value in config.items():
+        if isinstance(value, dict):
+            redacted[key] = redact_secrets(value)
+        elif key == "api_key" and isinstance(value, str) and value.strip():
+            redacted[key] = "***"
+        else:
+            redacted[key] = deepcopy(value)
+    return redacted
 
 
 def resolve_model(config: dict[str, Any], role: str) -> dict[str, Any]:

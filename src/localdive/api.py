@@ -18,7 +18,7 @@ from localdive.agent.executor import Executor, StepResult
 from localdive.agent.instant import carry_out
 from localdive.agent.loop import AgentLoop
 from localdive.agent.result import AgentResult, ConfirmationUnavailable, failure
-from localdive.config import load_config, resolve_model
+from localdive.config import load_config, require_hosted_consent, resolve_model
 from localdive.decide.types import Decider
 from localdive.events import EventBus
 from localdive.grounding.ensemble import DEFAULT_AGREE_PX, EnsembleGrounder
@@ -60,6 +60,7 @@ class Runtime:
         elements: ElementSource | None = None,
         windows: WindowSource | None = None,
     ) -> None:
+        require_hosted_consent(config)
         self.config = config
         self.windows = windows or make_windows()
         self.bus = bus or EventBus()
