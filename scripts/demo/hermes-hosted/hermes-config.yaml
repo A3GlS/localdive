@@ -1,3 +1,4 @@
 model:
-  default: kimi-k2.6
-  provider: openai
+  default: qwen/qwen4-35b-a3b
+  provider: custom
+  base_url: https://integrate.api.nvidia.com/v1

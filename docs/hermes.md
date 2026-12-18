@@ -58,15 +58,12 @@ hermes mcp list
 
 Hosted test mode sends model requests through an API. localdive aims to run fully local.
 
-The recorded demo uses an isolated Hermes home and an isolated localdive configuration directory. It creates the
-Ollama Cloud preset with this command:
+The recorded demo uses an isolated Hermes home and an isolated localdive configuration directory. NVIDIA Build is
+an OpenAI-compatible provider at `https://integrate.api.nvidia.com/v1`. The harness stores `NVIDIA_API_KEY` as the
+environment variable name in its localdive configuration. The key stays in the process environment. NVIDIA Build's
+free trial endpoints are for testing and evaluation only. Do not send confidential or personal data.
 
-```sh
-localdive setup --hosted ollama --yes
-```
-
-The preset stores the environment variable name. The key stays in the process environment. The plugin MCP
-configuration explicitly forwards the desktop, consent and API variables to the localdive process:
+The plugin MCP configuration explicitly forwards the desktop, consent and API variables to the localdive process:
 
 ```json
 {
@@ -74,8 +71,7 @@ configuration explicitly forwards the desktop, consent and API variables to the 
     "DISPLAY": "${DISPLAY}",
     "XDG_CONFIG_HOME": "${XDG_CONFIG_HOME}",
     "LOCALDIVE_HOSTED_CONSENT": "${LOCALDIVE_HOSTED_CONSENT}",
-    "HF_TOKEN": "${HF_TOKEN}",
-    "OLLAMA_API_KEY": "${OLLAMA_API_KEY}"
+    "NVIDIA_API_KEY": "${NVIDIA_API_KEY}"
   }
 }
 ```
@@ -86,9 +82,9 @@ Run the harness check from the repository root:
 scripts/demo/hermes-hosted/run.sh --check
 ```
 
-The HF Job runs `scripts/demo/hermes-hosted/run.sh --job` with `HF_TOKEN` and `OLLAMA_API_KEY` passed as Job
-secrets. The script sets `LOCALDIVE_HOSTED_CONSENT=1`, binds the app to `127.0.0.1`, and accepts a take only after
-both state gates pass.
+The HF Job runs `scripts/demo/hermes-hosted/run.sh --job` with `NVIDIA_API_KEY` passed as a Job secret. Hermes uses
+the custom provider with `OPENAI_BASE_URL` and an in-process `OPENAI_API_KEY` alias. The script sets
+`LOCALDIVE_HOSTED_CONSENT=1`, binds the app to `127.0.0.1`, and accepts a take only after both state gates pass.
 
 ## Use the Hermes model profile
 

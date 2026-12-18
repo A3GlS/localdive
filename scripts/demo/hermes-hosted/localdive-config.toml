@@ -1,0 +1,31 @@
+profile = "tiny"
+hosted = "nvidia"
+hosted_consent = true
+max_steps = 12
+
+[reply]
+voice = false
+
+[brain]
+runtime = "openai"
+base_url = "https://integrate.api.nvidia.com/v1"
+api_key_env = "NVIDIA_API_KEY"
+model = "qwen/qwen4-35b-a3b"
+vision = false
+context = 8192
+
+[eyes]
+runtime = "openai"
+base_url = "https://integrate.api.nvidia.com/v1"
+api_key_env = "NVIDIA_API_KEY"
+model = "nvidia/nemotron-3.5-super-vl-120b-a12b"
+adapter = "generic-json"
+vision = true
+context = 8192
+
+[decider]
+runtime = "openai"
+base_url = "https://integrate.api.nvidia.com/v1"
+api_key_env = "NVIDIA_API_KEY"
+model = "nvidia/nemotron-3.5-decision-8b"
+context = 8192

@@ -9,9 +9,9 @@ run_prompt() {
   printf '\nYou: '
   IFS= read -r prompt
   printf '\nHermes:\n'
-  OPENAI_API_KEY="$OLLAMA_API_KEY" \
-    OPENAI_BASE_URL="https://ollama.com/v1" \
-    "$HERMES_COMMAND" --provider openai -m kimi-k2.6 -z "$prompt" 2>&1 | \
+  OPENAI_API_KEY="$NVIDIA_API_KEY" \
+    OPENAI_BASE_URL="https://integrate.api.nvidia.com/v1" \
+    "$HERMES_COMMAND" --provider custom -m qwen/qwen4-35b-a3b -z "$prompt" 2>&1 | \
     tee "$CONTROL_DIR/task-${number}.output"
   printf '%s\n' "${PIPESTATUS[0]}" > "$CONTROL_DIR/task-${number}.exit"
   touch "$CONTROL_DIR/task-${number}.done"

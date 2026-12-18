@@ -40,8 +40,7 @@ if [ "${1:-}" != "--job" ]; then
   exit 2
 fi
 
-: "${HF_TOKEN:?HF_TOKEN is required}"
-: "${OLLAMA_API_KEY:?OLLAMA_API_KEY is required}"
+: "${NVIDIA_API_KEY:?NVIDIA_API_KEY is required}"
 
 export DEBIAN_FRONTEND=noninteractive
 apt-get update
@@ -82,7 +81,7 @@ export XDG_RUNTIME_DIR="$JOB_ROOT/runtime"
 export LOCALDIVE_HOSTED_CONSENT=1
 mkdir -p "$XDG_CONFIG_HOME/localdive" "$XDG_RUNTIME_DIR"
 chmod 700 "$XDG_RUNTIME_DIR"
-/opt/demo-venv/bin/localdive setup --hosted ollama --yes
+cp "$SCRIPT_DIR/localdive-config.toml" "$XDG_CONFIG_HOME/localdive/config.toml"
 
 export DISPLAY=:99
 Xvfb "$DISPLAY" -screen 0 1920x1080x24 -nolisten tcp -maxclients 512 +extension BIG-REQUESTS \
@@ -151,7 +150,7 @@ for run_number in 1 2 3 4 5; do
   printf '%s\n' "$recording_started" > "$run_dir/recording-started.txt"
   ffmpeg -y -nostdin -loglevel error -f x11grab -framerate 30 -video_size 1920x1080 \
     -i "$DISPLAY" \
-    -vf "drawbox=x=0:y=1026:w=1920:h=54:color=0x0b0f16@0.96:t=fill,drawtext=fontfile=/usr/share/fonts/truetype/dejavu/DejaVuSans.ttf:text='Hosted test mode\\: models run through an API. localdive aims to run fully local.':fontcolor=white:fontsize=24:x=(w-text_w)/2:y=1040" \
+    -vf "drawbox=x=0:y=1026:w=1920:h=54:color=0x0b0f16@0.96:t=fill,drawtext=fontfile=/usr/share/fonts/truetype/dejavu/DejaVuSans.ttf:text='Hosted test mode\\: models run through an API (NVIDIA Build). localdive aims to run fully local.':fontcolor=white:fontsize=24:x=(w-text_w)/2:y=1040" \
     -c:v libx264 -preset medium -crf 26 -pix_fmt yuv420p -r 30 "$run_dir/take.mp4" &
   FFMPEG_PID=$!
   sleep 1
@@ -201,9 +200,9 @@ for run_number in 1 2 3 4 5; do
   fi
   if [ "$result" = fail ]; then
     if rg -q 'HTTP 429|rate.limit' "$control_dir"/task-*.output 2>/dev/null; then
-      result='fail: Ollama Cloud HTTP 429'
-    elif rg -q 'HTTP 402|credits exhausted' "$control_dir"/task-*.output 2>/dev/null; then
-      result='fail: API HTTP 402'
+      result='fail: NVIDIA Build HTTP 429'
+    elif rg -q 'HTTP 4[0-9][0-9]|ProviderError' "$control_dir"/task-*.output 2>/dev/null; then
+      result='fail: NVIDIA Build API error'
     else
       result='fail: state gate'
     fi
@@ -214,7 +213,7 @@ done
 
 printf '\nPass rate: %s/5.\n' "$pass_count" >> "$OUTPUT_DIR/RUNS.md"
 if [ -z "$published" ]; then
-  printf '\nFailure: neither approved API completed the gated take.\n' >> "$OUTPUT_DIR/RUNS.md"
+  printf '\nFailure: NVIDIA Build did not complete the gated take.\n' >> "$OUTPUT_DIR/RUNS.md"
   hf upload mertkayacs/localdive-e2e-results "$OUTPUT_DIR" "hermes-hosted/${LOCALDIVE_RUN_ID:-unlabeled}" \
     --repo-type dataset --private --commit-message "Add Hermes hosted demo failure"
   exit 1
@@ -242,13 +241,15 @@ test "$video_bytes" -lt 25000000
 test "$webp_bytes" -lt 6000000
 jq -n \
   --arg run_id "${LOCALDIVE_RUN_ID:-unlabeled}" \
-  --arg hermes_model "kimi-k2.6" \
-  --arg localdive_model "gemma4:31b" \
+  --arg hermes_model "qwen/qwen4-35b-a3b" \
+  --arg brain_model "qwen/qwen4-35b-a3b" \
+  --arg eyes_model "nvidia/nemotron-3.5-super-vl-120b-a12b" \
+  --arg decider_model "nvidia/nemotron-3.5-decision-8b" \
   --arg duration_seconds "$duration" \
   --arg task1_seconds "$task1_duration" \
   --arg task2_seconds "$task2_duration" \
   --argjson passing_runs "$pass_count" \
-  '{run_id: $run_id, models: {hermes: $hermes_model, localdive: $localdive_model}, pass_rate: {passed: $passing_runs, total: 5}, durations: {published_seconds: ($duration_seconds | tonumber), task_1_seconds: ($task1_seconds | tonumber), task_2_seconds: ($task2_seconds | tonumber)}}' \
+  '{run_id: $run_id, models: {hermes: $hermes_model, brain: $brain_model, eyes: $eyes_model, decider: $decider_model}, pass_rate: {passed: $passing_runs, total: 5}, durations: {published_seconds: ($duration_seconds | tonumber), task_1_seconds: ($task1_seconds | tonumber), task_2_seconds: ($task2_seconds | tonumber)}}' \
   > "$OUTPUT_DIR/manifest.json"
 
 QUALITY_TOOLS_DIR="${QUALITY_TOOLS_DIR:-/quality-tools}"

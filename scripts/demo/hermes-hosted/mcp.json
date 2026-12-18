@@ -10,8 +10,7 @@
         "XDG_CONFIG_HOME": "${XDG_CONFIG_HOME}",
         "XDG_RUNTIME_DIR": "${XDG_RUNTIME_DIR}",
         "LOCALDIVE_HOSTED_CONSENT": "${LOCALDIVE_HOSTED_CONSENT}",
-        "HF_TOKEN": "${HF_TOKEN}",
-        "OLLAMA_API_KEY": "${OLLAMA_API_KEY}"
+        "NVIDIA_API_KEY": "${NVIDIA_API_KEY}"
       }
     }
   }
