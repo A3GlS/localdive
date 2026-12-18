@@ -86,6 +86,24 @@ The HF Job runs `scripts/demo/hermes-hosted/run.sh --job` with `NVIDIA_API_KEY` 
 the custom provider with `OPENAI_BASE_URL` and an in-process `OPENAI_API_KEY` alias. The script sets
 `LOCALDIVE_HOSTED_CONSENT=1`, binds the app to `127.0.0.1`, and accepts a take only after both state gates pass.
 
+### Local fallback take
+
+On 2026-12-19 the remote routes were blocked (HF Jobs HTTP 402, Modal workspace spend limit) and this host has
+no sudo for the full GUI stack. `run-local-fallback.sh` records the take locally on Xvfb :99 and drives
+`localdive run --yolo` in an xterm pane. Chromium comes from the Playwright cache; xterm and libxcb-cursor0 come
+from debs extracted into `.demo-packages` and are reached through `LD_LIBRARY_PATH`, because the Qt xcb plugin
+needs libxcb-cursor0. The take is labelled "localdive CLI" and does not use Hermes. Models use inline NVIDIA
+Build settings, because this checkout has no hosted nvidia preset.
+
+```sh
+scripts/demo/hermes-hosted/run.sh --check
+bash scripts/demo/hermes-hosted/run-local-fallback.sh
+```
+
+As of 02:11 on 2026-12-19 the NVIDIA vision endpoint returned 503 for image payloads, so the gated take did not
+pass. Re-probe the vision endpoint with one image payload before re-running. The run record is in
+`RUNS.md` next to the published media.
+
 ## Use the Hermes model profile
 
 This selects the Hermes brain and default decider, plus Deixis eyes, inside localdive:

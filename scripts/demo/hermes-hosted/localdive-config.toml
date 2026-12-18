@@ -1,6 +1,5 @@
-profile = "tiny"
-hosted = "nvidia"
-hosted_consent = true
+# Inline NVIDIA Build provider settings. The hosted "nvidia" preset from lane A2
+# does not exist in this checkout yet, and hosted presets only accept hf or ollama.
 max_steps = 12
 
 [reply]
@@ -27,5 +26,6 @@ context = 8192
 runtime = "openai"
 base_url = "https://integrate.api.nvidia.com/v1"
 api_key_env = "NVIDIA_API_KEY"
-model = "nvidia/nemotron-3.5-decision-8b"
+# decision-8b returns 404 on this account as of 2026-12-19, so the decider reuses the brain.
+model = "qwen/qwen4-35b-a3b"
 context = 8192
