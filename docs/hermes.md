@@ -58,9 +58,15 @@ hermes mcp list
 
 Hosted test mode sends model requests through an API. localdive aims to run fully local.
 
-The recorded demo uses an isolated Hermes home and an isolated localdive configuration directory. It keeps API keys
-in process environment variables. The plugin MCP configuration explicitly forwards the desktop, consent and API
-variables to the localdive process:
+The recorded demo uses an isolated Hermes home and an isolated localdive configuration directory. It creates the
+Ollama Cloud preset with this command:
+
+```sh
+localdive setup --hosted ollama --yes
+```
+
+The preset stores the environment variable name. The key stays in the process environment. The plugin MCP
+configuration explicitly forwards the desktop, consent and API variables to the localdive process:
 
 ```json
 {
@@ -81,8 +87,8 @@ scripts/demo/hermes-hosted/run.sh --check
 ```
 
 The HF Job runs `scripts/demo/hermes-hosted/run.sh --job` with `HF_TOKEN` and `OLLAMA_API_KEY` passed as Job
-secrets. The script sets `LOCALDIVE_HOSTED_CONSENT=1`, binds the app and model proxy to `127.0.0.1`, and accepts a
-take only after both state gates pass.
+secrets. The script sets `LOCALDIVE_HOSTED_CONSENT=1`, binds the app to `127.0.0.1`, and accepts a take only after
+both state gates pass.
 
 ## Use the Hermes model profile
 

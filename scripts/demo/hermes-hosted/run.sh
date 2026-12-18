@@ -82,14 +82,12 @@ export XDG_RUNTIME_DIR="$JOB_ROOT/runtime"
 export LOCALDIVE_HOSTED_CONSENT=1
 mkdir -p "$XDG_CONFIG_HOME/localdive" "$XDG_RUNTIME_DIR"
 chmod 700 "$XDG_RUNTIME_DIR"
-cp "$SCRIPT_DIR/localdive-config.toml" "$XDG_CONFIG_HOME/localdive/config.toml"
+/opt/demo-venv/bin/localdive setup --hosted ollama --yes
 
 export DISPLAY=:99
 Xvfb "$DISPLAY" -screen 0 1920x1080x24 -nolisten tcp -maxclients 512 +extension BIG-REQUESTS \
   > "$JOB_ROOT/xvfb.log" 2>&1 &
 XVFB_PID=$!
-python3 "$SCRIPT_DIR/api_proxy.py" > "$JOB_ROOT/proxy.log" 2>&1 &
-PROXY_PID=$!
 for _ in {1..30}; do
   xdpyinfo -display "$DISPLAY" >/dev/null 2>&1 && break
   sleep 0.2
@@ -99,7 +97,7 @@ openbox > "$JOB_ROOT/openbox.log" 2>&1 &
 OPENBOX_PID=$!
 xcompmgr -a > "$JOB_ROOT/xcompmgr.log" 2>&1 &
 COMPOSITOR_PID=$!
-trap 'kill "$PROXY_PID" "$COMPOSITOR_PID" "$OPENBOX_PID" "$XVFB_PID" 2>/dev/null || true' EXIT
+trap 'kill "$COMPOSITOR_PID" "$OPENBOX_PID" "$XVFB_PID" 2>/dev/null || true' EXIT
 
 printf '# Hermes hosted demo runs\n\n' > "$OUTPUT_DIR/RUNS.md"
 printf '| Run | Task 1 | Task 2 | Hermes exits | Result |\n|---:|---|---|---|---|\n' >> "$OUTPUT_DIR/RUNS.md"
