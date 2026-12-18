@@ -21,8 +21,15 @@ from localdive.agent.result import ConfirmationUnavailable
 from localdive.config import (
     available_profiles,
     config_path,
+    configured_secrets,
+    hosted_banner,
+    hosted_config,
+    hosted_host,
     load_config,
     profile_config,
+    redact_secrets,
+    redact_text,
+    require_hosted_consent,
     resolve_decider,
     save_config,
 )
@@ -72,6 +79,16 @@ def _instance_control() -> InstanceControl:
 
 def _autostart_manager() -> AutostartManager:
     return AutostartManager()
+
+
+def _start_hosted(config: dict[str, Any], *, err: bool = False) -> None:
+    try:
+        require_hosted_consent(config)
+    except ValueError as error:
+        typer.echo(str(error), err=True)
+        raise typer.Exit(1) from None
+    if banner := hosted_banner(config):
+        typer.echo(banner, err=err)
 
 
 def run_headless(
@@ -148,6 +165,7 @@ def up(
         with suppress(OSError):
             _autostart_manager().refresh()
         config = load_config()
+        _start_hosted(config, err=headless)
         if listen is not None:
             config["listen"]["mode"] = listen
         if voice is not None:
@@ -576,6 +594,7 @@ def _task_config(
     profile: str | None, decider: str | None, dry_run: bool, yolo: bool
 ) -> dict[str, Any]:
     config = profile_config(profile) if profile else load_config()
+    _start_hosted(config)
     if decider is not None:
         if not decider.strip():
             raise typer.BadParameter("decider cannot be empty")
@@ -664,12 +683,15 @@ def point(
 
 @app.command()
 def logs() -> None:
-    """Print the last run for a bug report. Typed text is left out."""
+    """Print the last run for a bug report. Typed text and API keys are left out."""
     try:
-        typer.echo(log_path().read_text(encoding="utf-8"), nl=False)
+        content = log_path().read_text(encoding="utf-8")
     except FileNotFoundError:
         typer.echo('Nothing has been run yet. Try: localdive do "Click the Back button"')
         raise typer.Exit(1) from None
+    with suppress(Exception):
+        content = redact_text(content, configured_secrets(load_config()))
+    typer.echo(content, nl=False)
 
 
 @app.command()
@@ -685,6 +707,9 @@ def mcp(
     from localdive.mcp_server import main
 
     try:
+        config = load_config()
+        _start_hosted(config, err=True)
+        api.configure(config)
         main(http, allow_risky)
     except ValueError as error:
         raise typer.BadParameter(str(error), param_hint="--http") from None
@@ -805,8 +830,27 @@ def setup(
     yes: bool = typer.Option(
         False, "--yes", help="Download the models, save the profile and check everything."
     ),
+    hosted: str | None = typer.Option(
+        None, "--hosted", help="Test with hosted API models: hf or ollama."
+    ),
 ) -> None:
     """Recommend a profile for this computer and install its models with --yes."""
+    if hosted is not None:
+        try:
+            config = hosted_config(hosted)
+        except ValueError as error:
+            raise typer.BadParameter(str(error), param_hint="--hosted") from None
+        host = hosted_host(config)
+        warning = (
+            f"Hosted test mode sends screen captures and typed text to {host}. "
+            "The aim of localdive is fully local. Continue?"
+        )
+        if not yes and not typer.confirm(warning, default=False):
+            typer.echo("Nothing was changed.")
+            raise typer.Exit(1)
+        path = save_config(config)
+        typer.echo(f"Saved hosted test mode for {hosted} in {path}")
+        return
     ram, gpu, apple = _computer()
     profile = recommend_profile(ram, gpu, apple)
     servers = detect_runtimes()
@@ -1000,6 +1044,8 @@ def doctor_checks(voice: bool = False, quick: bool = False) -> Iterator[Check]:
             "Correct the file, or run 'localdive setup --yes' to write a new one.",
         )
         return
+    if host := hosted_host(config):
+        yield Check("Hosted test mode", "note", f"{config.get('hosted')} at {host}")
     yield from _runtime_checks(config, quick)
     runtime = api.Runtime(config)
     print_events(runtime.bus, typer.echo)
@@ -1107,7 +1153,7 @@ def config_show() -> None:
     """Print the effective configuration."""
     import tomli_w
 
-    typer.echo(tomli_w.dumps(load_config()), nl=False)
+    typer.echo(tomli_w.dumps(redact_secrets(load_config())), nl=False)
 
 
 def _editor_command() -> list[str]:

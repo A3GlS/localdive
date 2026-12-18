@@ -133,6 +133,12 @@ Use an X11 session on Linux. Wayland has input and capture limits in this releas
 
 </details>
 
+### Hosted test mode
+
+People without local inference hardware can try an API-key test route through Hugging Face or
+Ollama Cloud. Screen captures and typed text go to that provider, and fully local inference remains
+the goal. Read [hosted test mode](docs/hosted.md) before enabling it.
+
 ### First run
 
 Let localdive check your hardware, pick a model profile and download it after you approve:

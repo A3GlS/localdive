@@ -2,7 +2,7 @@ import base64
 import json
 import math
 import time
-from collections.abc import Callable, Iterator
+from collections.abc import Callable, Iterable, Iterator
 from contextlib import contextmanager
 from io import BytesIO
 from typing import Any
@@ -10,6 +10,7 @@ from typing import Any
 import httpx
 from PIL import Image
 
+from localdive.config import redact_text
 from localdive.interfaces import BrainReply, ModelError
 
 ModelEvent = Callable[[dict[str, Any]], None]
@@ -162,6 +163,7 @@ class OpenAICompatBrain:
         *,
         role: str = "brain",
         api_key: str | None = None,
+        secrets: Iterable[str] = (),
         vision: bool = True,
         context: int = 8192,
         timeout: float = 60.0,
@@ -181,6 +183,15 @@ class OpenAICompatBrain:
         self._on_event = on_event
         self._rejected: set[str] = set()
         self._last_answer = -math.inf
+        self._secrets = sorted(
+            {
+                secret.strip()
+                for secret in ([api_key, *secrets] if api_key else secrets)
+                if isinstance(secret, str) and secret.strip()
+            },
+            key=len,
+            reverse=True,
+        )
         headers = {"Authorization": f"Bearer {api_key}"} if api_key else None
         effective_transport = (
             transport
@@ -210,6 +221,9 @@ class OpenAICompatBrain:
 
     def _load_in_lmstudio(self, limit: httpx.Timeout) -> None:
         """LM Studio loads on demand with its own context, so ask for the context we need."""
+        host = (httpx.URL(self.base_url).host or "").lower()
+        if host not in {"127.0.0.1", "localhost", "::1"}:
+            return
         root = self.base_url.removesuffix("/v1")
         response = self._client.get(f"{root}/api/v1/models")
         if response.is_error or "json" not in response.headers.get("content-type", ""):
@@ -338,21 +352,28 @@ class OpenAICompatBrain:
 
     @contextmanager
     def _errors(self, doing: str, limit: float) -> Iterator[None]:
-        with request_errors(f"the model server at {self.base_url}", doing, limit):
-            try:
-                yield
-            except httpx.HTTPStatusError as exc:
-                raise self._status_error(exc.response) from exc
+        try:
+            with request_errors(f"the model server at {self.base_url}", doing, limit):
+                try:
+                    yield
+                except httpx.HTTPStatusError as exc:
+                    raise self._status_error(exc.response) from exc
+        except ProviderError as error:
+            message = redact_text(str(error), self._secrets)
+            fix = redact_text(error.fix, self._secrets)
+            if message != str(error) or fix != error.fix:
+                raise ProviderError(message, error.kind, fix) from error.__cause__
+            raise
 
     def _status_error(self, response: httpx.Response) -> ProviderError:
-        detail = error_text(response)
+        detail = redact_text(error_text(response), self._secrets)
         lowered = detail.lower()
         status = response.status_code
         if status in (401, 403):
             return ProviderError(
                 f"The model server at {self.base_url} wants an API key.",
                 "error",
-                f"Set api_key for the {self.role} in the configuration.",
+                f"Set api_key_env or api_key for the {self.role} in the configuration.",
             )
         if "model" in lowered and (status == 404 or "not found" in lowered):
             served = ", ".join(self._served()) or "no model"
