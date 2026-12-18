@@ -66,6 +66,26 @@ _VERBS = {
         |herunterfahren|neu ?starten|apagar el equipo|reiniciar|eteindre|redemarrer
         |arresta(?: il sistema)?|riavvia|desligar|bilgisayari kapat|yeniden baslat
         """,
+    _UNSAVED: r"""
+        close[ -]?button|(?:window|tab) close
+        |close (?:(?:the|this|current|all|other) )*(?:windows?|tabs?|documents?|programs?|apps?)
+        |close (?:(?:the|this|current|all|other) )*applications?
+        |(?:fenster|tab|dokument|programm|anwendung) schlie(?:ss|ß)en
+        |schlie(?:ss|ß)(?:en)?[- ]?(?:schaltflache|knopf|taste|button)
+        |cerrar (?:(?:la|el|esta|este|todas las|otras) )*(?:ventanas?|pestanas?|documentos?)
+        |cerrar (?:(?:los|otros) )*(?:programas?|aplicaciones)|boton (?:de )?cerrar
+        |fermer (?:(?:la|le|l'|cette|cet|tous les|toutes les|d'autres) )*(?:fenetres?|onglets?)
+        |fermer (?:(?:le|l'|ce|les|d'autres) )*(?:documents?|programmes?|applications?)
+        |bouton (?:de )?fermeture|bouton fermer
+        |chiud(?:i|ere) (?:(?:la|il|l'|questa|questo|tutte le|altre) )*(?:finestr[ae]|sched[ae])
+        |chiud(?:i|ere) (?:(?:il|i|questo|altri) )*(?:document[oi]|programmi|applicazioni)
+        |pulsante (?:di )?chiusura|pulsante chiudi|bottone chiudi
+        |fechar (?:(?:a|o|esta|este|todas as|outras) )*(?:janelas?|abas?|guias?|documentos?)
+        |fechar (?:(?:o|os|outros) )*(?:programas?|aplicacoes)|botao (?:de )?fechar
+        |(?:bu |tum |diger )*(?:pencereyi|pencereleri|sekmeyi|sekmeleri|belgeyi) kapat
+        |(?:bu |tum |diger )*(?:uygulamayi|programi) kapat|kapat(?:ma)? (?:dugmesi|butonu|tusu)
+        |funga (?:dirisha|kichupo|hati|programu)|kitufe cha kufunga
+        """,
 }
 _OTHER_SCRIPTS = {
     _DELETE: (
@@ -90,6 +110,14 @@ _OTHER_SCRIPTS = {
     _QUIT: (
         "إيقاف التشغيل|إعادة التشغيل|शट डाउन|रीस्टार्ट|শাট ডাউন|রিস্টার্ট|シャットダウン|再起動"
         "|시스템 종료|다시 시작|关机|關機|重启|重新啟動"
+    ),
+    _UNSAVED: (
+        "إغلاق (?:النافذة|علامة التبويب|التطبيق|البرنامج|المستند)|زر الإغلاق"
+        "|(?:विंडो|टैब|दस्तावेज़|ऐप) बंद करें|बंद करें बटन"
+        "|(?:উইন্ডো|ট্যাব|ডকুমেন্ট|অ্যাপ) বন্ধ করুন|বন্ধ বোতাম"
+        "|(?:ウィンドウ|タブ|ドキュメント|アプリ)を閉じる|閉じるボタン"
+        "|(?:창|탭|문서|앱) 닫기|닫기 버튼"
+        "|(?:关闭|關閉)(?:窗口|視窗|标签页|標籤頁|分頁|文档|文件|应用|應用|程序|程式|按钮|按鈕)"
     ),
 }
 _RISKS = [

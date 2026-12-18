@@ -1049,6 +1049,22 @@ def test_close_and_minimize_use_the_window_source(
     assert desk.desktop.events == [(action, "Practice App")]
 
 
+def test_clicking_a_windows_close_button_asks_for_confirmation(bench: Any) -> None:
+    pane = Pane(1, "Probe Notes")
+    closed: list[bool] = []
+    pane.button("close button", lambda: closed.append(True))
+    desk = bench(pane)
+    desk.yes = False
+
+    result = desk.one("Click close button")
+
+    assert (result.ok, result.code) == (False, "declined")
+    assert closed == []
+    assert desk.questions == [
+        'Click "close button" in Probe Notes? This can close work that is not saved.'
+    ]
+
+
 # What moves on its own, the ring, pauses and stops
 
 

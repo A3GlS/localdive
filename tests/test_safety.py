@@ -126,6 +126,8 @@ def test_only_the_control_itself_counts(deed: str, control: dict, window: str) -
         ("open", {"name": "setup.exe"}, "Files"),
         ("close", {}, "*Letter - Editor"),
         ("close", {}, "Letter (unsaved)"),
+        ("press", {"name": "close button", "role": "button"}, "Probe Notes"),
+        ("press", {"name": "Close window", "role": "button"}, "Editor"),
     ],
 )
 def test_input_that_can_do_harm_needs_a_yes(deed: str, control: dict, window: str) -> None:
@@ -257,6 +259,26 @@ def test_close_shortcut_aliases_require_confirmation(keys: list[str]) -> None:
     assert decision.risky
     assert decision.confirmation_required
     assert decision.reason
+
+
+@pytest.mark.parametrize(
+    "target",
+    [
+        "close button",
+        "Close button in the title bar",
+        "Close window",
+        "Close tab",
+        "Fenster schließen",
+        "閉じるボタン",
+    ],
+)
+def test_close_button_clicks_require_confirmation(target: str) -> None:
+    shortcut = SafetyPolicy().evaluate("press_keys", {"keys": ["mod", "w"]}, "Probe Notes")
+    decision = SafetyPolicy().evaluate("click", {"target": target}, "Probe Notes")
+
+    assert decision.risky
+    assert decision.confirmation_required
+    assert decision.reason == shortcut.reason
 
 
 @pytest.mark.parametrize(
