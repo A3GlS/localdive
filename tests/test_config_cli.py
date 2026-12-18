@@ -30,6 +30,7 @@ from localdive.config import (
 from localdive.events import EventBus
 from localdive.interfaces import Point, Shot
 from localdive.perception.windows import NoWindows, Window
+from localdive.providers.detect import RuntimeInfo
 from localdive.session.events import Event
 from localdive.session.events import EventBus as SessionEventBus
 from localdive.session.instance import InstanceControl
@@ -73,6 +74,33 @@ def test_profiles_are_complete_and_verified() -> None:
         assert profile["eyes"]["adapter"] == "deixis"
         assert profile["eyes"]["model"].endswith(":q4_k_m")
     assert "one model active" in profiles["tiny"]["description"]
+
+
+@pytest.mark.parametrize(
+    ("installed_models", "installed_row"),
+    [
+        (["test-model:1", "test-model:2"], "Installed at fake-runtime: test-model:1, test-model:2"),
+        ([], "Installed at fake-runtime: no models"),
+    ],
+)
+def test_models_list_reports_profiles_and_runtime(
+    monkeypatch: pytest.MonkeyPatch,
+    installed_models: list[str],
+    installed_row: str,
+) -> None:
+    runtime = RuntimeInfo("fake-runtime", "http://localhost:1234/v1", installed_models)
+    monkeypatch.setattr(cli, "detect_runtimes", lambda: [runtime])
+
+    result = CliRunner().invoke(cli.app, ["models", "list"])
+
+    assert result.exit_code == 0, result.output
+    profile_rows = [
+        "tiny: brain=qwen3.5:2b eyes=mertkayacs/deixis-0.8b:q4_k_m verified=true",
+        "balanced: brain=qwen3.5:4b eyes=mertkayacs/deixis-4b:q4_k_m verified=true",
+        "max: brain=qwen3.5:27b eyes=mertkayacs/deixis-4b:q4_k_m verified=true",
+        "hermes: brain=hermes3:8b eyes=mertkayacs/deixis-4b:q4_k_m verified=true",
+    ]
+    assert sorted(result.stdout.splitlines()) == sorted([*profile_rows, installed_row])
 
 
 def test_decider_catalog_lookup_and_raw_tag() -> None:
