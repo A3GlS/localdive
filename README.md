@@ -265,6 +265,8 @@ localdive models list
 localdive models pull balanced
 ```
 
+More open models that fit 8 GB, 16 GB and 24 GB machines are listed in the [model guide](docs/models.md#recommended-models-by-ram), each with its pull tag, license and test result.
+
 You can also point the brain and eyes at any OpenAI-compatible server. A custom decider endpoint must return first-token logprobs. See [models](docs/models.md) and [configuration](docs/configuration.md) for endpoint, decider and adapter settings.
 
 <a id="use-it-from-your-agent"></a>

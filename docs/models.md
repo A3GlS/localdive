@@ -38,6 +38,82 @@ localdive models pull balanced
 
 `localdive setup` recommends `tiny` below 16 GB RAM, `balanced` at 16 GB or more, and `max` when it detects a 24 GB GPU or Apple Silicon with 32 GB RAM. `localdive setup --yes` approves the displayed pulls and saves the recommendation.
 
+## Recommended models by RAM
+
+The profiles above are the defaults. Use these lists to pick another open model for your machine. The brain plans and calls tools, the eyes find a control on a screenshot, and one vision model can do both. The [source list](notes/models-sources.md) has the page and the license of every tag.
+
+The tested models ran in Ollama 0.40.24 on Hugging Face Jobs with localdive's own prompts, tools and parsers:
+
+- `plan`: the model sees a small editor window and the goal "Click the Export button". It passes when it answers with one click on that button.
+- `point`: the model looks for five controls in two screenshots. The score counts the answers that land inside the control.
+
+`plan` uses the tool-call loop (`planner = "llm"`). The default decision planner was not part of these tests. The Vision and Tool calls columns show what Ollama reports for the tag. The role follows the tests: a brain passed `plan`, and eyes hit at least four of the five controls. For a tag that is not tested yet, the role follows what Ollama reports. A tag is in the 8 GB list when its download and the memory Ollama reported for it both stay under 3 GB, and in the 16 GB list when both stay under 10 GB. That leaves room for the system, a browser and localdive's speech models.
+
+### 8 GB RAM
+
+| Model | Role | Pull tag | Download size | Vision | Tool calls | License | Tested |
+|---|---|---|---|---|---|---|---|
+| Qwen3.5 0.8B | Both | `qwen3.5:0.8b`<br>LM Studio: `qwen/qwen3.5-0.8b` | 1.3 GB | Yes | Yes | Apache-2.0 | HF Jobs CPU: plan pass, point 5/5<br>HF Jobs L4 GPU: plan pass, point 5/5 |
+| LFM3-VL 2B | Both | `lfm3-vl:2b`<br>LM Studio: `liquid/lfm3-vl-2b` | 1.5 GB | Yes | Yes | LFM Open License v1.0 | HF Jobs L4 GPU: plan pass, point 5/5 |
+| Qwen3.5 2B | Both | `qwen3.5:2b`<br>LM Studio: `qwen/qwen3.5-2b` | 2.7 GB | Yes | Yes | Apache-2.0 | HF Jobs L4 GPU: plan pass, point 4/5 |
+| Bonsai 2 4B | Brain | `bonsai-2:4b`<br>MLX: `prism-ml/Ternary-Bonsai-2-4B-mlx-2bit` | 1.6 GB | Yes | Yes | Apache-2.0 | HF Jobs CPU: plan pass<br>HF Jobs L4 GPU: plan pass, point 0/5 |
+| MiniCPM-V 4.6 1B | Brain | `minicpm-v4.6:1b`<br>MLX: `mlx-community/MiniCPM-V-4.6-4bit` | 1.6 GB | Yes | Yes | Apache-2.0 | HF Jobs L4 GPU: plan pass, point 0/5 |
+| MiniCPM-V 4.7 1B | Brain | `openbmb/minicpm-v4.7:1b`<br>MLX: `mlx-community/MiniCPM-V-4.7-1B-4bit` | 1.8 GB | Yes | Yes | Apache-2.0 | HF Jobs L4 GPU: plan pass, point 3/5 |
+| Qwen3-VL 2B | Brain | `qwen3-vl:2b`<br>LM Studio: `qwen/qwen3-vl-2b` | 1.9 GB | Yes | Yes | Apache-2.0 | HF Jobs L4 GPU: plan pass, point 0/5 |
+| Deixis 0.8B (`deixis` adapter) | Eyes | `mertkayacs/deixis-0.8b:q4_k_m` | 0.7 GB | Yes | Yes | Apache-2.0 | HF Jobs L4 GPU: point 5/5 |
+| Holo 3.1 0.8B (`holo` adapter) | Eyes | `ahmadwaqar/holo-3.1:0.8b-q4`<br>MLX: `mlx-community/Holo-3.1-0.8B-4bit` | 0.9 GB | Yes | Yes | Apache-2.0 | HF Jobs L4 GPU: plan fail, point 5/5 |
+
+For one model in both roles, start with `qwen3.5:0.8b` or `lfm3-vl:2b`, which passed every test. Without a GPU, expect to wait: on the 8 vCPU job, `qwen3.5:0.8b` took 39 seconds to plan and 15 to 17 seconds to find each control in the small window.
+
+### 16 GB RAM
+
+| Model | Role | Pull tag | Download size | Vision | Tool calls | License | Tested |
+|---|---|---|---|---|---|---|---|
+| Qwen3.5 4B | Both | `qwen3.5:4b`<br>LM Studio: `qwen/qwen3.5-4b` | 3.3 GB | Yes | Yes | Apache-2.0 | HF Jobs L4 GPU: plan pass, point 5/5 |
+| Gemma 4 E4B | Both | `gemma4:e4b`<br>LM Studio: `google/gemma-4-e4b` | 6.6 GB | Yes | Yes | Apache-2.0 | HF Jobs L4 GPU: plan pass, point 5/5 |
+| Qwen3.5 9B | Both | `qwen3.5:9b`<br>LM Studio: `qwen/qwen3.5-9b` | 6.6 GB | Yes | Yes | Apache-2.0 | HF Jobs L4 GPU: plan pass, point 5/5 |
+| Gemma 4 12B | Both | `gemma4:12b`<br>LM Studio: `google/gemma-4-12b` | 8.0 GB | Yes | Yes | Apache-2.0 | HF Jobs L4 GPU: plan pass, point 5/5 |
+| Bonsai 2 27B | Both | `bonsai-2:27b`<br>MLX: `prism-ml/Ternary-Bonsai-2-27B-mlx-2bit` | 8.3 GB | Yes | Yes | Apache-2.0 | HF Jobs L4 GPU: plan pass, point 5/5 |
+| Gemma 4 E2B (QAT) | Brain | `gemma4:e2b-it-qat`<br>LM Studio: `google/gemma-4-e2b` | 4.3 GB | Yes | Yes | Apache-2.0 | HF Jobs L4 GPU: plan pass, point 1/5 |
+| Ministral 3 8B | Brain | `ministral-3:8b`<br>LM Studio: `mistralai/ministral-3-8b` | 6.0 GB | Yes | Yes | Apache-2.0 | HF Jobs L4 GPU: plan pass, point 0/5 |
+| MiMo-V2.6 9B | Brain | `mimo-v2.6:9b` | 6.6 GB | Yes | Yes | MIT | HF Jobs L4 GPU: plan pass, point 0/5 |
+| Deixis 4B (`deixis` adapter) | Eyes | `mertkayacs/deixis-4b:q4_k_m` | 3.4 GB | Yes | Yes | Apache-2.0 | HF Jobs L4 GPU: point 5/5 |
+| MolmoWeb2 4B | Eyes | `molmoweb2:4b` | 3.4 GB | Yes | No | Apache-2.0 | HF Jobs L4 GPU: plan fail, point 5/5 |
+| Holo 3.1 4B (`holo` adapter) | Eyes | `ahmadwaqar/holo-3.1:4b-q4`<br>MLX: `mlx-community/Holo-3.1-4B-4bit` | 3.7 GB | Yes | Yes | Apache-2.0 | HF Jobs L4 GPU: plan fail, point 5/5 |
+| MolmoWeb2 9B | Eyes | `molmoweb2:9b` | 6.6 GB | Yes | No | Apache-2.0 | HF Jobs L4 GPU: plan fail, point 5/5 |
+
+### 24 GB RAM or more
+
+| Model | Role | Pull tag | Download size | Vision | Tool calls | License | Tested |
+|---|---|---|---|---|---|---|---|
+| Mistral Small 3.2 24B | Both | `mistral-small3.2:24b`<br>LM Studio: `mistralai/mistral-small-3.2` | 15.2 GB | Yes | Yes | Apache-2.0 | Not tested yet |
+| Qwen3.8 27B | Both | `qwen3.8:27b`<br>LM Studio: `qwen/qwen3.8-27b` | 17.7 GB | Yes | Yes | Apache-2.0 | Not tested yet |
+| Qwen3.6 27B | Both | `qwen3.6:27b`<br>LM Studio: `qwen/qwen3.6-27b` | 17.8 GB | Yes | Yes | Apache-2.0 | Not tested yet |
+| Muse Glimmer 30B | Both | `muse-glimmer:30b` | 18.2 GB | Yes | Yes | Apache-2.0 | Not tested yet |
+| Gemma 4 26B | Both | `gemma4:26b`<br>LM Studio: `google/gemma-4-26b-a4b` | 18.7 GB | Yes | Yes | Apache-2.0 | Not tested yet |
+| MolmoWeb2 27B | Eyes | `molmoweb2:27b` | 17.7 GB | Yes | No | Apache-2.0 | Not tested yet |
+
+### Use a model from the lists
+
+Pull the tag first, for example `ollama pull lfm3-vl:2b`. Then run `localdive config edit` and set the model. This example gives one vision model both roles:
+
+```toml
+[brain]
+runtime = "ollama"
+model = "lfm3-vl:2b"
+vision = true
+
+[eyes]
+runtime = "ollama"
+model = "lfm3-vl:2b"
+adapter = "generic-json"
+vision = true
+```
+
+For Deixis and Holo, set `adapter` to the name in the Model column.
+
+On an 8 GB machine, keep one model loaded: use the same model for both roles as above, or start Ollama with `OLLAMA_MAX_LOADED_MODELS=1`.
+
 ## Decision models and calibration
 
 A decider receives labeled options and returns first-token logprobs. localdive converts those values into option probabilities and chooses one action without generating free text. Ollama 0.12.11 or newer is required because the decider reads logprobs.
