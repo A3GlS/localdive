@@ -244,6 +244,13 @@ class Finder:
         at the label, and a click there does nothing.
         """
         scene, target = self._in_its_window(clean(description), scene)
+        if not target.strip():
+            raise CommandFailed(
+                "No control name was given, so I did not click.",
+                "not_found",
+                "The action had an empty target.",
+                "Name the control to use.",
+            )
         for _ in range(_LOOKS):
             spot, elsewhere = self.named(target, scene), ""
             if spot is None:

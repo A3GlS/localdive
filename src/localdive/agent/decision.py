@@ -453,8 +453,9 @@ class DecisionLoop:
             if option.kind != "done"
         )
         system = with_wishes(
-            "Choose exactly one safe next screen command as JSON. Use a visible control name. "
-            "Do not claim completion and do not ask the user.",
+            "Choose exactly one safe next screen command as JSON. Use a visible control name when "
+            "the current window fits the goal, or use open or switch when the goal belongs to "
+            "another app. Do not claim completion and do not ask the user.",
             self.instructions,
         )
         prompt = (
@@ -654,8 +655,8 @@ class DecisionLoop:
                 {
                     "role": "system",
                     "content": (
-                        "Return the exact text the user wants typed, or NONE. "
-                        "Return only that text."
+                        "Return only the exact text the user wants typed into a field, "
+                        "or NONE if the user is giving a task instruction rather than text to type."
                     ),
                 },
                 {"role": "user", "content": with_context(goal, self._context)},
@@ -665,7 +666,12 @@ class DecisionLoop:
             max_tokens=40,
         )
         text = (reply.content or "").strip()
-        return "" if text.upper() == "NONE" else text
+        if not text or text.upper() == "NONE":
+            return ""
+        # Models sometimes echo back an entire unquoted multi-word task instruction instead of NONE.
+        if len(goal.split()) >= 4 and normal(text) == normal(goal):
+            return ""
+        return text
 
     def _selected_option(
         self,

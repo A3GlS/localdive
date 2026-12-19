@@ -735,3 +735,34 @@ def test_decision_loop_asks_before_clicking_marked_title_bar_close_button() -> N
     assert asked == ["Allow click? This can close work that is not saved."]
     assert loop._authorized(dialog_option, snapshot, "")
     assert len(asked) == 1
+
+
+def test_text_to_type_ignores_verbatim_echo_of_multi_word_task_goal() -> None:
+    goal = "check whether Windows updates are available and install them"
+    field = Element(0, "textbox", "Search store", "", (10, 10, 200, 24), focused=True)
+    source = FakeElements(snapshot_with(field))
+    brain = FakeBrain([goal])
+    loop, _, _ = make_loop(source, ["done"], brain=brain)
+
+    assert loop._text_to_type(goal) == ""
+
+
+def test_propose_command_prompt_allows_open_or_switch_for_other_apps() -> None:
+    goal = "check for Windows updates"
+    snapshot = Snapshot(
+        "Steam", "Steam", (Element(0, "textbox", "Search", "", (0, 0, 100, 20)),), "uia"
+    )
+    brain = FakeBrain(['{"action": "open", "target": "Settings"}'])
+    loop, _, _ = make_loop(FakeElements(snapshot), ["eyes"], brain=brain)
+
+    command = loop._propose_command(
+        goal,
+        snapshot,
+        build_options(snapshot, goal, ""),
+        {"eyes": 0.36},
+    )
+
+    assert command == Command("open", "Settings")
+    system_prompt = brain.calls[0][0][0]["content"]
+    assert "open or switch" in system_prompt
+

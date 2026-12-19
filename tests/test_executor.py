@@ -1324,3 +1324,13 @@ def test_finder_records_compact_dirty_change_and_drops_stale_context(bench: Any)
     recorded = finder.record_change(s_before, s_after)
     assert finder._focus_for(s_after) == recorded
     assert finder.recent_change is None
+
+
+def test_finder_rejects_empty_target_without_calling_vision_model(bench: Any) -> None:
+    desk = bench(practice())
+    result = desk.executor().click_on("   ")
+
+    assert (result.ok, result.code) == (False, "not_found")
+    assert desk.desktop.looks == []
+    assert desk.desktop.input() == []
+
