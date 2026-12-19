@@ -142,16 +142,19 @@ def create_server(
     ) -> ConfirmationOutcome:
         runtime = api._get_runtime()
         window = active_window()
+        window_app = getattr(window, "app", "")
         policy = _policy(allow_risky)
-        decision = policy.evaluate(action, arguments, window.title)
+        decision = policy.evaluate(action, arguments, window.title, window_app=window_app)
         if (
             not decision.confirmation_required
             and not policy.yolo
             and runtime.overlay is None
             and _target_closes_window(runtime, action, arguments)
         ):
-            decision = policy.evaluate(action, arguments, window.title, closes_window=True)
-        if not decision.confirmation_required or runtime.overlay is not None:
+            decision = policy.evaluate(
+                action, arguments, window.title, window_app=window_app, closes_window=True
+            )
+        if decision.forbidden or not decision.confirmation_required or runtime.overlay is not None:
             return _NOT_REQUIRED
         if not _can_elicit(ctx):
             return _UNAVAILABLE
@@ -209,8 +212,27 @@ def create_server(
         ctx: Context,
         call: Callable[[], dict[str, Any]],
         confirmation: Confirmation | None = None,
+        *,
+        short_circuit_declined: bool = False,
     ) -> dict[str, Any]:
         """Run blocking work in a thread, with progress, questions and cancellation."""
+        data = getattr(confirmation, "data", None)
+        if (
+            short_circuit_declined
+            and confirmation is not None
+            and data != _NOT_REQUIRED
+            and data != _UNAVAILABLE
+            and not _approved(confirmation)
+        ):
+            return _checked(
+                {
+                    "ok": False,
+                    "summary": "You said no, so nothing was done.",
+                    "error": "You said no, so nothing was done.",
+                    "code": "declined",
+                    "reason": "The action was declined.",
+                }
+            )
         runtime = api._get_runtime()
         loop = asyncio.get_running_loop()
         reported = 0
@@ -321,7 +343,12 @@ def create_server(
         enter: Annotated[bool, Field(description="Press Enter after the text.")] = False,
     ) -> dict[str, Any]:
         """Type text into a field. For shortcuts use press_keys."""
-        return await use_desktop(ctx, lambda: api.type_text(text, target, enter), confirmation)
+        return await use_desktop(
+            ctx,
+            lambda: api.type_text(text, target, enter),
+            confirmation,
+            short_circuit_declined=True,
+        )
 
     @server.tool(annotations=_ACT)
     async def press_keys(

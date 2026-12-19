@@ -525,3 +525,44 @@ def test_actions_without_typing_still_run_in_one_batch() -> None:
     assert result.ok
     assert actuator.events == [("click", 10, 20, "left", False), ("keys", ["home"])]
     assert screen.captures == 1
+
+
+def test_agent_loop_forbids_system_dialog_even_when_confirm_approves() -> None:
+    class SystemWindows:
+        def target(self) -> Window:
+            return Window(7, "", app="SecurityAgent")
+
+    asked: list[str] = []
+    brain = FakeBrain([native("click", {"target": "Allow"}), native("done", {"summary": "Done"})])
+    loop, actuator, _ = make_loop(brain)
+    loop.windows = SystemWindows()  # type: ignore[assignment]
+    loop.confirm = lambda prompt: asked.append(prompt) or True
+
+    result = loop.run("Approve the prompt")
+
+    assert (result.ok, result.code) == (False, "needs_user")
+    assert asked == []
+    assert actuator.events == []
+
+
+def test_agent_loop_confirms_type_text_with_enter_in_messenger() -> None:
+    class SlackWindows:
+        def target(self) -> Window:
+            return Window(7, "General", app="Slack")
+
+    brain = FakeBrain(
+        [
+            native("type_text", {"text": "Confirmed", "enter": True}),
+            native("done", {"summary": "Sent"}),
+        ]
+    )
+    overlay = FakeOverlay([False])
+    loop, actuator, _ = make_loop(brain, overlay=overlay)
+    loop.windows = SlackWindows()  # type: ignore[assignment]
+
+    result = loop.run("Reply in Slack")
+
+    assert (result.ok, result.code) == (False, "declined")
+    assert actuator.events == []
+    assert overlay.prompts and "Allow type_text?" in overlay.prompts[0]
+

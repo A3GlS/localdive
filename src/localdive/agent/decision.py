@@ -741,9 +741,12 @@ class DecisionLoop:
         decision = self.policy.evaluate(
             action,
             arguments,
-            f"{snapshot.app} {snapshot.window}",
+            snapshot.window,
+            window_app=snapshot.app,
             closes_window=closes_window,
         )
+        if decision.forbidden:
+            return False
         if not decision.confirmation_required:
             return True
         return self._ask(f"Allow {action}? {decision.reason}", action)

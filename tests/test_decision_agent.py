@@ -766,3 +766,18 @@ def test_propose_command_prompt_allows_open_or_switch_for_other_apps() -> None:
     system_prompt = brain.calls[0][0][0]["content"]
     assert "open or switch" in system_prompt
 
+
+def test_decision_loop_forbids_system_dialog_even_when_confirm_approves() -> None:
+    allow = Element(1, "button", "Allow", None, (200, 200, 80, 30))
+    snapshot = Snapshot("SecurityAgent", "", (allow,), "ax")
+    asked: list[str] = []
+    loop, _, _ = make_loop(
+        FakeElements(snapshot),
+        ["e0"],
+        confirm=lambda q: asked.append(q) or True,
+    )
+    option = ActionOption("e0", "click button Allow", "element", allow, "Allow")
+
+    assert not loop._authorized(option, snapshot, "")
+    assert asked == []
+

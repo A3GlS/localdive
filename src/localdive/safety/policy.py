@@ -7,6 +7,7 @@ What counts is the control that gets pressed, not the title of the window or the
 import re
 from dataclasses import dataclass
 from typing import Any, Literal
+from urllib.parse import urlsplit
 
 from localdive.agent.targets import fold
 from localdive.perception.windows import Window
@@ -138,8 +139,39 @@ _SECRET = re.compile(
     r"|senha|palavra-passe|numero do cartao|sifre|kart numarasi|nenosiri)(?!\w)"
     r"|كلمة المرور|पासवर्ड|পাসওয়ার্ড|パスワード|暗証番号|비밀번호|암호|密码|密碼"
 )
-_COMMANDS = re.compile(r"(?:^|\s)(?:sudo|rm\s+-[a-z]*r|mkfs|shutdown|reboot)(?:\s|$)", re.I)
+_COMMANDS = re.compile(
+    r"(?:^|\s)(?:sudo|rm\s+(?:-[a-z]*r|--recursive)|mkfs|shutdown|reboot"
+    r"|rmdir\s+/[a-z]*s|rd\s+/[a-z]*s|del\s+/[a-z]*[fsq]"
+    r"|remove-item\b[^\n\r]*-recurse\b|dd\s+if=\S+"
+    r"|powershell(?:\.exe)?\s+[^\n\r]*-(?:enc(?:odedcommand)?|e|c|command)\b)(?:\s|$)"
+    r"|\|\s*(?:ba|z|da)?sh(?:\s|$)",
+    re.I,
+)
 _PROGRAM = re.compile(r"\.(?:exe|msi|msix|bat|cmd|ps1|deb|rpm|run|appimage|dmg|pkg|sh)$", re.I)
+_LOCAL_EXEC = re.compile(
+    r"\.(?:vbs|vbe|js|jse|wsf|wsh|hta|scr|pif|reg|msc|cpl|lnk|inf|jar"
+    r"|command|workflow|scpt|applescript|desktop)$",
+    re.I,
+)
+_JS_APP_NAMES = re.compile(
+    r"^(?:node|next|nuxt|vue|react|three|express|nest|electron|alpine|htmx)\.js$",
+    re.I,
+)
+_URI_SCHEME = re.compile(r"^([a-z][a-z0-9+.-]+):", re.I)
+_DANGEROUS_SCHEMES = frozenset(
+    {
+        "file",
+        "javascript",
+        "vbscript",
+        "data",
+        "ms-appinstaller",
+        "ms-msdt",
+        "search-ms",
+        "shell",
+        "hcp",
+        "mhtml",
+    }
+)
 
 _TERMINALS = re.compile(
     r"(?<!\w)(?:(?:[\w-]*[\s.-])?terminal|iterm2?|konsole|xterm|uxterm|urxvt|alacritty|kitty|wezterm"
@@ -161,12 +193,74 @@ _SYSTEM_TITLES = re.compile(
     r"|kimlik dogrulama.*|.* (?:setup|installer|setup wizard|installationsassistent|kurulumu))$"
 )
 
-_KEY_ALIASES = {"control": "ctrl", "command": "cmd", "option": "alt"}
+_PLUS = re.compile(r"(?<=[^\s+])\s*\+\s*")
+_DASH_OR_SPACE = re.compile(r"(?<=[^\s-])\s*[\s-]\s*")
+_KEY_ALIASES = {
+    spelling: name
+    for name, spellings in {
+        "ctrl": "control ctl ctrll leftctrl lctrl ctrlleft leftcontrol controlleft ctrlr rightctrl "
+        "rctrl ctrlright rightcontrol controlright ⌃",
+        "alt": "option opt altl leftalt lalt altleft altr rightalt ralt altright ⌥",
+        "alt_gr": "altgr altgraph",
+        "shift": "shiftl leftshift lshift shiftleft shiftr rightshift rshift shiftright ⇧",
+        "cmd": "command cmdl leftcmd cmdr rightcmd leftcommand rightcommand ⌘",
+        "win": "windows super meta winkey windowskey superl superr leftwin rightwin lwin rwin "
+        "metaleft metaright start ⊞",
+        "enter": "return ret kpenter numpadenter ↵ ⏎",
+        "space": "spacebar spacekey",
+        "delete": "del forwarddelete ⌦",
+    }.items()
+    for spelling in spellings.split()
+}
 _CLOSING = (
-    {"alt", "f4"}, {"cmd", "q"}, {"command", "q"}, {"mod", "q"}, {"ctrl", "q"},
-    {"cmd", "w"}, {"command", "w"}, {"mod", "w"}, {"ctrl", "w"},
+    {"alt", "f4"}, {"alt_gr", "f4"}, {"ctrl", "f4"},
+    {"cmd", "q"}, {"mod", "q"}, {"ctrl", "q"}, {"win", "q"},
+    {"cmd", "w"}, {"mod", "w"}, {"ctrl", "w"}, {"win", "w"},
+    {"cmd", "shift", "w"}, {"mod", "shift", "w"}, {"ctrl", "shift", "w"}, {"win", "shift", "w"},
 )  # fmt: skip
 _ENTER = {"enter", "return"}
+
+
+def _collapse_key(part: str) -> str:
+    lowered = part.lower()
+    return re.sub(r"(?<=\w)[\s_-]+(?=\w)|_", "", lowered) if len(part) > 1 else lowered
+
+
+def _canonical_key(part: str) -> str:
+    collapsed = _collapse_key(part)
+    return _KEY_ALIASES.get(collapsed, collapsed)
+
+
+def _normalize_keys(raw_keys: Any) -> set[str]:
+    """Normalize key names and compound shortcuts to match PynputActuator._names()."""
+    if not isinstance(raw_keys, (list, tuple, set)):
+        return set()
+    normalized: set[str] = set()
+    for raw in raw_keys:
+        spelled = str(raw).strip()
+        if not spelled:
+            continue
+        parts = [spelled] if len(spelled) == 1 else _PLUS.split(spelled)
+        for part in parts:
+            part = part.strip()
+            if not part:
+                continue
+            collapsed = _collapse_key(part)
+            if collapsed in _KEY_ALIASES:
+                normalized.add(_KEY_ALIASES[collapsed])
+            elif len(part) > 1 and _DASH_OR_SPACE.search(part):
+                for token in _DASH_OR_SPACE.split(part):
+                    if token.strip():
+                        normalized.add(_canonical_key(token.strip()))
+            else:
+                normalized.add(collapsed)
+    return normalized
+
+
+def _truthy(value: object) -> bool:
+    if isinstance(value, str):
+        return value.strip().lower() in {"1", "true", "yes", "on"}
+    return bool(value)
 
 
 @dataclass(frozen=True)
@@ -222,12 +316,7 @@ class SafetyPolicy:
         if deed != "open" and is_system_dialog(window):
             reason = "Only you may answer a system window that asks for a permission or a password."
             return PolicyDecision(True, True, reason, forbidden=True)
-        raw_keys = keys if isinstance(keys, (list, tuple, set)) else ()
-        normalized_keys = {
-            _KEY_ALIASES.get(normalized, normalized)
-            for key in raw_keys
-            if (normalized := str(key).strip().lower())
-        }
+        normalized_keys = _normalize_keys(keys)
         reason = getattr(self, f"_{deed}")(
             name, role, text, normalized_keys, window, closes_window
         )
@@ -261,7 +350,7 @@ class SafetyPolicy:
             return "The text is a command that changes the whole system."
         if _in(_TERMINALS, window) or _TERMINALS.search(fold(name)):
             return "This types into a terminal, where text can run as a command."
-        if "\n" in text and _in(_MESSENGERS, window):
+        if ("\n" in text or "\r" in text) and _in(_MESSENGERS, window):
             return _SEND
         return ""
 
@@ -287,7 +376,21 @@ class SafetyPolicy:
         return ""
 
     def _open(self, name: str, *_: Any) -> str:
-        if _PROGRAM.search(name.strip()):
+        cleaned = name.strip().strip("\"'")
+        if cleaned.startswith(("\\\\", "//")):
+            return "This opens a network share or remote path."
+        if scheme_match := _URI_SCHEME.match(cleaned):
+            scheme = scheme_match.group(1).lower()
+            if scheme in _DANGEROUS_SCHEMES:
+                return "This opens an external URI handler or local file URL."
+            if _PROGRAM.search(cleaned) or (
+                scheme in {"http", "https"} and _PROGRAM.search(urlsplit(cleaned).path)
+            ):
+                return "This starts a program or an installer from a file."
+            return press_risk(name)
+        if _PROGRAM.search(cleaned) or (
+            _LOCAL_EXEC.search(cleaned) and not _JS_APP_NAMES.fullmatch(cleaned)
+        ):
             return "This starts a program or an installer from a file."
         return press_risk(name)
 
@@ -312,6 +415,7 @@ class SafetyPolicy:
         arguments: dict[str, Any],
         window_title: str = "",
         *,
+        window_app: str = "",
         closes_window: bool = False,
     ) -> PolicyDecision:
         """Judge a tool call of a model that names what it wants to use."""
@@ -321,14 +425,20 @@ class SafetyPolicy:
         }  # fmt: skip
         if action not in deed:
             return PolicyDecision(False, False)
-        return self.judge(
+        window = Window(0, title=window_title, app=window_app)
+        decision = self.judge(
             deed[action],
             name=target,
             text=str(arguments.get("text") or ""),
             keys=arguments.get("keys"),
-            window=Window(0, title=window_title),
+            window=window,
             closes_window=closes_window,
         )
+        if action == "type_text" and _truthy(arguments.get("enter")) and not decision.risky:
+            enter_decision = self.judge("keys", name=target, keys=("enter",), window=window)
+            if enter_decision.risky:
+                return enter_decision
+        return decision
 
 
 def _in(apps: re.Pattern[str], window: Window | None) -> bool:

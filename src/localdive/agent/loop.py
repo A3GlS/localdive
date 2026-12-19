@@ -284,7 +284,19 @@ class AgentLoop:
                         if result.changed or "already" in result.summary.lower():
                             proven += 1
                     else:
-                        decision = self.policy.evaluate(call.name, call.arguments, active)
+                        decision = self.policy.evaluate(
+                            call.name,
+                            call.arguments,
+                            window.title if window else "",
+                            window_app=window.app if window else "",
+                        )
+                        if decision.forbidden:
+                            self._emit_action("denied", call.name, call.arguments, step)
+                            return self._end(
+                                AgentResult(
+                                    False, decision.reason, step, decision.reason, "needs_user"
+                                )
+                            )
                         if decision.confirmation_required and not self.policy.dry_run:
                             prompt = f"Allow {call.name}? {decision.reason}"
                             self.bus.emit(
