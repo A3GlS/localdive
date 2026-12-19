@@ -114,7 +114,7 @@ localdive do "Submit the form" --yolo
 localdive up
 ```
 
-The desktop interface combines the overlay, voice input and hotkeys. The pill shows status and transcripts, accepts typed tasks, switches modes and provides a Stop button. The pointer layer is hidden from captures where the OS supports exclusion, or hidden for the capture frame on Linux.
+The desktop interface combines the overlay, voice input and hotkeys. The bar shows status and transcripts, accepts typed tasks, switches modes and provides a Stop button. The pointer layer is hidden from captures where the OS supports exclusion, or hidden for the capture frame on Linux.
 
 ## Stop a task
 

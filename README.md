@@ -461,7 +461,7 @@ With local endpoints, screen images, audio and prompts stay on your computer. lo
 
 ### Can Claude or Hermes use it?
 
-Yes. Claude Desktop, Claude Code and Hermes Agent can connect through MCP. Hermes Agent also has a native 12-tool plugin. See [MCP](docs/mcp.md) and [Hermes](docs/hermes.md).
+Yes. Claude Desktop, Claude Code and Hermes Agent can connect through MCP. Hermes Agent also has a plugin that starts the localdive MCP server for you. See [MCP](docs/mcp.md) and [Hermes](docs/hermes.md).
 
 ### How is it different from Clicky?
 

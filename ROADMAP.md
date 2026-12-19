@@ -9,11 +9,10 @@ This roadmap records planned phases and dependencies. Items move only after thei
 - Windows, macOS and Linux X11 capture and input.
 - Local STT, TTS, VAD and push-to-talk components.
 - MCP server and native Hermes Agent plugin.
-- GitHub and local-wheel installers.
+- npm launcher, Homebrew tap and Scoop bucket, plus GitHub and local-wheel installers.
 
 ## Next: release and verification
 
-- Publish the npm launcher and verify its `npx localdive` installation path.
 - Verify the overlay, voice session and global hotkeys together on all three operating systems.
 - Add the recorded README demonstration with OS, model, hardware and edit details.
 - Publish clean-machine installation results and hardware-specific model measurements.

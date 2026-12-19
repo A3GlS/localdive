@@ -51,7 +51,7 @@ flowchart LR
 | `src/localdive/providers/` | Decision requests with logprobs, language and grounding requests, runtime discovery and Ollama model management |
 | `src/localdive/actions/` | Native application, pointer and keyboard input |
 | `src/localdive/safety/` | Risk policy, confirmation decisions and stop state |
-| `src/localdive/overlay/` | Qt pill, pointer layers and confirmation dialog |
+| `src/localdive/overlay/` | Qt bar (`Pill`), pointer layers and confirmation dialog |
 | `src/localdive/voice/` | Audio, push-to-talk, speech recognition and speech output |
 | `src/localdive/interfaces.py` | Shared data classes and protocols |
 | `src/localdive/events.py` | Thread-safe event subscriptions and delivery |
@@ -115,7 +115,7 @@ The voice model registry handles downloads, cache paths, required data files and
 
 ## Overlay and threading
 
-Qt runs on the main thread. Agent, audio and hotkey work runs on worker threads, with the event bus and Qt signals connecting them. The pill exposes status, transcript, mode selection, text input and Stop. A pointer layer per monitor draws rings, boxes, callouts and the ghost cursor, which glides to the target before an action lands there.
+Qt runs on the main thread. Agent, audio and hotkey work runs on worker threads, with the event bus and Qt signals connecting them. The bar exposes status, transcript, mode selection, text input and Stop. A pointer layer per monitor draws rings, boxes, callouts and the ghost cursor, which glides to the target before an action lands there.
 
 Windows uses display affinity to exclude overlay windows from captures. macOS uses window sharing settings through pyobjc. Linux hides the layer for the capture frame. The confirmation dialog accepts Enter or yes, denies Escape or no, and denies on timeout.
 
