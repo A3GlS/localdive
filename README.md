@@ -8,7 +8,7 @@
 <h1 align="center">Talk to your computer. It does the task.</h1>
 
 <p align="center">
-  <b>The fully local, free and open source alternative to OpenAI Skydive.</b><br>
+  <b>The #1 fully local, free and open source alternative to OpenAI Skydive.</b><br>
   localdive listens, answers, points and clicks with models that run on your own Mac, Windows or Linux machine.
 </p>
 
