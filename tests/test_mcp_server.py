@@ -278,6 +278,41 @@ def test_mcp_run_task_accepts_auto(monkeypatch: Any) -> None:
     assert len(prompts) == 1 and "What is open?" in prompts[0]
 
 
+def test_mcp_run_task_max_steps_defaults_to_config_and_explicit_value_wins(
+    monkeypatch: Any, tmp_path: Path
+) -> None:
+    calls: list[int] = []
+
+    def fake_run_task(goal: str, mode: str, max_steps: int) -> dict[str, Any]:
+        calls.append(max_steps)
+        return {"ok": True, "summary": "Routed"}
+
+    monkeypatch.setattr(api, "run_task", fake_run_task)
+    previous_runtime = api._runtime
+    monkeypatch.setattr(api, "_runtime", previous_runtime)
+    letter_runtime(tmp_path)
+    api._get_runtime().config["max_steps"] = 7
+    server = create_server()
+
+    async def scenario() -> None:
+        async with Client(server) as session:
+            tools = await session.list_tools()
+            run_task = next(tool for tool in tools.tools if tool.name == "run_task")
+            schema = run_task.input_schema["properties"]["max_steps"]
+            integer = next(
+                option for option in schema.get("anyOf", [schema]) if option["type"] == "integer"
+            )
+            assert integer["minimum"] == 1 and integer["maximum"] == 200
+
+            result = await session.call_tool("run_task", {"goal": "First"})
+            assert structured(result)["ok"]
+            result = await session.call_tool("run_task", {"goal": "Second", "max_steps": 3})
+            assert structured(result)["ok"]
+
+    asyncio.run(scenario())
+    assert calls == [7, 3]
+
+
 def test_mcp_run_task_confirmation_accept_decline_and_unavailable_default_mode(
     monkeypatch: Any,
 ) -> None:

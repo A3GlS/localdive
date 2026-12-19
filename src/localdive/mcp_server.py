@@ -188,7 +188,7 @@ def create_server(
         ctx: Context,
         goal: str,
         mode: Literal["do", "show", "auto"] = "do",
-        max_steps: int = 25,
+        max_steps: int | None = None,
     ) -> ConfirmationOutcome:
         # Confirmations arise mid-task, after Resolve has run, so run_task
         # asks once up front: approving covers the risky and low-confidence
@@ -394,13 +394,20 @@ def create_server(
             ),
         ] = "do",
         max_steps: Annotated[
-            int, Field(description="Stop after this many steps.", ge=1, le=200)
-        ] = 25,
+            int | None,
+            Field(
+                description="Stop after this many steps. Defaults to the configured max_steps.",
+                ge=1,
+                le=200,
+            ),
+        ] = None,
     ) -> dict[str, Any]:
         """Carry out a whole task on the desktop and check each result.
 
         Reports progress for every step. Cancel the request to stop it.
         """
+        if max_steps is None:
+            max_steps = int(api._get_runtime().config.get("max_steps", 25))
         return await use_desktop(ctx, lambda: api.run_task(goal, mode, max_steps), confirmation)
 
     @server.tool(annotations=_LOOK)
