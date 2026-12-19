@@ -185,6 +185,42 @@ def test_voice_doctor_marks_default_microphone(monkeypatch: pytest.MonkeyPatch) 
     assert "USB Mic" in latency_check.detail
 
 
+@pytest.mark.parametrize("sample", [0.0, 1e-12, -1e-12])
+def test_voice_doctor_detects_a_silent_capture(
+    monkeypatch: pytest.MonkeyPatch, sample: float
+) -> None:
+    import numpy as np
+
+    from localdive.voice import audio
+
+    samples = np.zeros((800, 1), dtype="float32")
+    samples[-1, 0] = sample
+    monkeypatch.setattr(cli.importlib.util, "find_spec", lambda name: object())
+    monkeypatch.setattr(
+        audio,
+        "list_devices",
+        lambda: [audio.Device(0, "Mic", 1, 0, 48_000, "Fake Audio", True)],
+    )
+    monkeypatch.setattr(audio, "resolve_device", lambda device, **kwargs: device)
+    monkeypatch.setattr(
+        audio,
+        "_portaudio",
+        lambda: SimpleNamespace(rec=lambda *args, **kwargs: samples, wait=lambda: None),
+    )
+
+    checks = list(cli._voice_checks({}))
+
+    capture = next(check for check in checks if check.name == "Audio latency")
+    assert capture.status == ("fix" if sample == 0 else "ok")
+    if sample == 0:
+        assert "silence" in capture.detail
+        assert "unmute" in capture.fix.lower()
+        assert "microphone" in capture.fix.lower()
+        assert "permission" in capture.fix.lower()
+    else:
+        assert capture.fix == ""
+
+
 def test_missing_optional_extras_link_the_source_install(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:

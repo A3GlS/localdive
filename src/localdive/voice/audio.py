@@ -35,6 +35,10 @@ class AudioError(RuntimeError):
     """Audio I/O is unavailable on this machine."""
 
 
+class SilentMicrophone(AudioError):
+    """A microphone capture contains only zero samples."""
+
+
 def _portaudio() -> ModuleType:
     try:
         import sounddevice
@@ -179,10 +183,12 @@ def measure_latency(device: int | str | None = None) -> float:
     resolved = resolve_device(device, kind="input")
     started = time.monotonic()
     try:
-        pa.rec(800, samplerate=SAMPLE_RATE, channels=1, dtype="float32", device=resolved)
+        samples = pa.rec(800, samplerate=SAMPLE_RATE, channels=1, dtype="float32", device=resolved)
         pa.wait()
     except Exception as exc:
         raise AudioError(f"audio is unavailable: {exc}") from exc
+    if not np.any(samples):
+        raise SilentMicrophone("The microphone recorded only silence.")
     return (time.monotonic() - started) * 1000.0
 
 

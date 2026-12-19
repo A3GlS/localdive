@@ -910,7 +910,7 @@ def _reply_voice_check(config: dict[str, Any]) -> Check:
 
 
 def _voice_checks(config: dict[str, Any]) -> Iterator[Check]:
-    from localdive.voice.setup import VoiceSetup, VoiceUnavailable
+    from localdive.voice.setup import VoiceSetup, VoiceUnavailable, microphone_unavailable
 
     try:
         missing = VoiceSetup(config).missing()
@@ -954,6 +954,14 @@ def _voice_checks(config: dict[str, Any]) -> Iterator[Check]:
                 else f"{latency:.1f} ms round trip"
             )
             yield Check("Audio latency", "ok", detail)
+    except audio.SilentMicrophone as error:
+        yield Check(
+            "Audio latency",
+            "fix",
+            str(error),
+            "Unmute the input and check microphone permissions. "
+            + str(microphone_unavailable("the capture is silent")),
+        )
     except audio.AudioError as error:
         yield Check(
             "Audio devices",
