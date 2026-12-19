@@ -81,6 +81,7 @@ The overlay must be running and able to draw on the target monitor.
 | Flag | Commands | Effect |
 |---|---|---|
 | `--show` | `do` | Use Show me mode |
+| `--max-steps N` | `do`, `run` | Override `max_steps` for this task only (1 to 200) |
 | `--dry-run` | `do`, `point` | Plan and draw actions without sending input |
 | `--yolo` | `do`, `point` | Skip risky-action confirmation for this invocation |
 | `--profile NAME` | `do`, `point` | Use `tiny`, `balanced`, `max` or `hermes` instead of the saved configuration |

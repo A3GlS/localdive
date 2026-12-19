@@ -276,10 +276,49 @@ def test_run_command_uses_auto_mode_and_help_lists_new_options(
     assert captured["mode"] == "auto"
     assert captured["max_steps"] == 25
     assert captured["config"]["decider"] == "custom:7b"
+    assert "--max-steps" in do_help_text
+    assert "--max-steps" in run_help_text
     assert "--planner" in do_help_text
     assert "--decider" in do_help_text
     assert "--decider" in run_help_text
     assert "Route a request" in run_help_text
+
+
+@pytest.mark.parametrize("command", ["do", "run"])
+@pytest.mark.parametrize("limit", [None, 1, 3, 200])
+def test_task_step_limit(command: str, limit: int | None, monkeypatch: pytest.MonkeyPatch) -> None:
+    runtime = SimpleNamespace(bus=EventBus(), overlay=None)
+    limits: list[int] = []
+
+    def run_task(goal: str, mode: str, max_steps: int) -> dict[str, Any]:
+        limits.append(max_steps)
+        return {"ok": True, "summary": "Finished"}
+
+    monkeypatch.setattr(cli, "load_config", lambda: {"max_steps": 17})
+    monkeypatch.setattr(api, "configure", lambda config: None)
+    monkeypatch.setattr(api, "_get_runtime", lambda: runtime)
+    monkeypatch.setattr(cli, "_attach_temporary_overlay", lambda current: None)
+    monkeypatch.setattr(api, "run_task", run_task)
+    args = [command, "Click Save"]
+    if limit is not None:
+        args.extend(["--max-steps", str(limit)])
+
+    result = CliRunner().invoke(cli.app, args)
+
+    assert result.exit_code == 0
+    assert limits == [17 if limit is None else limit]
+
+
+@pytest.mark.parametrize("command", ["do", "run"])
+@pytest.mark.parametrize("limit", ["0", "201"])
+def test_task_rejects_out_of_range_step_limit(
+    command: str, limit: str, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setattr(api, "configure", lambda config: pytest.fail("unexpected task"))
+    result = CliRunner().invoke(cli.app, [command, "Click Save", "--max-steps", limit])
+
+    assert result.exit_code == 2
+    assert "--max-steps" in unstyle(result.output)
 
 
 def test_no_command_runs_up(monkeypatch: pytest.MonkeyPatch) -> None:

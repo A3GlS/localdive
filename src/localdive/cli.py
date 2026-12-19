@@ -556,6 +556,9 @@ def _terminal_confirm(prompt: str) -> bool:
     return _ask_terminal(prompt)
 
 
+_MAX_STEPS = typer.Option(
+    None, "--max-steps", min=1, max=200, help="Override the configured step limit for this task."
+)
 _VERBOSE = typer.Option(
     False,
     "--verbose",
@@ -569,6 +572,7 @@ def _run_task(
     mode: str,
     config: dict[str, Any],
     *,
+    max_steps: int | None,
     verbose: bool,
     linger: bool,
 ) -> bool:
@@ -583,7 +587,9 @@ def _run_task(
     finished = False
     try:
         with _stop_on_interrupt(), api._with_task_confirmer(_terminal_confirm):
-            result = api.run_task(request, mode=mode, max_steps=int(config.get("max_steps", 25)))
+            if max_steps is None:
+                max_steps = int(config.get("max_steps", 25))
+            result = api.run_task(request, mode=mode, max_steps=max_steps)
         _exit_with_error(result)
         summary = str(result.get("summary") or "Done")
         if summary not in said:
@@ -617,6 +623,7 @@ def do(
     profile: str | None = typer.Option(None, "--profile", help="Use this model profile once."),
     planner: str | None = typer.Option(None, "--planner", help="Planner: decision or llm."),
     decider: str | None = typer.Option(None, "--decider", help="Catalog name or raw Ollama tag."),
+    max_steps: int | None = _MAX_STEPS,
     verbose: bool = _VERBOSE,
 ) -> None:
     """Carry out a task or guide you with live step logs."""
@@ -625,7 +632,9 @@ def do(
         if planner not in {"decision", "llm"}:
             raise typer.BadParameter("planner must be decision or llm")
         config["planner"] = planner
-    drawn = _run_task(task, "show" if show else "do", config, verbose=verbose, linger=show)
+    drawn = _run_task(
+        task, "show" if show else "do", config, max_steps=max_steps, verbose=verbose, linger=show
+    )
     if show and not drawn:
         typer.echo(HEADLESS_POINTER_HINT)
 
@@ -637,11 +646,12 @@ def run(
     yolo: bool = typer.Option(False, "--yolo", help="Do risky actions without asking."),
     profile: str | None = typer.Option(None, "--profile", help="Use this model profile once."),
     decider: str | None = typer.Option(None, "--decider", help="Catalog name or raw Ollama tag."),
+    max_steps: int | None = _MAX_STEPS,
     verbose: bool = _VERBOSE,
 ) -> None:
     """Route a request to act, show, answer, or ask."""
     config = _task_config(profile, decider, dry_run, yolo)
-    _run_task(request, "auto", config, verbose=verbose, linger=True)
+    _run_task(request, "auto", config, max_steps=max_steps, verbose=verbose, linger=True)
 
 
 @app.command()
