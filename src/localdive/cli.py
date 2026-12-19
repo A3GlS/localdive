@@ -27,6 +27,7 @@ from localdive.config import (
     redact_secrets,
     redact_text,
     resolve_decider,
+    resolve_voice,
     save_config,
 )
 from localdive.doctor import Check, prove, prove_models
@@ -879,6 +880,25 @@ def _overlay_check() -> Check:
     return Check("Overlay", "ok", "Qt starts")
 
 
+def _reply_voice_check(config: dict[str, Any]) -> Check:
+    resolved = resolve_voice(config)
+    language = resolved["language"] or "empty"
+    tts = config.get("tts") or {}
+    if tts.get("engine") == "voxcpm":
+        model = str(tts.get("model") or "").strip()
+        detail = f"language {language} uses VoxCPM" + (f" ({model})" if model else "")
+        return Check("Reply voice", "ok", detail)
+    model = resolved["tts"]
+    if resolved["language"] not in {"", "en"} and model == "tts-kokoro-en":
+        return Check(
+            "Reply voice",
+            "note",
+            f"language {language} falls back to the English voice {model}",
+            "Set reply.voice = false to keep replies as text.",
+        )
+    return Check("Reply voice", "ok", f"language {language} uses {model}")
+
+
 def _voice_checks(config: dict[str, Any]) -> Iterator[Check]:
     from localdive.voice.setup import VoiceSetup, VoiceUnavailable
 
@@ -894,6 +914,7 @@ def _voice_checks(config: dict[str, Any]) -> Iterator[Check]:
         f"Missing: {names}" if missing else "Downloaded",
         "Run 'localdive models pull voice'." if missing else "",
     )
+    yield _reply_voice_check(config)
     from localdive.voice import audio
 
     try:

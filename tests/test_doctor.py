@@ -299,11 +299,34 @@ def test_doctor_names_an_audio_problem(monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setattr(VoiceSetup, "missing", lambda self: [])
     monkeypatch.setattr(audio, "list_devices", fail)
 
-    models, devices = cli._voice_checks({})
+    models, reply_voice, devices = cli._voice_checks({})
 
     assert models.status == "ok"
+    assert reply_voice.name == "Reply voice"
     assert devices.status == "fix"
     assert "PulseAudio_Initialize failed" in devices.detail and "audio service" in devices.fix
+
+
+@pytest.mark.parametrize(
+    ("config", "status", "detail", "fix"),
+    [
+        ({"language": "zh"}, "note", "zh", "reply.voice = false"),
+        ({"language": "de"}, "ok", "tts-supertonic-3", ""),
+        ({}, "ok", "tts-kokoro-en", ""),
+        ({"language": "zh", "tts": {"engine": "voxcpm"}}, "ok", "VoxCPM", ""),
+    ],
+)
+def test_doctor_names_the_reply_voice(
+    config: dict[str, Any], status: str, detail: str, fix: str
+) -> None:
+    check = cli._reply_voice_check(config)
+
+    assert check.name == "Reply voice"
+    assert check.status == status
+    assert detail in check.detail
+    assert fix in check.fix
+    if config.get("language") == "zh" and status == "note":
+        assert "tts-kokoro-en" in check.detail
 
 
 @pytest.mark.skipif(sys.platform != "darwin", reason="needs macOS")
