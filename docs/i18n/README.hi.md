@@ -1,70 +1,55 @@
 <p align="center">
   <picture>
-    <source media="(prefers-color-scheme: dark)" srcset="../brand/png/localdive-banner-dark.png">
-    <img src="../brand/png/localdive-banner.png" alt="localdive: अपने कंप्यूटर से बात करें। यह सुनता है, जवाब देता है और काम पूरा करता है।" width="1280">
+    <source media="(prefers-color-scheme: dark)" srcset="../brand/svg/localdive-logo-on-dark.svg">
+    <img src="../brand/svg/localdive-logo-on-light.svg" alt="localdive" width="260">
   </picture>
 </p>
 
-<h1 align="center">localdive</h1>
+<h1 align="center">अपने कंप्यूटर से बात करें। यह काम पूरा करता है।</h1>
 
-<p align="center"><strong>OpenAI Skydive का पूरी तरह स्थानीय, मुफ़्त और ओपन सोर्स विकल्प।</strong></p>
-
-<p align="center">अपने कंप्यूटर से बात करें। आपकी मशीन पर चलने वाले स्थानीय मॉडल सुनते हैं, जवाब देते हैं और काम पूरा करते हैं।</p>
+<p align="center">
+  <b>OpenAI Skydive का पूरी तरह स्थानीय, मुफ़्त और ओपन सोर्स विकल्प।</b><br>
+  आपकी मशीन पर चलने वाले स्थानीय मॉडल सुनते हैं, जवाब देते हैं और काम पूरा करते हैं।
+</p>
 
 <!-- mcp-name: io.github.EschatiaLabs/localdive -->
+
 <p align="center">
-  <a href="https://github.com/EschatiaLabs/localdive/actions/workflows/ci.yml"><img src="https://github.com/EschatiaLabs/localdive/actions/workflows/ci.yml/badge.svg" alt="CI"></a>
-  <a href="https://www.apache.org/licenses/LICENSE-2.0"><img src="https://img.shields.io/badge/license-Apache--2.0-blue" alt="लाइसेंस"></a>
-  <img src="https://img.shields.io/badge/python-3.11%20%7C%203.12%20%7C%203.13-3776ab" alt="Python 3.11, 3.12 और 3.13">
-  <img src="https://img.shields.io/badge/platforms-macOS%20%7C%20Windows%20%7C%20Linux-176b58" alt="macOS, Windows और Linux">
-  <a href="https://www.npmjs.com/package/localdive"><img src="https://img.shields.io/npm/v/localdive?label=npm" alt="npm संस्करण"></a>
-  <a href="https://github.com/EschatiaLabs/localdive/stargazers"><img src="https://img.shields.io/github/stars/EschatiaLabs/localdive?style=flat" alt="स्टार"></a>
-  <a href="https://github.com/EschatiaLabs/localdive/discussions"><img src="https://img.shields.io/badge/GitHub-Discussions-blue" alt="चर्चाएँ"></a>
-  <a href="https://localdive.mertkayacs.com"><img src="https://img.shields.io/badge/site-localdive.mertkayacs.com-176b58" alt="वेबसाइट"></a>
+  <a href="https://www.npmjs.com/package/localdive"><img alt="npm संस्करण" src="https://img.shields.io/npm/v/localdive?style=flat-square&logo=npm&label=npm&color=176B58"></a>
+  <a href="../../LICENSE"><img alt="लाइसेंस" src="https://img.shields.io/badge/license-Apache--2.0-14231E?style=flat-square"></a>
+  <a href="https://github.com/EschatiaLabs/localdive/actions/workflows/ci.yml"><img alt="CI" src="https://img.shields.io/github/actions/workflow/status/EschatiaLabs/localdive/ci.yml?branch=main&style=flat-square&label=CI"></a>
+  <img alt="macOS, Windows और Linux" src="https://img.shields.io/badge/macOS%20%7C%20Windows%20%7C%20Linux-14231E?style=flat-square">
+  <img alt="Python 3.11, 3.12 और 3.13" src="https://img.shields.io/badge/python-3.11%20%7C%203.12%20%7C%203.13-14231E?style=flat-square">
+  <a href="https://github.com/EschatiaLabs/localdive"><img alt="स्टार" src="https://img.shields.io/github/stars/EschatiaLabs/localdive?style=flat-square&logo=github&color=8A6D3B"></a>
+  <a href="https://github.com/EschatiaLabs/localdive/discussions"><img alt="चर्चाएँ" src="https://img.shields.io/badge/Discussions-14231E?style=flat-square"></a>
 </p>
 
 <p align="center">
-  <a href="../../README.md">English</a>&nbsp;&nbsp;
-  <a href="README.tr.md">Türkçe</a>&nbsp;&nbsp;
-  <a href="README.de.md">Deutsch</a>&nbsp;&nbsp;
-  <a href="README.es.md">Español</a>&nbsp;&nbsp;
-  <a href="README.fr.md">Français</a>&nbsp;&nbsp;
-  <a href="README.pt-BR.md">Português (Brasil)</a>&nbsp;&nbsp;
-  <a href="README.ar.md">العربية</a>&nbsp;&nbsp;
-  <a href="README.sw.md">Kiswahili</a>&nbsp;&nbsp;
-  <a href="README.hi.md"><strong>हिन्दी</strong></a>&nbsp;&nbsp;
-  <a href="README.bn.md">বাংলা</a>&nbsp;&nbsp;
-  <a href="README.zh-CN.md">简体中文</a>&nbsp;&nbsp;
-  <a href="README.ja.md">日本語</a>&nbsp;&nbsp;
-  <a href="README.ko.md">한국어</a>&nbsp;&nbsp;
-  <a href="README.md"><strong>सभी भाषाएँ</strong></a>
+  <a href="#तुरंत-शुरू-करें"><img alt="Install" src="https://img.shields.io/badge/Install-176B58?style=for-the-badge&logo=data%3Aimage%2Fsvg%2Bxml%3Bbase64%2CPHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHZpZXdCb3g9IjAgMCAyNCAyNCIgd2lkdGg9IjI0IiBoZWlnaHQ9IjI0Ij48ZyBmaWxsPSJub25lIiBzdHJva2U9IiNmZmZmZmYiIHN0cm9rZS1saW5lY2FwPSJyb3VuZCIgc3Ryb2tlLWxpbmVqb2luPSJyb3VuZCIgc3Ryb2tlLXdpZHRoPSIyIj48cGF0aCBkPSJNMTIgMjJWMTIiLz48cGF0aCBkPSJtMTYgMTcgMiAyIDQtNCIvPjxwYXRoIGQ9Ik0yMSAxMS4xMjdWOGEyIDIgMCAwIDAtMS0xLjczbC03LTRhMiAyIDAgMCAwLTIgMGwtNyA0QTIgMiAwIDAgMCAzIDh2OGEyIDIgMCAwIDAgMSAxLjcyOWw3IDRhMiAyIDAgMCAwIDIgLjAwMWwxLjMyLS43NTMiLz48cGF0aCBkPSJNMy4yOSA3IDEyIDEybDguNzEtNSIvPjxwYXRoIGQ9Im03LjUgNC4yNyA4Ljk5NyA1LjE0OCIvPjwvZz48L3N2Zz4%3D&logoColor=white"></a>
+  <a href="https://localdive.mertkayacs.com/?utm_source=github&utm_medium=readme&utm_campaign=localdive-repo&utm_content=demo-badge-hi#demo-title"><img alt="Demo" src="https://img.shields.io/badge/Demo-176B58?style=for-the-badge&logo=data%3Aimage%2Fsvg%2Bxml%3Bbase64%2CPHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHZpZXdCb3g9IjAgMCAyNCAyNCIgd2lkdGg9IjI0IiBoZWlnaHQ9IjI0Ij48cGF0aCBmaWxsPSJub25lIiBzdHJva2U9IiNmZmZmZmYiIHN0cm9rZS1saW5lY2FwPSJyb3VuZCIgc3Ryb2tlLWxpbmVqb2luPSJyb3VuZCIgc3Ryb2tlLXdpZHRoPSIyIiBkPSJNNSA1YTIgMiAwIDAgMSAzLjAwOC0xLjcyOGwxMS45OTcgNi45OThhMiAyIDAgMCAxIC4wMDMgMy40NThsLTEyIDdBMiAyIDAgMCAxIDUgMTl6Ii8%2BPC9zdmc%2B&logoColor=white"></a>
+  <a href="#दस्तावेज़"><img alt="Docs" src="https://img.shields.io/badge/Docs-14231E?style=for-the-badge&logo=data%3Aimage%2Fsvg%2Bxml%3Bbase64%2CPHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHZpZXdCb3g9IjAgMCAyNCAyNCIgd2lkdGg9IjI0IiBoZWlnaHQ9IjI0Ij48cGF0aCBmaWxsPSJub25lIiBzdHJva2U9IiNmZmZmZmYiIHN0cm9rZS1saW5lY2FwPSJyb3VuZCIgc3Ryb2tlLWxpbmVqb2luPSJyb3VuZCIgc3Ryb2tlLXdpZHRoPSIyIiBkPSJNMTIgNXYxNm04LjAwMS0yQTIgMiAwIDAgMCAyMiAxN1Y1YTIgMiAwIDAgMC0xLjk5OS0yTDE2IDMuMDAyQTUgNSAwIDAgMCAxMiA1YTUgNSAwIDAgMC00LTJINGEyIDIgMCAwIDAtMiAydjEyYTIgMiAwIDAgMCAxLjk5OSAySDhhNSA1IDAgMCAxIDQgMmE1IDUgMCAwIDEgNC0yeiIvPjwvc3ZnPg%3D%3D&logoColor=white"></a>
+  <a href="https://localdive.mertkayacs.com/?utm_source=github&utm_medium=readme&utm_campaign=localdive-repo&utm_content=website-badge-hi"><img alt="Website" src="https://img.shields.io/badge/Website-14231E?style=for-the-badge&logo=data%3Aimage%2Fsvg%2Bxml%3Bbase64%2CPHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHZpZXdCb3g9IjAgMCAyNCAyNCIgd2lkdGg9IjI0IiBoZWlnaHQ9IjI0Ij48ZyBmaWxsPSJub25lIiBzdHJva2U9IiNmZmZmZmYiIHN0cm9rZS1saW5lY2FwPSJyb3VuZCIgc3Ryb2tlLWxpbmVqb2luPSJyb3VuZCIgc3Ryb2tlLXdpZHRoPSIyIj48Y2lyY2xlIGN4PSIxMiIgY3k9IjEyIiByPSIxMCIvPjxwYXRoIGQ9Ik0xMiAyYTE0LjUgMTQuNSAwIDAgMCAwIDIwYTE0LjUgMTQuNSAwIDAgMCAwLTIwTTIgMTJoMjAiLz48L2c%2BPC9zdmc%2B&logoColor=white"></a>
+  <a href="https://www.npmjs.com/package/localdive"><img alt="npm" src="https://img.shields.io/badge/npm-14231E?style=for-the-badge&logo=data%3Aimage%2Fsvg%2Bxml%3Bbase64%2CPHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHZpZXdCb3g9IjAgMCAyNCAyNCIgd2lkdGg9IjI0IiBoZWlnaHQ9IjI0Ij48ZyBmaWxsPSJub25lIiBzdHJva2U9IiNmZmZmZmYiIHN0cm9rZS1saW5lY2FwPSJyb3VuZCIgc3Ryb2tlLWxpbmVqb2luPSJyb3VuZCIgc3Ryb2tlLXdpZHRoPSIyIj48cGF0aCBkPSJNMTEgMjEuNzNhMiAyIDAgMCAwIDIgMGw3LTRBMiAyIDAgMCAwIDIxIDE2VjhhMiAyIDAgMCAwLTEtMS43M2wtNy00YTIgMiAwIDAgMC0yIDBsLTcgNEEyIDIgMCAwIDAgMyA4djhhMiAyIDAgMCAwIDEgMS43M3oiLz48cGF0aCBkPSJNMTIgMjJWMTIiLz48cG9seWxpbmUgcG9pbnRzPSIzLjI5IDcgMTIgMTIgMjAuNzEgNyIvPjxwYXRoIGQ9Im03LjUgNC4yNyA5IDUuMTUiLz48L2c%2BPC9zdmc%2B&logoColor=white"></a>
+  <a href="https://registry.modelcontextprotocol.io/?q=io.github.EschatiaLabs/localdive"><img alt="MCP Registry" src="https://img.shields.io/badge/MCP%20Registry-14231E?style=for-the-badge&logo=data%3Aimage%2Fsvg%2Bxml%3Bbase64%2CPHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHZpZXdCb3g9IjAgMCAyNCAyNCIgd2lkdGg9IjI0IiBoZWlnaHQ9IjI0Ij48ZyBmaWxsPSJub25lIiBzdHJva2U9IiNmZmZmZmYiIHN0cm9rZS1saW5lY2FwPSJyb3VuZCIgc3Ryb2tlLWxpbmVqb2luPSJyb3VuZCIgc3Ryb2tlLXdpZHRoPSIyIj48cmVjdCB3aWR0aD0iMjAiIGhlaWdodD0iOCIgeD0iMiIgeT0iMiIgcng9IjIiIHJ5PSIyIi8%2BPHJlY3Qgd2lkdGg9IjIwIiBoZWlnaHQ9IjgiIHg9IjIiIHk9IjE0IiByeD0iMiIgcnk9IjIiLz48cGF0aCBkPSJNNiA2aC4wMU02IDE4aC4wMSIvPjwvZz48L3N2Zz4%3D&logoColor=white"></a>
 </p>
-
-<p align="center"><sub>Translated from English. Corrections welcome.</sub></p>
-
-<p align="center">
-  <a href="#तुरंत-शुरू-करें">इंस्टॉल</a>&nbsp;&nbsp;
-  <a href="#demo">डेमो</a>&nbsp;&nbsp;
-  <a href="../duplex.md">डुप्लेक्स वॉइस</a>&nbsp;&nbsp;
-  <a href="#यह-कैसे-काम-करता-है">यह कैसे काम करता है</a>&nbsp;&nbsp;
-  <a href="#मॉडल">मॉडल</a>&nbsp;&nbsp;
-  <a href="../modes.md">मोड</a>&nbsp;&nbsp;
-  <a href="#अक्सर-पूछे-जाने-वाले-सवाल">FAQ</a>&nbsp;&nbsp;
-  <a href="../../CONTRIBUTING.md">योगदान</a>
-</p>
-
-> हमारा साथ देना चाहते हैं? प्रायोजन से जुड़ी पूछताछ के लिए: **[founders@eschatialabs.com](mailto:founders@eschatialabs.com?subject=Sponsorship%20inquiry%3A%20localdive)**। हम GPU प्रायोजन भी स्वीकार करते हैं।
 
 <a id="demo"></a>
 
-## डेमो
-
 <p align="center">
-  <a href="https://localdive.mertkayacs.com/">
+  <a href="https://localdive.mertkayacs.com/media/localdive-demo-v5-en.mp4">
     <img src="https://raw.githubusercontent.com/EschatiaLabs/localdive/media/demo/v5/hi.webp" alt="localdive के असली इंटरफ़ेस में जवाब रोकने, थीम बदलने, अनुरोध टाइप करने और म्यूट करने का डेमो" width="1200">
   </a>
 </p>
-<p align="center"><sub>असली इंटरफ़ेस, पहले से तय सत्र। <a href="https://localdive.mertkayacs.com/">वर्णन वाला डेमो देखें।</a></sub></p>
+<p align="center"><sub>असली इंटरफ़ेस, पहले से तय सत्र।</sub><br><b><a href="https://localdive.mertkayacs.com/media/localdive-demo-v5-en.mp4">वर्णन वाला डेमो देखें (अंग्रेज़ी में)</a></b></p>
+
+<a id="contributors"></a>
+<p align="center"><a href="https://github.com/EschatiaLabs/localdive/graphs/contributors"><img src="https://contrib.rocks/image?repo=EschatiaLabs/localdive" alt="योगदानकर्ता"></a></p>
+
+<p align="center"><sub>
+<a href="../../README.md">English</a>&nbsp;·&nbsp;<a href="README.tr.md">Türkçe</a>&nbsp;·&nbsp;<a href="README.de.md">Deutsch</a>&nbsp;·&nbsp;<a href="README.es.md">Español</a>&nbsp;·&nbsp;<a href="README.fr.md">Français</a>&nbsp;·&nbsp;<a href="README.pt-BR.md">Português (Brasil)</a>&nbsp;·&nbsp;<a href="README.ar.md">العربية</a>&nbsp;·&nbsp;<a href="README.sw.md">Kiswahili</a>&nbsp;·&nbsp;<a href="README.hi.md"><strong>हिन्दी</strong></a>&nbsp;·&nbsp;<a href="README.bn.md">বাংলা</a>&nbsp;·&nbsp;<a href="README.zh-CN.md">简体中文</a>&nbsp;·&nbsp;<a href="README.ja.md">日本語</a>&nbsp;·&nbsp;<a href="README.ko.md">한국어</a>&nbsp;·&nbsp;<a href="README.md"><strong>सभी भाषाएँ</strong></a>
+</sub></p>
+
+> हमारा साथ देना चाहते हैं? प्रायोजन से जुड़ी पूछताछ के लिए: **[founders@eschatialabs.com](mailto:founders@eschatialabs.com?subject=Sponsorship%20inquiry%3A%20localdive)**। हम GPU प्रायोजन भी स्वीकार करते हैं।
 
 ## तुरंत शुरू करें
 
@@ -448,10 +433,6 @@ X11 पूरी तरह समर्थित है। Wayland पर X11 �
 ## स्टार इतिहास
 
 [![स्टार इतिहास चार्ट](https://api.star-history.com/svg?repos=EschatiaLabs/localdive&type=Date)](https://star-history.com/#EschatiaLabs/localdive&Date)
-
-## योगदानकर्ता
-
-[![योगदानकर्ता](https://contrib.rocks/image?repo=EschatiaLabs/localdive)](https://github.com/EschatiaLabs/localdive/graphs/contributors)
 
 अगर localdive उपयोगी है, तो रिपॉज़िटरी को बाद में खोजने और दूसरों तक पहुँचाने के लिए स्टार दें।
 

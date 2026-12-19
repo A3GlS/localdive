@@ -1,0 +1,173 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <style>
+    @font-face {
+      font-family: Archivo;
+      src: url("https://raw.githubusercontent.com/google/fonts/main/ofl/archivo/Archivo%5Bwdth,wght%5D.ttf") format("truetype");
+      font-weight: 100 900;
+      font-stretch: 62% 125%;
+    }
+    :root {
+      --canvas: #FFFFFF;
+      --panel-fill: #F2F5F0;
+      --panel-border: #14231E;
+      --panel-border-opacity: 0.14;
+      --node-fill: #FFFFFF;
+      --node-border: #14231E;
+      --node-border-opacity: 0.55;
+      --title-text: #14231E;
+      --detail-text: #14231E;
+      --detail-text-opacity: 0.68;
+      --accent: #176B58;
+      --decision-fill: #176B58;
+      --decision-fill-opacity: 0.07;
+      --side-border: #14231E;
+      --side-border-opacity: 0.4;
+    }
+    @media (prefers-color-scheme: dark) {
+      :root {
+        --canvas: #0D1117;
+        --panel-fill: #131B18;
+        --panel-border: #EDF3EE;
+        --panel-border-opacity: 0.14;
+        --node-fill: #0D1117;
+        --node-border: #EDF3EE;
+        --node-border-opacity: 0.5;
+        --title-text: #EDF3EE;
+        --detail-text: #EDF3EE;
+        --detail-text-opacity: 0.7;
+        --accent: #74C3A8;
+        --decision-fill: #74C3A8;
+        --decision-fill-opacity: 0.10;
+        --side-border: #EDF3EE;
+        --side-border-opacity: 0.4;
+      }
+    }
+    * {
+      font-family: Archivo, sans-serif;
+    }
+    html, body {
+      margin: 0;
+      padding: 0;
+      background: var(--canvas);
+    }
+    svg {
+      display: block;
+      background: var(--canvas);
+    }
+  </style>
+</head>
+<body>
+<svg width="680" height="564" viewBox="0 0 680 564" xmlns="http://www.w3.org/2000/svg">
+  <!-- Canvas background -->
+  <rect x="0" y="0" width="680" height="564" fill="var(--canvas)"/>
+
+  <!-- Panel -->
+  <rect x="10" y="10" width="660" height="544" rx="16"
+        fill="var(--panel-fill)"
+        stroke="var(--panel-border)"
+        stroke-width="1.5"
+        stroke-opacity="var(--panel-border-opacity)"/>
+
+  <!-- Panel label -->
+  <text x="30" y="46" font-size="15" font-weight="600" font-stretch="112%"
+        fill="var(--title-text)" opacity="0.75">Runs on your computer</text>
+
+  <!-- Main nodes -->
+  <!-- Node 1: You speak or type -->
+  <rect x="160" y="70" width="300" height="84" rx="12"
+        fill="var(--node-fill)"
+        stroke="var(--node-border)"
+        stroke-width="1.5"
+        stroke-opacity="var(--node-border-opacity)"/>
+  <text x="310" y="106" font-size="24" font-weight="600" font-stretch="112%"
+        fill="var(--title-text)" text-anchor="middle">You speak or type</text>
+  <text x="310" y="134" font-size="16" font-weight="400" font-stretch="100%"
+        fill="var(--detail-text)" opacity="var(--detail-text-opacity)" text-anchor="middle">voice is optional</text>
+
+  <!-- Node 2: Reads the screen -->
+  <rect x="160" y="190" width="300" height="84" rx="12"
+        fill="var(--node-fill)"
+        stroke="var(--node-border)"
+        stroke-width="1.5"
+        stroke-opacity="var(--node-border-opacity)"/>
+  <text x="310" y="226" font-size="24" font-weight="600" font-stretch="112%"
+        fill="var(--title-text)" text-anchor="middle">Reads the screen</text>
+  <text x="310" y="254" font-size="16" font-weight="400" font-stretch="100%"
+        fill="var(--detail-text)" opacity="var(--detail-text-opacity)" text-anchor="middle">screenshot and accessibility tree</text>
+
+  <!-- Node 3: Picks an action (decision node) -->
+  <rect x="160" y="310" width="300" height="104" rx="12"
+        fill="var(--decision-fill)"
+        fill-opacity="var(--decision-fill-opacity)"
+        stroke="var(--accent)"
+        stroke-width="2"/>
+  <text x="310" y="346" font-size="24" font-weight="600" font-stretch="112%"
+        fill="var(--title-text)" text-anchor="middle">Picks an action</text>
+  <text x="310" y="374" font-size="16" font-weight="400" font-stretch="100%"
+        fill="var(--detail-text)" opacity="var(--detail-text-opacity)" text-anchor="middle">decision model, one forward pass</text>
+  <text x="310" y="398" font-size="16" font-weight="400" font-stretch="100%"
+        fill="var(--detail-text)" opacity="var(--detail-text-opacity)" text-anchor="middle">asks you when it is unsure</text>
+
+  <!-- Node 4: Points or clicks -->
+  <rect x="160" y="450" width="300" height="84" rx="12"
+        fill="var(--node-fill)"
+        stroke="var(--node-border)"
+        stroke-width="1.5"
+        stroke-opacity="var(--node-border-opacity)"/>
+  <text x="310" y="486" font-size="24" font-weight="600" font-stretch="112%"
+        fill="var(--title-text)" text-anchor="middle">Points or clicks</text>
+  <text x="310" y="514" font-size="16" font-weight="400" font-stretch="100%"
+        fill="var(--detail-text)" opacity="var(--detail-text-opacity)" text-anchor="middle">Deixis, or the element box</text>
+
+  <!-- Down arrows -->
+  <!-- Arrow 1: from node 1 (y=154) to node 2 (y=190) -->
+  <path d="M 310 154 L 310 181" stroke="var(--accent)" stroke-width="1.5" fill="none"/>
+  <polygon points="301,181 319,181 310,190" fill="var(--accent)"/>
+
+  <!-- Arrow 2: from node 2 (y=274) to node 3 (y=310) -->
+  <path d="M 310 274 L 310 301" stroke="var(--accent)" stroke-width="1.5" fill="none"/>
+  <polygon points="301,301 319,301 310,310" fill="var(--accent)"/>
+
+  <!-- Arrow 3: from node 3 (y=414) to node 4 (y=450) -->
+  <path d="M 310 414 L 310 441" stroke="var(--accent)" stroke-width="1.5" fill="none"/>
+  <polygon points="301,441 319,441 310,450" fill="var(--accent)"/>
+
+  <!-- Side node: Language model -->
+  <rect x="480" y="310" width="170" height="104" rx="12"
+        fill="none"
+        stroke="var(--side-border)"
+        stroke-width="1.5"
+        stroke-opacity="var(--side-border-opacity)"
+        stroke-dasharray="6 4"/>
+  <text x="565" y="334" font-size="18" font-weight="600" font-stretch="100%"
+        fill="var(--title-text)" text-anchor="middle">Language model</text>
+  <text x="565" y="356" font-size="15" font-weight="400" font-stretch="100%"
+        fill="var(--detail-text)" opacity="var(--detail-text-opacity)" text-anchor="middle">optional</text>
+  <text x="565" y="377" font-size="15" font-weight="400" font-stretch="100%"
+        fill="var(--detail-text)" opacity="var(--detail-text-opacity)" text-anchor="middle">writes replies and</text>
+  <text x="565" y="398" font-size="15" font-weight="400" font-stretch="100%"
+        fill="var(--detail-text)" opacity="var(--detail-text-opacity)" text-anchor="middle">text to type</text>
+
+  <!-- Link from decision node to side node -->
+  <path d="M 460 362 L 480 362"
+        stroke="var(--side-border)"
+        stroke-width="1.5"
+        stroke-opacity="var(--side-border-opacity)"
+        stroke-dasharray="6 4"
+        fill="none"/>
+
+  <!-- Loop arrow -->
+  <path d="M 160 492 H 140 Q 130 492 130 482 V 242 Q 130 232 140 232 H 151"
+        stroke="var(--accent)" stroke-width="1.5" fill="none"/>
+  <!-- Arrowhead at (160,232) pointing right -->
+  <polygon points="151,223 160,232 151,241" fill="var(--accent)"/>
+
+  <!-- Loop label -->
+  <text x="120" y="367" font-size="15" font-weight="400" font-stretch="100%"
+        fill="var(--detail-text)" opacity="var(--detail-text-opacity)" text-anchor="end">next action</text>
+</svg>
+</body>
+</html>
