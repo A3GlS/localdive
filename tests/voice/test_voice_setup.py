@@ -187,3 +187,200 @@ def test_hear_returns_the_first_sentence(
     monkeypatch.setattr(voice, "listener", listener)
     assert voice.hear(0.3) == text
     assert made[0].closed
+
+
+@pytest.mark.parametrize(
+    ("config", "expected_stt", "expected_tts", "expected_lang"),
+    [
+        ({}, "stt-moonshine-tiny-en", "tts-kokoro-en", ""),
+        ({"language": "en-US"}, "stt-moonshine-tiny-en", "tts-kokoro-en", "en"),
+        (
+            {"language": "de", "profile": "balanced"},
+            "stt-parakeet-tdt-0.6b-v3",
+            "tts-supertonic-3",
+            "de",
+        ),
+        ({"language": "de-DE", "profile": "tiny"}, "stt-whisper-tiny", "tts-supertonic-3", "de"),
+        ({"language": "tr", "profile": "balanced"}, "stt-whisper-base", "tts-supertonic-3", "tr"),
+        ({"language": "zh-CN", "profile": "balanced"}, "stt-sense-voice", "tts-kokoro-en", "zh"),
+        (
+            {"language": "auto", "profile": "balanced"},
+            "stt-parakeet-tdt-0.6b-v3",
+            "tts-kokoro-en",
+            "auto",
+        ),
+        (
+            {"language": "de", "listen": {"model": "light"}, "reply": {"model": "multilingual"}},
+            "stt-whisper-tiny",
+            "tts-supertonic-3",
+            "de",
+        ),
+        (
+            {"language": "tr", "listen": {"model": "accurate"}},
+            "stt-whisper-base",
+            "tts-supertonic-3",
+            "tr",
+        ),
+    ],
+)
+def test_language_config_selects_matching_multilingual_voice_models(
+    installed: set[str],
+    config: dict[str, Any],
+    expected_stt: str,
+    expected_tts: str,
+    expected_lang: str,
+) -> None:
+    from localdive.config import resolve_voice
+
+    resolved = resolve_voice(config)
+    assert resolved == {"language": expected_lang, "stt": expected_stt, "tts": expected_tts}
+
+    installed.update({"vad-silero", "lexicon-en-us", "tn-en"})
+    assert [info.key for info in VoiceSetup(config).missing()] == [expected_stt, expected_tts]
+
+
+def test_speaker_and_recognizer_forward_resolved_language(
+    installed: set[str], monkeypatch: pytest.MonkeyPatch
+) -> None:
+    installed.update({"stt-parakeet-tdt-0.6b-v3", "vad-silero", "tts-supertonic-3"})
+    tts_calls: list[dict[str, Any]] = []
+    stt_calls: list[dict[str, Any]] = []
+
+    def make_tts(settings: dict[str, Any], **options: Any) -> object:
+        tts_calls.append({"settings": settings, **options})
+        return object()
+
+    def load_stt(key: str, **options: Any) -> object:
+        stt_calls.append({"key": key, **options})
+        return object()
+
+    fake_modules(monkeypatch, make_tts=make_tts)
+    monkeypatch.setitem(sys.modules, "localdive.voice.stt", SimpleNamespace(load_stt=load_stt))
+    monkeypatch.setitem(
+        sys.modules, "localdive.voice.vad", SimpleNamespace(SpeechDetector=lambda _path: object())
+    )
+    monkeypatch.setattr(models, "ensure_model", lambda key, **_: key)
+
+    voice = VoiceSetup({"language": "de", "profile": "balanced", "reply": {"voice_name": "M1"}})
+    voice.speaker()
+    voice._load_recognizer()
+
+    assert tts_calls[0]["key"] == "tts-supertonic-3"
+    assert tts_calls[0]["voice"] == "M1"
+    assert tts_calls[0]["language"] == "de"
+    assert "num_threads" not in tts_calls[0]
+    assert stt_calls[0]["key"] == "stt-parakeet-tdt-0.6b-v3"
+    assert stt_calls[0]["language"] == "de"
+    assert "num_threads" not in stt_calls[0]
+
+
+def test_default_english_path_keeps_single_thread(
+    installed: set[str], monkeypatch: pytest.MonkeyPatch
+) -> None:
+    installed.update(ALL)
+    tts_calls: list[dict[str, Any]] = []
+    stt_calls: list[dict[str, Any]] = []
+
+    fake_modules(monkeypatch, make_tts=lambda settings, **opts: tts_calls.append(opts) or object())
+    monkeypatch.setitem(
+        sys.modules,
+        "localdive.voice.stt",
+        SimpleNamespace(load_stt=lambda key, **opts: stt_calls.append(opts) or object()),
+    )
+    monkeypatch.setitem(
+        sys.modules,
+        "localdive.voice.vad",
+        SimpleNamespace(SpeechDetector=lambda _path: object()),
+    )
+    monkeypatch.setattr(models, "ensure_model", lambda key, **_: key)
+
+    for cfg in ({}, {"language": "en"}):
+        voice = VoiceSetup(cfg)
+        voice.speaker()
+        voice._load_recognizer()
+    assert all(call.get("num_threads", 1) == 1 for call in tts_calls)
+    assert all(call.get("num_threads", 1) == 1 for call in stt_calls)
+
+
+@pytest.mark.parametrize(
+    ("config", "expected_stt"),
+    [
+        ({"language": "zz", "profile": "tiny"}, "stt-whisper-tiny"),
+        ({"language": "zz", "profile": "balanced"}, "stt-whisper-base"),
+        ({"language": "zz", "listen": {"model": "light"}}, "stt-whisper-tiny"),
+        ({"language": "zz", "listen": {"model": "accurate"}}, "stt-whisper-base"),
+    ],
+)
+def test_bad_language_code_falls_back_to_whisper_autodetect(
+    monkeypatch: pytest.MonkeyPatch,
+    tmp_path: Any,
+    config: dict[str, Any],
+    expected_stt: str,
+) -> None:
+    """An unsupported language code must not reach sherpa-onnx Whisper raw (would exit -1)."""
+    from localdive.config import resolve_voice
+    from localdive.voice import stt as voice_stt
+
+    resolved = resolve_voice(config)
+    assert resolved["stt"] == expected_stt
+    assert resolved["tts"] == models.DEFAULT_TTS
+
+    for name in ("encoder.int8.onnx", "decoder.int8.onnx", "tokens.txt"):
+        (tmp_path / name).write_bytes(b"x")
+    captured: dict[str, Any] = {}
+
+    class FakeOfflineRecognizer:
+        @classmethod
+        def from_whisper(cls, **kwargs: Any) -> object:
+            captured.update(kwargs)
+            return object()
+
+    monkeypatch.setattr(
+        voice_stt,
+        "sherpa_onnx",
+        SimpleNamespace(OfflineRecognizer=FakeOfflineRecognizer),
+    )
+    voice_stt.build_recognizer(models.get(resolved["stt"]), tmp_path, language=resolved["language"])
+    assert captured["language"] == ""
+
+
+def test_models_toml_voice_presets_match_code_fallbacks_and_drive_resolve_voice(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """Catch drift between models.toml [voice.*] tables and config.py / voice/models.py defaults."""
+    from importlib.resources import files
+
+    import tomllib
+
+    from localdive import config as config_mod
+
+    with files("localdive").joinpath("models.toml").open("rb") as handle:
+        toml_data = tomllib.load(handle)
+
+    voice_table = toml_data["voice"]
+    assert voice_table["stt"]["light"]["model"] == models.DEFAULT_STT_MULTILINGUAL_LIGHT
+    assert voice_table["stt"]["accurate"]["model"] == models.DEFAULT_STT_MULTILINGUAL_ACCURATE
+    assert voice_table["stt"]["accurate"]["fallback"] == models.DEFAULT_STT_MULTILINGUAL_FALLBACK
+    assert voice_table["tts"]["multilingual"]["model"] == models.DEFAULT_TTS_MULTILINGUAL
+
+    # Also verify resolve_voice actually reads available_voice_presets() from TOML.
+    monkeypatch.setattr(
+        config_mod,
+        "available_voice_presets",
+        lambda: {
+            "stt": {
+                "light": {"model": "stt-whisper-base"},
+                "accurate": {
+                    "model": "stt-parakeet-tdt-0.6b-v3",
+                    "fallback": "stt-whisper-tiny",
+                },
+            },
+            "tts": {"multilingual": {"model": "tts-supertonic-3"}},
+        },
+    )
+    assert config_mod.resolve_voice({"language": "de", "profile": "tiny"})["stt"] == (
+        "stt-whisper-base"
+    )
+    assert config_mod.resolve_voice({"language": "tr", "profile": "balanced"})["stt"] == (
+        "stt-whisper-tiny"
+    )

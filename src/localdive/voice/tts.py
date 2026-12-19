@@ -28,6 +28,12 @@ KOKORO_V0_19_VOICES = (
 )
 """Speaker ids of the Kokoro v0.19 voices.bin file, in file order."""
 
+SUPERTONIC_VOICES = ("F1", "F2", "F3", "F4", "F5", "M1", "M2", "M3", "M4", "M5")
+"""Speaker ids of the Supertonic voice.bin file, sorted by style JSON name."""
+
+SUPERTONIC_STEPS = 5
+"""Default diffusion steps for Supertonic synthesis."""
+
 _STOP, _CONTINUE = 0, 1
 """What the generate() callback of sherpa-onnx 2.x returns."""
 
@@ -54,6 +60,8 @@ def voice_sid(model_dir: Path, engine: str, voice: str | None, default: int) -> 
         return default
     if engine == "kokoro" and voice in KOKORO_V0_19_VOICES:
         return KOKORO_V0_19_VOICES.index(voice)
+    if engine == "supertonic" and voice.upper() in SUPERTONIC_VOICES:
+        return SUPERTONIC_VOICES.index(voice.upper())
     names = sorted(p.stem for p in (model_dir / "voices").glob("*.bin"))
     if voice in names:
         return names.index(voice)
@@ -69,8 +77,8 @@ def build_tts(
     num_threads: int = 1,
 ) -> object:
     """Create the sherpa-onnx synthesizer for a registry entry."""
-    tokens = _pick(model_dir, "tokens.txt")
     if info.engine == "kokoro":
+        tokens = _pick(model_dir, "tokens.txt")
         voices = model_dir / "voices.bin"
         if not voices.is_file():
             voices = model_dir / "voices"
@@ -86,11 +94,32 @@ def build_tts(
             debug=False,
         )
     elif info.engine == "vits":
+        tokens = _pick(model_dir, "tokens.txt")
         model_config = sherpa_onnx.OfflineTtsModelConfig(
             vits=sherpa_onnx.OfflineTtsVitsModelConfig(
                 model=str(_pick(model_dir, "*.onnx")),
                 tokens=str(tokens),
                 lexicon=_or_empty(lexicon),
+            ),
+            num_threads=num_threads,
+            provider="cpu",
+            debug=False,
+        )
+    elif info.engine == "supertonic":
+        supertonic_cls = getattr(sherpa_onnx, "OfflineTtsSupertonicModelConfig", None)
+        if supertonic_cls is None:
+            raise TTSError(
+                f"{info.key} needs sherpa-onnx 2.0 or newer, run pip install -U sherpa-onnx"
+            )
+        model_config = sherpa_onnx.OfflineTtsModelConfig(
+            supertonic=supertonic_cls(
+                duration_predictor=str(_pick(model_dir, "duration_predictor*.onnx")),
+                text_encoder=str(_pick(model_dir, "text_encoder*.onnx")),
+                vector_estimator=str(_pick(model_dir, "vector_estimator*.onnx")),
+                vocoder=str(_pick(model_dir, "vocoder*.onnx")),
+                tts_json=str(_pick(model_dir, "tts.json")),
+                unicode_indexer=str(_pick(model_dir, "unicode_indexer.bin")),
+                voice_style=str(_pick(model_dir, "voice.bin")),
             ),
             num_threads=num_threads,
             provider="cpu",
@@ -171,18 +200,38 @@ class SherpaTTS(Speaker):
     """Speaks with a sherpa-onnx model."""
 
     def __init__(
-        self, tts: object, *, player: AudioPlayer, sid: int = 0, speed: float = 1.0
+        self,
+        tts: object,
+        *,
+        player: AudioPlayer,
+        sid: int = 0,
+        speed: float = 1.0,
+        language: str = "",
+        num_steps: int | None = None,
     ) -> None:
         super().__init__(player)
         self._tts = tts
         self.sid = sid
         self.speed = speed
+        self.language = language
+        self.num_steps = num_steps
 
     @property
     def sample_rate(self) -> int:
         return int(self._tts.sample_rate)  # type: ignore[attr-defined]
 
     def _synthesize(self, sentence: str) -> None:
+        if self.num_steps is not None:
+            gen = sherpa_onnx.GenerationConfig()
+            gen.sid = self.sid
+            gen.speed = self.speed
+            gen.num_steps = self.num_steps
+            if self.language:
+                gen.extra = {"lang": self.language}
+            self._tts.generate(  # type: ignore[attr-defined]
+                sentence, gen, callback=self._on_chunk
+            )
+            return
         self._tts.generate(  # type: ignore[attr-defined]
             sentence, sid=self.sid, speed=self.speed, callback=self._on_chunk
         )
@@ -201,6 +250,7 @@ def load_tts(
     voice: str | None = None,
     sid: int = 0,
     speed: float = 1.0,
+    language: str = "",
     cache: Path | None = None,
     player: AudioPlayer | None = None,
     num_threads: int = 1,
@@ -221,11 +271,19 @@ def load_tts(
         text_normalisation=tn_dir / "english_tn.fst" if tn_dir is not None else None,
         num_threads=num_threads,
     )
+    lang = ""
+    num_steps: int | None = None
+    if info.engine == "supertonic":
+        supported = set(info.languages.split())
+        lang = language if language in supported else "en"
+        num_steps = SUPERTONIC_STEPS
     return SherpaTTS(
         tts,
         player=player if player is not None else AudioPlayer(),
         sid=voice_sid(model_dir, info.engine, voice, sid),
         speed=speed,
+        language=lang,
+        num_steps=num_steps,
     )
 
 
@@ -234,6 +292,7 @@ def make_tts(
     *,
     key: str = DEFAULT_TTS,
     voice: str | None = None,
+    language: str = "",
     player: AudioPlayer | None = None,
     num_threads: int = 1,
 ) -> Speaker:
@@ -242,4 +301,6 @@ def make_tts(
         from localdive.voice.voxcpm import VoxCPMTTS
 
         return VoxCPMTTS.from_settings(settings, player=player)
+    if language:
+        return load_tts(key, voice=voice, language=language, player=player, num_threads=num_threads)
     return load_tts(key, voice=voice, player=player, num_threads=num_threads)

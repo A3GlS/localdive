@@ -68,12 +68,98 @@ def _profile_data() -> dict[str, Any]:
 
 def available_profiles() -> dict[str, Any]:
     return {
-        name: deepcopy(profile) for name, profile in _profile_data().items() if name != "deciders"
+        name: deepcopy(profile)
+        for name, profile in _profile_data().items()
+        if name not in {"deciders", "voice"}
     }
 
 
 def available_deciders() -> dict[str, Any]:
     return deepcopy(_profile_data().get("deciders", {}))
+
+
+def available_voice_presets() -> dict[str, Any]:
+    return deepcopy(_profile_data().get("voice", {}))
+
+
+def normalize_language(language: object) -> str:
+    """Normalize a config language tag such as ``de-DE`` or ``tr_TR.UTF-8`` to its base code."""
+    raw = str(language or "").strip()
+    if not raw:
+        return ""
+    cleaned = raw.split(".", 1)[0].split("@", 1)[0].replace("_", "-").casefold()
+    if cleaned in {"auto", "multi", "multilingual"}:
+        return "auto"
+    return cleaned.split("-", 1)[0]
+
+
+def resolve_voice(config: dict[str, Any]) -> dict[str, str]:
+    """Select the sherpa-onnx STT and TTS registry keys for ``language`` and explicit overrides.
+
+    Empty or ``en`` keeps the fast English defaults. Any other language (or ``auto``) switches to
+    multilingual models — light for the ``tiny`` profile and accurate for larger profiles — unless
+    ``listen.model`` or ``reply.model`` overrides a role explicitly.
+    """
+    from localdive.voice import models as voice_models
+
+    language = normalize_language(config.get("language"))
+    listen = config.get("listen") or {}
+    reply = config.get("reply") or {}
+    presets = available_voice_presets()
+    stt_presets = presets.get("stt", {})
+    tts_presets = presets.get("tts", {})
+
+    light_stt = str(
+        stt_presets.get("light", {}).get("model", voice_models.DEFAULT_STT_MULTILINGUAL_LIGHT)
+    )
+    accurate_stt = str(
+        stt_presets.get("accurate", {}).get("model", voice_models.DEFAULT_STT_MULTILINGUAL_ACCURATE)
+    )
+    fallback_stt = str(
+        stt_presets.get("accurate", {}).get(
+            "fallback", voice_models.DEFAULT_STT_MULTILINGUAL_FALLBACK
+        )
+    )
+    multilingual_tts = str(
+        tts_presets.get("multilingual", {}).get("model", voice_models.DEFAULT_TTS_MULTILINGUAL)
+    )
+
+    def _accurate_stt_for(lang: str) -> str:
+        if lang in {"zh", "yue"}:
+            return voice_models.DEFAULT_STT_MULTILINGUAL
+        accurate_langs = set(voice_models.get(accurate_stt).languages.split())
+        if lang in {"", "auto"} or lang in accurate_langs:
+            return accurate_stt
+        return fallback_stt
+
+    explicit_stt = str(listen.get("model") or "").strip()
+    if explicit_stt == "light":
+        stt_key = light_stt
+    elif explicit_stt == "accurate":
+        stt_key = _accurate_stt_for(language)
+    elif explicit_stt:
+        stt_key = explicit_stt
+    elif language in {"", "en"}:
+        stt_key = voice_models.DEFAULT_STT
+    elif str(config.get("profile") or "") == "tiny":
+        stt_key = light_stt
+    else:
+        stt_key = _accurate_stt_for(language)
+
+    explicit_tts = str(reply.get("model") or "").strip()
+    if explicit_tts == "multilingual":
+        tts_key = multilingual_tts
+    elif explicit_tts == "light":
+        tts_key = voice_models.DEFAULT_TTS_LIGHT
+    elif explicit_tts:
+        tts_key = explicit_tts
+    elif language in {"", "en"}:
+        tts_key = voice_models.DEFAULT_TTS
+    else:
+        tts_langs = set(voice_models.get(multilingual_tts).languages.split())
+        tts_key = multilingual_tts if language in tts_langs else voice_models.DEFAULT_TTS
+
+    return {"language": language, "stt": stt_key, "tts": tts_key}
 
 
 def resolve_decider(config: dict[str, Any]) -> dict[str, Any]:

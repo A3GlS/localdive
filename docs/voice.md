@@ -26,19 +26,33 @@ localdive up
 
 The voice registry includes these STT choices:
 
-| Registry key | Model | Languages | License |
-|---|---|---|---|
-| `stt-moonshine-tiny-en` | Moonshine tiny, quantized | English | MIT |
-| `stt-gigaam-v4` | GigaAM v4 transducer, int8 | Russian and English | MIT |
-| `stt-sense-voice` | SenseVoice small, int8 | Chinese, English, Japanese, Korean and Cantonese | Custom; see the FunAudioLLM/SenseVoiceSmall model card |
+| Registry key | Model | Size | Languages | License |
+|---|---|---|---|---|
+| `stt-moonshine-tiny-en` | Moonshine tiny, quantized | 28 MB | English (default) | MIT |
+| `stt-whisper-tiny` | Whisper tiny, int8 (light multilingual) | 111 MB | 99 languages | MIT |
+| `stt-whisper-base` | Whisper base, int8 (accurate 99-language fallback) | 198 MB | 99 languages | MIT |
+| `stt-parakeet-tdt-0.6b-v3` | Parakeet TDT 0.6B v3, int8 (accurate European) | 466 MB | 25 European languages | CC-BY-4.0 |
+| `stt-gigaam-v4` | GigaAM v4 transducer, int8 | 159 MB | Russian and English | MIT |
+| `stt-sense-voice` | SenseVoice small, int8 | 155 MB | Chinese, English, Japanese, Korean and Cantonese | Custom; see the FunAudioLLM/SenseVoiceSmall model card |
 
-Set `listen.model` to `stt-gigaam-v4` for bilingual recognition. The pinned download is about 167 MB. Partial results decode the accumulated audio again.
+Setting the single `language` key in `config.toml` (for example `language = "de"`, `language = "tr"` or `language = "fr"`) selects matching multilingual speech models automatically:
 
-The default registry entry is `stt-moonshine-tiny-en`. Profile metadata in `src/localdive/models.toml` also records the exact STT tags listed in [models](models.md).
+- **Light (`tiny` profile or `listen.model = "light"`):** `stt-whisper-tiny` (111 MB, MIT, 99 languages).
+- **Accurate (`balanced`/`max`/`hermes` or `listen.model = "accurate"`):** `stt-parakeet-tdt-0.6b-v3` (466 MB, CC-BY-4.0) for the 25 European languages it covers, `stt-sense-voice` for Chinese/Cantonese, and `stt-whisper-base` (198 MB, MIT) for all other languages such as Turkish, Arabic or Hindi.
+
+When `language` is empty or `en`, localdive keeps the fast English default (`stt-moonshine-tiny-en`). You can always override it with any explicit registry key in `listen.model` (for example `stt-gigaam-v4`). Partial results decode the accumulated audio again.
+
+Profile metadata in `src/localdive/models.toml` also records the multilingual preset defaults and the exact profile tags listed in [models](models.md).
 
 ## Spoken replies
 
-The default TTS registry entry is `tts-kokoro-en`, an English Kokoro v0.19 int8 model with 11 voices and an Apache-2.0 license. `tts-piper-amy` is the lighter English Piper option. Its package is MIT licensed, with dataset terms described by the model card.
+| Registry key | Model | Size | Languages | License |
+|---|---|---|---|---|
+| `tts-kokoro-en` | Kokoro v0.19, int8, 11 voices | 98 MB | English (default) | Apache-2.0 |
+| `tts-piper-amy` | Piper amy, low quality, int8 | 20 MB | English (light) | MIT (package); see model card for dataset |
+| `tts-supertonic-3` | Supertonic 3, int8, 10 voices (`F1`–`F5`, `M1`–`M5`) | 123 MB | 31 languages (matching multilingual default) | OpenRAIL-M |
+
+When `language` is set to a non-English language supported by Supertonic 3 (including German, Turkish, French, Spanish, Italian, Portuguese, Dutch, Polish, Russian, Arabic, Hindi, Japanese and Korean), localdive selects `tts-supertonic-3` automatically without needing external phonemizers or lexicons. With `language = "auto"`, localdive keeps English Kokoro TTS unless you set `reply.model = "multilingual"` explicitly. Note that while Supertonic-3's sample code is MIT, the model weights are licensed under BigScience Open RAIL-M (which carries use restrictions; see the model card's `LICENSE`). Set `reply.model` (or `reply.voice_name`, such as `"M1"` or `"F2"`) to override the voice explicitly.
 
 Sherpa-onnx speech synthesis starts playback as chunks arrive. A stop interrupts the current sentence and clears queued speech.
 

@@ -14,6 +14,7 @@ import time
 from collections.abc import Callable, Sequence
 from typing import Any, Literal, TypeVar
 
+from localdive.config import resolve_voice
 from localdive.report import INSTALL, describe_error
 from localdive.voice import models
 from localdive.voice.commands import fixed_request
@@ -48,6 +49,7 @@ class VoiceSetup:
     """The voice parts for one configuration. Each part is loaded once and then kept."""
 
     def __init__(self, config: dict[str, Any]) -> None:
+        self._config = config
         self._listen: dict[str, Any] = config.get("listen", {})
         self._reply: dict[str, Any] = config.get("reply", {})
         self._engine: dict[str, Any] = config.get("tts", {})
@@ -167,12 +169,16 @@ class VoiceSetup:
     def _voxcpm(self) -> bool:
         return self._engine.get("engine") == "voxcpm"
 
+    def _resolved_voice(self) -> dict[str, str]:
+        return resolve_voice(self._config)
+
     def _models(self, parts: Sequence[Part]) -> list[str]:
+        resolved = self._resolved_voice()
         keys = []
         if "listen" in parts:
-            keys += [str(self._listen.get("model") or models.DEFAULT_STT), models.DEFAULT_VAD]
+            keys += [resolved["stt"], models.DEFAULT_VAD]
         if "reply" in parts and not self._voxcpm:
-            keys.append(str(self._reply.get("model") or models.DEFAULT_TTS))
+            keys.append(resolved["tts"])
         return keys
 
     def _part(self, part: Part, load: Callable[[], Loaded], on_model: OnModel) -> Loaded:
@@ -203,9 +209,11 @@ class VoiceSetup:
         from localdive.voice.stt import load_stt
         from localdive.voice.vad import SpeechDetector
 
+        resolved = self._resolved_voice()
         return (
             load_stt(
-                self._models(["listen"])[0],
+                resolved["stt"],
+                language=resolved["language"],
                 partial_interval=float(self._listen.get("partial_interval", 0.6)),
             ),
             SpeechDetector(models.ensure_model(models.DEFAULT_VAD)),
@@ -215,10 +223,12 @@ class VoiceSetup:
         from localdive.voice.audio import AudioPlayer
         from localdive.voice.tts import make_tts
 
+        resolved = self._resolved_voice()
         return make_tts(
             self._engine,
-            key=str(self._reply.get("model") or models.DEFAULT_TTS),
+            key=resolved["tts"],
             voice=self._reply.get("voice_name") or None,
+            language=resolved["language"],
             player=AudioPlayer(self._reply.get("output_device"), self._echo.played),
         )
 

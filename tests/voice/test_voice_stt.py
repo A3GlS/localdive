@@ -62,6 +62,10 @@ class FakeOfflineRecognizer:
     def from_sense_voice(cls, **kwargs: object) -> "FakeOfflineRecognizer":
         return cls._record("sense_voice", kwargs)
 
+    @classmethod
+    def from_whisper(cls, **kwargs: object) -> "FakeOfflineRecognizer":
+        return cls._record("whisper", kwargs)
+
 
 @pytest.fixture
 def fake_sherpa(monkeypatch: pytest.MonkeyPatch) -> type[FakeOfflineRecognizer]:
@@ -153,7 +157,7 @@ def test_sense_voice_prefers_int8_and_auto_language(
 
 def test_unknown_engine_is_rejected(fake_sherpa: type[FakeOfflineRecognizer], tmp_path) -> None:
     with pytest.raises(STTError, match="unknown STT engine"):
-        build_recognizer(info("whisper"), tmp_path)
+        build_recognizer(info("unknown_engine"), tmp_path)
 
 
 def test_missing_model_file_is_reported(fake_sherpa: type[FakeOfflineRecognizer], tmp_path) -> None:
@@ -287,3 +291,65 @@ def test_gigaam_v4_layout(fake_sherpa: type[FakeOfflineRecognizer], tmp_path) ->
         "sample_rate": 16000,
         "num_threads": 2,
     }
+
+
+def test_parakeet_v3_layout_uses_128_features_and_prefers_int8(
+    fake_sherpa: type[FakeOfflineRecognizer], tmp_path
+) -> None:
+    model = stt.get("stt-parakeet-tdt-0.6b-v3")
+    write(
+        tmp_path,
+        [
+            "encoder.onnx",
+            "encoder.int8.onnx",
+            "decoder.int8.onnx",
+            "joiner.int8.onnx",
+            "tokens.txt",
+        ],
+    )
+    build_recognizer(model, tmp_path, num_threads=4)
+    assert fake_sherpa.calls["transducer"] == {
+        "encoder": str(tmp_path / "encoder.int8.onnx"),
+        "decoder": str(tmp_path / "decoder.int8.onnx"),
+        "joiner": str(tmp_path / "joiner.int8.onnx"),
+        "tokens": str(tmp_path / "tokens.txt"),
+        "model_type": "nemo_transducer",
+        "feature_dim": 128,
+        "sample_rate": 16000,
+        "num_threads": 4,
+    }
+
+
+def test_whisper_layout_and_language_handling(
+    fake_sherpa: type[FakeOfflineRecognizer], tmp_path
+) -> None:
+    model = stt.get("stt-whisper-tiny")
+    write(
+        tmp_path,
+        [
+            "tiny-encoder.onnx",
+            "tiny-encoder.int8.onnx",
+            "tiny-decoder.onnx",
+            "tiny-decoder.int8.onnx",
+            "tiny-tokens.txt",
+        ],
+    )
+    build_recognizer(model, tmp_path, num_threads=4, language="de")
+    assert fake_sherpa.calls["whisper"] == {
+        "encoder": str(tmp_path / "tiny-encoder.int8.onnx"),
+        "decoder": str(tmp_path / "tiny-decoder.int8.onnx"),
+        "tokens": str(tmp_path / "tiny-tokens.txt"),
+        "language": "de",
+        "task": "transcribe",
+        "num_threads": 4,
+    }
+
+    build_recognizer(model, tmp_path, language="auto")
+    assert fake_sherpa.calls["whisper"]["language"] == ""
+
+    # Unsupported language codes (typos like 'zz' or codes absent from Whisper tiny/base like
+    # 'yue') must fall back to auto-detect '' rather than letting sherpa-onnx exit(-1).
+    assert len(stt.WHISPER_LANGUAGES) == 99
+    for bad in ("zz", "yue", "klingon"):
+        build_recognizer(model, tmp_path, language=bad)
+        assert fake_sherpa.calls["whisper"]["language"] == ""

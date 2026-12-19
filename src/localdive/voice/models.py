@@ -94,6 +94,39 @@ _MODELS = (
         engine="sense_voice",
     ),
     ModelInfo(
+        key="stt-whisper-tiny",
+        kind="stt",
+        name="Whisper tiny, 99 languages, int8",
+        url=f"{RELEASE}/asr-models/sherpa-onnx-whisper-tiny.tar.bz2",
+        size=116_204_861,
+        sha256="c46116994e539aa165266d96b325252728429c12535eb9d8b6a2b10f129e66b1",
+        license="MIT",
+        languages="multilingual",
+        engine="whisper",
+    ),
+    ModelInfo(
+        key="stt-whisper-base",
+        kind="stt",
+        name="Whisper base, 99 languages, int8",
+        url=f"{RELEASE}/asr-models/sherpa-onnx-whisper-base.tar.bz2",
+        size=207_557_382,
+        sha256="911b2083efd7c0dca2ac3b358b75222660dc09fb716d64fbfc417ba6c99ff3de",
+        license="MIT",
+        languages="multilingual",
+        engine="whisper",
+    ),
+    ModelInfo(
+        key="stt-parakeet-tdt-0.6b-v3",
+        kind="stt",
+        name="Parakeet TDT 0.6B v3, 25 European languages, int8",
+        url=f"{RELEASE}/asr-models/sherpa-onnx-nemo-parakeet-tdt-0.6b-v3-int8.tar.bz2",
+        size=488_251_891,
+        sha256="a2bc508667e1016024d4a335627c1f3d866a0b9e70a2279fed299b18e756e3d1",
+        license="CC-BY-4.0",
+        languages=("bg cs da de el en es et fi fr hr hu it lt lv mt nl pl pt ro ru sk sl sv uk"),
+        engine="parakeet_v3",
+    ),
+    ModelInfo(
         key="tts-kokoro-en",
         kind="tts",
         name="Kokoro v0.19, English, int8, 11 voices",
@@ -116,6 +149,20 @@ _MODELS = (
         languages="en",
         engine="vits",
         requires=("lexicon-en-us", "tn-en"),
+    ),
+    ModelInfo(
+        key="tts-supertonic-3",
+        kind="tts",
+        name="Supertonic 3, 31 languages, int8, 10 voices",
+        url=f"{RELEASE}/tts-models/sherpa-onnx-supertonic-3-tts-int8-2026-05-11.tar.bz2",
+        size=128_774_318,
+        sha256="82fa96f91c4ef8abaae3a14a3f4153facf88bed821d1f7331cec2700f432c427",
+        license="OpenRAIL-M",
+        languages=(
+            "ar bg cs da de el en es et fi fr hi hr hu id it ja ko lt lv nl pl pt ro ru sk "
+            "sl sv tr uk vi"
+        ),
+        engine="supertonic",
     ),
     ModelInfo(
         key="vad-silero",
@@ -152,8 +199,12 @@ MODELS: dict[str, ModelInfo] = {info.key: info for info in _MODELS}
 
 DEFAULT_STT = "stt-moonshine-tiny-en"
 DEFAULT_STT_MULTILINGUAL = "stt-sense-voice"
+DEFAULT_STT_MULTILINGUAL_LIGHT = "stt-whisper-tiny"
+DEFAULT_STT_MULTILINGUAL_ACCURATE = "stt-parakeet-tdt-0.6b-v3"
+DEFAULT_STT_MULTILINGUAL_FALLBACK = "stt-whisper-base"
 DEFAULT_TTS = "tts-kokoro-en"
 DEFAULT_TTS_LIGHT = "tts-piper-amy"
+DEFAULT_TTS_MULTILINGUAL = "tts-supertonic-3"
 DEFAULT_VAD = "vad-silero"
 
 _lock = threading.RLock()

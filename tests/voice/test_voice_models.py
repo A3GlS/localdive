@@ -125,16 +125,29 @@ def test_registry_entries_are_complete() -> None:
             assert info.engine
         if info.kind == "tts":
             assert info.engine
-            assert "lexicon-en-us" in info.requires
+            if info.engine != "supertonic":
+                assert "lexicon-en-us" in info.requires
 
 
 def test_defaults_point_at_the_right_kinds() -> None:
     assert models.MODELS[models.DEFAULT_STT].kind == "stt"
     assert models.MODELS[models.DEFAULT_STT].languages == "en"
     assert models.MODELS[models.DEFAULT_STT_MULTILINGUAL].kind == "stt"
+    assert models.MODELS[models.DEFAULT_STT_MULTILINGUAL_LIGHT].kind == "stt"
+    assert models.MODELS[models.DEFAULT_STT_MULTILINGUAL_ACCURATE].kind == "stt"
+    assert models.MODELS[models.DEFAULT_STT_MULTILINGUAL_FALLBACK].kind == "stt"
     assert models.MODELS[models.DEFAULT_TTS].kind == "tts"
     assert models.MODELS[models.DEFAULT_TTS_LIGHT].kind == "tts"
+    assert models.MODELS[models.DEFAULT_TTS_MULTILINGUAL].kind == "tts"
     assert models.MODELS[models.DEFAULT_VAD].kind == "vad"
+    for key in (
+        models.DEFAULT_STT_MULTILINGUAL_LIGHT,
+        models.DEFAULT_STT_MULTILINGUAL_ACCURATE,
+        models.DEFAULT_STT_MULTILINGUAL_FALLBACK,
+        models.DEFAULT_TTS_MULTILINGUAL,
+    ):
+        assert models.MODELS[key].sha256 is not None
+    assert models.MODELS["tts-supertonic-3"].license == "OpenRAIL-M"
 
 
 def test_unknown_model_is_rejected() -> None:

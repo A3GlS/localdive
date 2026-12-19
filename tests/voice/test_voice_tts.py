@@ -82,13 +82,23 @@ def reset_synth() -> None:
     FakeSynth.after_first_chunk = None
 
 
+class FakeGenerationConfig:
+    def __init__(self) -> None:
+        self.sid = 0
+        self.speed = 1.0
+        self.num_steps = 1
+        self.extra: dict[str, str] = {}
+
+
 @pytest.fixture
 def fake_sherpa(monkeypatch: pytest.MonkeyPatch) -> dict[str, type]:
     classes = {
         "OfflineTtsModelConfig": Config,
         "OfflineTtsKokoroModelConfig": Config,
         "OfflineTtsVitsModelConfig": Config,
+        "OfflineTtsSupertonicModelConfig": Config,
         "OfflineTtsConfig": FakeTtsConfig,
+        "GenerationConfig": FakeGenerationConfig,
     }
     monkeypatch.setattr(tts_module, "sherpa_onnx", SimpleNamespace(**classes, OfflineTts=FakeSynth))
     FakeTtsConfig.valid = True
@@ -335,3 +345,66 @@ def test_voices_directory_maps_names_in_sorted_order(tmp_path) -> None:
 def test_unknown_voice_is_rejected(tmp_path) -> None:
     with pytest.raises(TTSError, match="unknown voice 'not_a_voice'"):
         voice_sid(tmp_path, "kokoro", "not_a_voice", 0)
+
+
+def test_supertonic_config_and_voice_names(fake_sherpa, tmp_path) -> None:
+    for name in (
+        "duration_predictor.int8.onnx",
+        "text_encoder.int8.onnx",
+        "vector_estimator.int8.onnx",
+        "vocoder.int8.onnx",
+        "tts.json",
+        "unicode_indexer.bin",
+        "voice.bin",
+    ):
+        (tmp_path / name).write_bytes(b"x")
+
+    synth = build_tts(info("supertonic"), tmp_path, num_threads=4)
+    model = synth.config.kwargs["model"]
+    assert model.kwargs["num_threads"] == 4
+    assert model.kwargs["supertonic"].kwargs == {
+        "duration_predictor": str(tmp_path / "duration_predictor.int8.onnx"),
+        "text_encoder": str(tmp_path / "text_encoder.int8.onnx"),
+        "vector_estimator": str(tmp_path / "vector_estimator.int8.onnx"),
+        "vocoder": str(tmp_path / "vocoder.int8.onnx"),
+        "tts_json": str(tmp_path / "tts.json"),
+        "unicode_indexer": str(tmp_path / "unicode_indexer.bin"),
+        "voice_style": str(tmp_path / "voice.bin"),
+    }
+    assert voice_sid(tmp_path, "supertonic", "F1", 0) == 0
+    assert voice_sid(tmp_path, "supertonic", "m1", 0) == 5
+    assert voice_sid(tmp_path, "supertonic", "M5", 0) == 9
+    with pytest.raises(TTSError, match="unknown voice"):
+        voice_sid(tmp_path, "supertonic", "M9", 0)
+
+
+def test_supertonic_speak_uses_generation_config_with_language(fake_sherpa) -> None:
+    received: list[tuple[str, FakeGenerationConfig]] = []
+
+    class SupertonicSynth:
+        sample_rate = 44_100
+
+        def generate(self, text: str, gen: FakeGenerationConfig, callback=None) -> None:
+            received.append((text, gen))
+            if callback is not None:
+                callback(np.ones(64, dtype=np.float32), 1.0)
+
+    player = FakePlayer()
+    wrapper = SherpaTTS(
+        SupertonicSynth(),
+        player=player,
+        sid=5,
+        speed=1.1,
+        language="de",
+        num_steps=5,
+    )
+    wrapper.speak("Hallo Welt")
+
+    assert len(received) == 1
+    text, gen = received[0]
+    assert text == "Hallo Welt"
+    assert gen.sid == 5
+    assert gen.speed == 1.1
+    assert gen.num_steps == 5
+    assert gen.extra == {"lang": "de"}
+    assert player.items[0][1] == 44_100

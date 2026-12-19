@@ -74,6 +74,7 @@ stop = "escape escape"
 | Key | Type and default | Meaning |
 |---|---|---|
 | `profile` | String, `balanced` | Selects `tiny`, `balanced`, `max` or `hermes` |
+| `language` | String, `""` | Language code (for example `de`, `tr`, `fr`, `es`, `auto`); sets the overlay interface language (bar, tray and RTL layout) and selects matching multilingual STT and TTS models (empty or `en` keeps English voice defaults) |
 | `planner` | String, `decision` | Use the decision loop, or `llm` for the older language-model tool-call loop |
 | `act_min_confidence` | Float, `0.6` | Act at or above this decision probability; ask below it |
 | `max_side` | Integer, `1280` | Longest screenshot side sent to a model, in pixels |
@@ -98,10 +99,10 @@ The default action log is `actions.jsonl` below the `localdive` directory in the
 | `listen.barge_in` | String, `auto` | `auto`, `always` or `off` interruption behavior during TTS |
 | `listen.partial_transcripts` | Boolean, `false` | Run interim STT while speech is active |
 | `listen.partial_interval` | Float, `0.6` | Minimum seconds between interim STT passes |
-| `listen.model` | String, voice registry default | Optional STT registry key |
-| `listen.input_device` | Integer, system default | Optional PortAudio input device index |
+| `listen.model` | String, voice registry default | Optional STT registry key, or `"light"` / `"accurate"` for multilingual presets |
+| `listen.input_device` | Integer or string, system default | Optional PortAudio input device index or name |
 | `reply.voice` | Boolean, `true` | Speak replies when the voice extra and cached TTS model are available |
-| `reply.model` | String, voice registry default | Optional TTS registry key |
+| `reply.model` | String, voice registry default | Optional TTS registry key, or `"light"` / `"multilingual"` |
 | `reply.voice_name` | String, model default | Optional TTS speaker name |
 | `reply.output_device` | Integer, system default | Optional PortAudio output device index |
 
