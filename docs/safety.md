@@ -69,6 +69,10 @@ MCP without an overlay asks through client elicitation. A client without elicita
 
 The actuator checks the stop flag before each low-level input event. Voice interruption also cuts current and queued speech.
 
+## Human takeover pause
+
+Moving the mouse while localdive is acting pauses the task automatically so you do not have to fight the cursor. A short grace window ignores localdive's own pointer moves, while any deliberate move or mid-glide yank pauses input until the pointer stays still for 1.5 seconds and then resumes. Set `takeover = false` in [configuration](configuration.md) to disable automatic pausing, or use the stop controls above to cancel the task completely.
+
 ## Action log
 
 Tasks write JSON Lines to `actions.jsonl` below the localdive user data directory. Set `action_log` in [configuration](configuration.md) to choose another local path. Review and redact logs before sharing a bug report because action arguments can contain private text.
