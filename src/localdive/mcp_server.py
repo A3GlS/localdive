@@ -405,7 +405,11 @@ def create_server(
         target: Target,
         note: Annotated[str, Field(description="Short text to show beside the ring.")] = "",
     ) -> dict[str, Any]:
-        """Draw a ring around a control without clicking it. Needs the localdive overlay."""
+        """Draw a ring around a control without clicking it.
+
+        The standalone localdive mcp server has no overlay. Run localdive point
+        "<target>" in a terminal to draw the ring.
+        """
         return await use_desktop(ctx, lambda: api.point(target, note))
 
     @server.tool(annotations=_SHOW)

@@ -46,7 +46,7 @@ Hermes lists every tool as `mcp__localdive__NAME`:
 | `press_keys` | Press a key or a combination |
 | `scroll` | Scroll at the pointer or a target |
 | `open` | Open an app, a URL or a file |
-| `point` | Draw a ring or box with a note, without clicking |
+| `point` | Needs the overlay. The standalone MCP server draws nothing. Run `localdive point "<target>"` in a terminal. |
 | `say`, `listen` | Speak, or record and transcribe. They need `localdive models pull voice` |
 | `run_task` | Hand over a whole goal |
 

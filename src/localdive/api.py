@@ -17,7 +17,7 @@ from localdive.agent.decision import DecisionLoop
 from localdive.agent.executor import Executor, StepResult
 from localdive.agent.instant import carry_out
 from localdive.agent.loop import AgentLoop
-from localdive.agent.result import AgentResult, ConfirmationUnavailable, failure
+from localdive.agent.result import AgentResult, CommandFailed, ConfirmationUnavailable, failure
 from localdive.agent.scope import ScopedWindows, scoped
 from localdive.config import load_config, resolve_model
 from localdive.decide.types import Decider
@@ -453,7 +453,13 @@ def open(what: str) -> dict[str, Any]:
 
 def point(target: str, note: str = "") -> dict[str, Any]:
     if _get_runtime().overlay is None:
-        return _failed(RuntimeError("The overlay is not running"))
+        return _failed(
+            CommandFailed(
+                "The overlay is not running",
+                "error",
+                fix='Run localdive point "<target>" in a terminal to open the overlay.',
+            )
+        )
     command = Command("point", target, text=note)
     return _act(lambda executor: executor.run(command), x=0, y=0, note=note)
 

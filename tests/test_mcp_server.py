@@ -182,6 +182,18 @@ def test_mcp_screenshot_schema_describes_and_validates_monitor(
     asyncio.run(scenario())
 
 
+def test_mcp_point_explains_how_to_open_the_overlay(tmp_path: Path) -> None:
+    letter_runtime(tmp_path)
+
+    async def scenario() -> None:
+        async with Client(create_server()) as session:
+            payload = structured(await session.call_tool("point", {"target": "Send"}))
+            assert not payload["ok"]
+            assert 'localdive point "<target>"' in payload["fix"]
+
+    asyncio.run(scenario())
+
+
 def test_mcp_tools_screenshot_and_risk_refusal(tmp_path: Path) -> None:
     actuator = FakeActuator()
     api.use_runtime(
