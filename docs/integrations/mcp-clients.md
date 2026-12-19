@@ -14,8 +14,9 @@ pipx install "localdive[all] @ git+https://github.com/EschatiaLabs/localdive"
 
 | Runs from | Command | Args |
 |-----------|---------|------|
-| uvx | `uvx` | `--from`, `localdive @ git+https://github.com/EschatiaLabs/localdive`, `localdive`, `mcp` |
-| installed | `localdive` | `mcp` |
+| Source on `main` | `uvx` | `--from`, `localdive @ git+https://github.com/EschatiaLabs/localdive`, `localdive`, `mcp` |
+| Release pinned by the npm package | `npx` | `-y`, `localdive`, `mcp` |
+| Installed version on `PATH` | `localdive` | `mcp` |
 
 For OpenCode and Zed, which take one command array, the installed form is
 `["localdive", "mcp"]`. For Goose, `cmd: localdive` and `args: [mcp]`.

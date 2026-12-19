@@ -4,13 +4,19 @@ localdive runs a local [Model Context Protocol](https://modelcontextprotocol.io/
 
 ## Start the server
 
-Run the source package directly:
+To run the localdive release pinned by the npm package, use `npx`. You need Node.js 18 or newer and either `uv` or `pipx` on `PATH`.
+
+```sh
+npx -y localdive mcp
+```
+
+The `uvx` command runs localdive from the repository's `main` branch.
 
 ```sh
 uvx --from "localdive @ git+https://github.com/EschatiaLabs/localdive" localdive mcp
 ```
 
-If localdive is already installed, run:
+If localdive is already on your `PATH`, you can run that installed version directly.
 
 ```sh
 localdive mcp
