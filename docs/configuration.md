@@ -18,7 +18,7 @@ Create or edit the file with:
 localdive config edit
 ```
 
-The edit command uses `EDITOR`, splitting its value into a command and arguments. It falls back to `vi`.
+The edit command uses `EDITOR`, splitting its value into a command and arguments. If unset, it uses `notepad` on Windows and `vi` elsewhere.
 
 ## Example
 
@@ -37,7 +37,7 @@ allow_risky = false
 [listen]
 mode = "always"
 barge_in = "auto"
-partial_transcripts = false
+partial_transcripts = true
 partial_interval = 0.6
 
 [reply]
@@ -74,6 +74,7 @@ stop = "escape escape"
 | Key | Type and default | Meaning |
 |---|---|---|
 | `profile` | String, `balanced` | Selects `tiny`, `balanced`, `max` or `hermes` |
+| `instructions` | String, `""` | Adds your preferences for language, wording and choices to every plan and answer. |
 | `language` | String, `""` | Language code (for example `de`, `tr`, `fr`, `es`, `auto`); sets the overlay interface language (bar, tray and RTL layout) and selects matching multilingual STT and TTS models (empty or `en` keeps English voice defaults) |
 | `planner` | String, `decision` | Use the decision loop, or `llm` for the older language-model tool-call loop |
 | `act_min_confidence` | Float, `0.6` | Act at or above this decision probability; ask below it |
@@ -97,7 +98,7 @@ The default action log is `actions.jsonl` below the `localdive` directory in the
 |---|---|---|
 | `listen.mode` | String, `always` | `always`, `push_to_talk` or `off` |
 | `listen.barge_in` | String, `auto` | `auto`, `always` or `off` interruption behavior during TTS |
-| `listen.partial_transcripts` | Boolean, `false` | Run interim STT while speech is active |
+| `listen.partial_transcripts` | Boolean, `true` | Run interim STT while speech is active |
 | `listen.partial_interval` | Float, `0.6` | Minimum seconds between interim STT passes |
 | `listen.model` | String, voice registry default | Optional STT registry key, or `"light"` / `"accurate"` for multilingual presets |
 | `listen.input_device` | Integer or string, system default | Optional PortAudio input device index or name |
