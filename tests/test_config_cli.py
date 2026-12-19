@@ -819,6 +819,42 @@ def test_up_qt_platform_failure_exits_cleanly(monkeypatch: pytest.MonkeyPatch) -
     assert "Traceback" not in result.output
 
 
+@pytest.mark.parametrize(
+    "args",
+    [
+        ["config", "show"],
+        ["do", "x", "--dry-run"],
+        ["run", "x", "--dry-run"],
+        ["point", "x", "--dry-run"],
+        ["models", "pull", "voice"],
+        ["benchmark", "duplex", "--real"],
+        ["up"],
+    ],
+)
+@pytest.mark.parametrize(
+    ("contents", "reason"),
+    [("max_steps = ", "Invalid value"), ('profile = "missing"', "Unknown profile missing")],
+)
+def test_unreadable_config_reports_path_and_fix(
+    args: list[str], contents: str, reason: str, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setattr(cli, "_autostart_manager", lambda: pytest.fail("touched autostart"))
+    monkeypatch.setattr(
+        "localdive.benchmark.live.live_run", lambda *a, **kw: pytest.fail("ran live benchmark")
+    )
+    path = config_path()
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_text(contents, encoding="utf-8")
+
+    result = CliRunner().invoke(cli.app, args)
+
+    assert result.exit_code == 1
+    assert isinstance(result.exception, SystemExit)
+    assert f"{path} cannot be read: {reason}" in result.stderr
+    assert "Correct the file, or run 'localdive setup --yes' to write a new one." in result.stderr
+    assert "Traceback" not in result.output
+
+
 def test_config_path_show_and_version(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> None:
     monkeypatch.setattr(cli, "config_path", lambda: tmp_path / "settings.toml")
     monkeypatch.setattr(cli, "load_config", lambda: profile_config("tiny"))

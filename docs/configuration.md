@@ -12,6 +12,8 @@ Inspect the effective configuration after profile defaults and your overrides ar
 localdive config show
 ```
 
+If the TOML is invalid or the profile is unknown, `localdive config show` prints the file path and the error on stderr and exits with status 1. The same message appears when `up`, `do`, `run`, `point`, `models pull voice` or `benchmark duplex --real` loads the file. Correct the file or run `localdive setup --yes` to write a new one.
+
 Create or edit the file with:
 
 ```sh

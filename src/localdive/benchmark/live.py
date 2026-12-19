@@ -120,12 +120,15 @@ def live_run(
     timeout: float,
     notify: Callable[[str], None],
     ready: Callable[[], str] = input,
+    *,
+    config: dict[str, Any] | None = None,
 ) -> dict[str, Any]:
     from localdive import api
     from localdive.config import load_config, resolve_decider
     from localdive.session.duplex import create_local_session
 
-    config = load_config()
+    if config is None:
+        config = load_config()
     # The benchmark must never perform desktop input, even if the saved config allows it.
     config["dry_run"] = True
     config["allow_risky"] = False

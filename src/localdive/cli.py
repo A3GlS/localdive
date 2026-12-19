@@ -69,6 +69,24 @@ app.add_typer(benchmark_app, name="benchmark")
 _INSTALL_URL = "https://github.com/EschatiaLabs/localdive#install"
 
 
+def _config_error(error: OSError | ValueError) -> Check:
+    return Check(
+        "Configuration",
+        "fix",
+        f"{config_path()} cannot be read: {describe_error(error)}",
+        "Correct the file, or run 'localdive setup --yes' to write a new one.",
+    )
+
+
+def _load_cli_config() -> dict[str, Any]:
+    try:
+        return load_config()
+    except (OSError, ValueError) as error:
+        check = _config_error(error)
+        typer.echo(f"{check.detail}\n  Fix: {check.fix}", err=True)
+        raise typer.Exit(1) from None
+
+
 def _instance_control() -> InstanceControl:
     return InstanceControl()
 
@@ -147,10 +165,10 @@ def up(
         return
 
     try:
+        config = _load_cli_config()
         # An old login entry must not keep localdive from starting.
         with suppress(OSError):
             _autostart_manager().refresh()
-        config = load_config()
         if listen is not None:
             config["listen"]["mode"] = listen
         if voice is not None:
@@ -226,8 +244,9 @@ def benchmark_duplex(
     if real:
         from localdive.benchmark.live import live_run
 
+        config = _load_cli_config()
         try:
-            data = live_run(warmup, runs, timeout, typer.echo)
+            data = live_run(warmup, runs, timeout, typer.echo, config=config)
         except (RuntimeError, ImportError, OSError) as exc:
             typer.echo(f"Could not run the live benchmark: {exc}", err=True)
             from localdive.benchmark.duplex import report
@@ -578,7 +597,7 @@ def _run_task(
 def _task_config(
     profile: str | None, decider: str | None, dry_run: bool, yolo: bool
 ) -> dict[str, Any]:
-    config = profile_config(profile) if profile else load_config()
+    config = profile_config(profile) if profile else _load_cli_config()
     if decider is not None:
         if not decider.strip():
             raise typer.BadParameter("decider cannot be empty")
@@ -1010,12 +1029,7 @@ def doctor_checks(voice: bool = False, quick: bool = False) -> Iterator[Check]:
     try:
         config = load_config()
     except (OSError, ValueError) as error:
-        yield Check(
-            "Configuration",
-            "fix",
-            f"{config_path()} cannot be read: {describe_error(error)}",
-            "Correct the file, or run 'localdive setup --yes' to write a new one.",
-        )
+        yield _config_error(error)
         return
     yield from _runtime_checks(config, quick)
     runtime = api.Runtime(config)
@@ -1106,7 +1120,7 @@ def models_pull(
 ) -> None:
     """Install, select and check every model of a profile, or install the speech models."""
     if profile == "voice":
-        _pull_voice(load_config())
+        _pull_voice(_load_cli_config())
         return
     if profile in available_profiles() and (warning := too_large(profile, *_computer())):
         typer.echo(f"Warning: {warning}")
@@ -1124,7 +1138,7 @@ def config_show() -> None:
     """Print the effective configuration."""
     import tomli_w
 
-    typer.echo(tomli_w.dumps(redact_secrets(load_config())), nl=False)
+    typer.echo(tomli_w.dumps(redact_secrets(_load_cli_config())), nl=False)
 
 
 def _editor_command() -> list[str]:
