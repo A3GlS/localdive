@@ -40,7 +40,16 @@
     <img src="https://raw.githubusercontent.com/EschatiaLabs/localdive/media/demo/v5/zh-CN.webp" alt="localdive 真实界面演示：打断回答、更改主题、输入请求并将麦克风静音" width="1200">
   </a>
 </p>
-<p align="center"><sub>真实界面，脚本化演示会话。</sub><br><b><a href="https://eschatialabs.com/media/localdive-demo-v5-zh.mp4">观看配有旁白的演示</a></b></p>
+<p align="center"><sub>真实界面，脚本化演示会话。</sub></p>
+
+<div align="center">
+<details>
+<summary><b>观看配有旁白的演示</b></summary>
+
+https://github.com/user-attachments/assets/8f8f0891-046a-4b78-98b2-7f86f02ac637
+
+</details>
+</div>
 
 <a id="contributors"></a>
 <p align="center"><a href="https://github.com/EschatiaLabs/localdive/graphs/contributors"><img src="https://contrib.rocks/image?repo=EschatiaLabs/localdive&columns=7" alt="贡献者"></a></p>

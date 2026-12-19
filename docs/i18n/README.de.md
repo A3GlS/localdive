@@ -40,7 +40,16 @@
     <img src="https://raw.githubusercontent.com/EschatiaLabs/localdive/media/demo/v5/de.webp" alt="Echte localdive-Oberfläche mit unterbrochener Antwort, Themenwechsel, Texteingabe und Stummschaltung" width="1200">
   </a>
 </p>
-<p align="center"><sub>Echte Oberfläche, geskriptete Sitzung.</sub><br><b><a href="https://localdive.mertkayacs.com/media/localdive-demo-v5-de.mp4">Demo mit Sprecher ansehen</a></b></p>
+<p align="center"><sub>Echte Oberfläche, geskriptete Sitzung.</sub></p>
+
+<div align="center">
+<details>
+<summary><b>Demo mit Sprecher ansehen</b></summary>
+
+https://github.com/user-attachments/assets/188d2115-bb55-44c1-8296-32d19592f8a0
+
+</details>
+</div>
 
 <a id="contributors"></a>
 <p align="center"><a href="https://github.com/EschatiaLabs/localdive/graphs/contributors"><img src="https://contrib.rocks/image?repo=EschatiaLabs/localdive&columns=7" alt="Mitwirkende"></a></p>

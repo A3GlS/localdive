@@ -39,7 +39,16 @@
     <img src="https://raw.githubusercontent.com/EschatiaLabs/localdive/media/demo/v5/en.webp" alt="localdive real interface demo showing an interrupted reply, a theme change, typed input and mute" width="1200">
   </a>
 </p>
-<p align="center"><sub>Real interface, scripted session.</sub><br><b><a href="https://localdive.mertkayacs.com/media/localdive-demo-v5-en.mp4">Watch the 30-second demo with sound</a></b></p>
+<p align="center"><sub>Real interface, scripted session.</sub></p>
+
+<div align="center">
+<details>
+<summary><b>Watch the 30-second demo with sound</b></summary>
+
+https://github.com/user-attachments/assets/b92372a7-d7c9-4b97-8861-c4478f78353d
+
+</details>
+</div>
 
 Start it once and speak. It stays ready in the background and keeps listening while it thinks, replies and works. Connect Claude, Cursor, Codex, Hermes Agent or another MCP client, and that agent gets local screen, input and voice tools.
 

@@ -40,7 +40,16 @@
     <img src="https://raw.githubusercontent.com/EschatiaLabs/localdive/media/demo/v5/ko.webp" alt="답변 중단, 테마 변경, 텍스트 입력, 음소거를 보여 주는 실제 localdive 인터페이스" width="1200">
   </a>
 </p>
-<p align="center"><sub>실제 인터페이스, 스크립트로 진행한 세션.</sub><br><b><a href="https://localdive.mertkayacs.com/media/localdive-demo-v5-en.mp4">내레이션 데모 보기 (영어)</a></b></p>
+<p align="center"><sub>실제 인터페이스, 스크립트로 진행한 세션.</sub></p>
+
+<div align="center">
+<details>
+<summary><b>내레이션 데모 보기 (영어)</b></summary>
+
+https://github.com/user-attachments/assets/b92372a7-d7c9-4b97-8861-c4478f78353d
+
+</details>
+</div>
 
 <a id="contributors"></a>
 <p align="center"><a href="https://github.com/EschatiaLabs/localdive/graphs/contributors"><img src="https://contrib.rocks/image?repo=EschatiaLabs/localdive&columns=7" alt="기여자"></a></p>

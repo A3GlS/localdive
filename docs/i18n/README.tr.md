@@ -40,7 +40,16 @@
     <img src="https://raw.githubusercontent.com/EschatiaLabs/localdive/media/demo/v5/tr.webp" alt="Yanıtı kesme, temayı değiştirme, istek yazma ve sessize alma adımlarını gösteren gerçek localdive arayüzü" width="1200">
   </a>
 </p>
-<p align="center"><sub>Gerçek arayüz, senaryolu oturum.</sub><br><b><a href="https://localdive.mertkayacs.com/media/localdive-demo-v5-tr.mp4">Anlatımlı demoyu izleyin</a></b></p>
+<p align="center"><sub>Gerçek arayüz, senaryolu oturum.</sub></p>
+
+<div align="center">
+<details>
+<summary><b>Anlatımlı demoyu izleyin</b></summary>
+
+https://github.com/user-attachments/assets/da34d2e6-b15f-401c-9997-2b272642d655
+
+</details>
+</div>
 
 <a id="contributors"></a>
 <p align="center"><a href="https://github.com/EschatiaLabs/localdive/graphs/contributors"><img src="https://contrib.rocks/image?repo=EschatiaLabs/localdive&columns=7" alt="Katkıda bulunanlar"></a></p>

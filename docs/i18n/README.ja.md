@@ -40,7 +40,16 @@
     <img src="https://raw.githubusercontent.com/EschatiaLabs/localdive/media/demo/v5/ja.webp" alt="応答の中断、テーマ変更、文字入力、ミュートを行うlocaldiveの実際のインターフェース" width="1200">
   </a>
 </p>
-<p align="center"><sub>実際のインターフェース、台本に沿ったセッション。</sub><br><b><a href="https://localdive.mertkayacs.com/media/localdive-demo-v5-en.mp4">ナレーション付きデモを見る（英語）</a></b></p>
+<p align="center"><sub>実際のインターフェース、台本に沿ったセッション。</sub></p>
+
+<div align="center">
+<details>
+<summary><b>ナレーション付きデモを見る（英語）</b></summary>
+
+https://github.com/user-attachments/assets/b92372a7-d7c9-4b97-8861-c4478f78353d
+
+</details>
+</div>
 
 <a id="contributors"></a>
 <p align="center"><a href="https://github.com/EschatiaLabs/localdive/graphs/contributors"><img src="https://contrib.rocks/image?repo=EschatiaLabs/localdive&columns=7" alt="コントリビューター"></a></p>

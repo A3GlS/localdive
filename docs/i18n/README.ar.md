@@ -42,7 +42,16 @@
     <img src="https://raw.githubusercontent.com/EschatiaLabs/localdive/media/demo/v5/ar.webp" alt="عرض لواجهة localdive الحقيقية يتضمن مقاطعة الرد وتغيير السمة وكتابة طلب وكتم الميكروفون" width="1200">
   </a>
 </p>
-<p align="center"><sub>واجهة حقيقية، جلسة مكتوبة مسبقًا.</sub><br><b><a href="https://localdive.mertkayacs.com/media/localdive-demo-v5-en.mp4">شاهد العرض التوضيحي المصحوب بالسرد (بالإنجليزية)</a></b></p>
+<p align="center"><sub>واجهة حقيقية، جلسة مكتوبة مسبقًا.</sub></p>
+
+<div align="center">
+<details>
+<summary><b>شاهد العرض التوضيحي المصحوب بالسرد (بالإنجليزية)</b></summary>
+
+https://github.com/user-attachments/assets/b92372a7-d7c9-4b97-8861-c4478f78353d
+
+</details>
+</div>
 
 <a id="contributors"></a>
 <p align="center"><a href="https://github.com/EschatiaLabs/localdive/graphs/contributors"><img src="https://contrib.rocks/image?repo=EschatiaLabs/localdive&columns=7" alt="المساهمون"></a></p>

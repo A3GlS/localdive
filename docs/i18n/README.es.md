@@ -40,7 +40,16 @@
     <img src="https://raw.githubusercontent.com/EschatiaLabs/localdive/media/demo/v5/es.webp" alt="Interfaz real de localdive con una respuesta interrumpida, cambio de tema, entrada de texto y silencio" width="1200">
   </a>
 </p>
-<p align="center"><sub>Interfaz real, sesión con guion.</sub><br><b><a href="https://eschatialabs.com/media/localdive-demo-v5-es.mp4">Ver la demo narrada</a></b></p>
+<p align="center"><sub>Interfaz real, sesión con guion.</sub></p>
+
+<div align="center">
+<details>
+<summary><b>Ver la demo narrada</b></summary>
+
+https://github.com/user-attachments/assets/8ba13147-2c19-4eaa-9216-20bf0ef17a7e
+
+</details>
+</div>
 
 <a id="contributors"></a>
 <p align="center"><a href="https://github.com/EschatiaLabs/localdive/graphs/contributors"><img src="https://contrib.rocks/image?repo=EschatiaLabs/localdive&columns=7" alt="Colaboradores"></a></p>
