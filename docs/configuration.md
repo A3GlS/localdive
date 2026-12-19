@@ -124,6 +124,8 @@ calibration = "builtin:deem-4b"
 | `<profile>.decider.model` | String, profile brain model | Model that scores the labeled action options |
 | `<profile>.decider.calibration` | String, unset | Optional calibration JSON path or `builtin:deem-4b` |
 | `<profile>.decider.base_url` | String, runtime default | Optional decision endpoint override |
+| `<profile>.decider.api_key_env` | String, unset | Environment variable name holding the Bearer token (inherited from `brain` when sharing the runtime; a literal `api_key` takes precedence over `api_key_env`) |
+| `<profile>.decider.prefer_ipv4` | Boolean, `false` | Bind outbound HTTP sockets to IPv4 (`0.0.0.0`, inherited from `brain` when sharing the runtime) |
 
 Ollama 0.12.11 or newer is required because the decider reads first-token logprobs. Scores are calibrated only when a fitted temperature is applied. See [models](models.md) for Deem-4B's fitting data and calibration scope.
 
@@ -137,6 +139,8 @@ The `brain` section configures the language client. With the default decision pl
 | `brain.model` | String, profile value | Model identifier supplied to the server |
 | `brain.vision` | Boolean, profile value | Whether screenshot image parts are sent to the language client |
 | `brain.base_url` | String, runtime default | OpenAI-compatible `/v1` base URL override |
+| `brain.api_key` | String, unset | Optional literal Bearer token (takes precedence over `api_key_env`; masked in `config show`, provider errors and `localdive logs`) |
+| `brain.api_key_env` | String, unset | Environment variable name holding the Bearer token (preferred over storing `api_key` in TOML; also masked in provider errors and `localdive logs`) |
 | `brain.prefer_ipv4` | Boolean, `false` | Bind outbound HTTP sockets to IPv4 (`0.0.0.0`) to avoid IPv6 connect-timeout stalls on dual-stack hosts with unreachable AAAA records |
 | `brain.timeout` | Float, `60.0` | Request timeout in seconds |
 
@@ -151,6 +155,9 @@ Known runtime names are `ollama`, `lmstudio`, `llama.cpp`, `mlx-vlm` and `vllm`.
 | `eyes.adapter` | String, `deixis` in shipped profiles | Output parser: `deixis`, `holo`, `uitars` or `generic-json` |
 | `eyes.vision` | Boolean, `true` in shipped profiles | Enables image input for the eyes |
 | `eyes.base_url` | String, runtime default | OpenAI-compatible `/v1` base URL override |
+| `eyes.api_key` | String, unset | Optional literal Bearer token (takes precedence over `api_key_env`) |
+| `eyes.api_key_env` | String, unset | Environment variable name holding the Bearer token |
+| `eyes.prefer_ipv4` | Boolean, `false` | Bind outbound HTTP sockets to IPv4 (`0.0.0.0`) |
 | `eyes.timeout` | Float, `60.0` | Request timeout in seconds |
 | `eyes.advisor.mode` | String, unset (`fallback` or `parallel`) | Optional second grounding model (`[eyes.advisor]`) that rescues misses (`fallback`) or cross-checks in parallel with visual A/B arbitration (`parallel`); omits `model` to reuse `[brain]` |
 | `eyes.advisor.agree_px` | Float, `64.0` | Pixel radius within which primary and advisor clicks count as consensus in `parallel` mode |

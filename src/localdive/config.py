@@ -1,10 +1,14 @@
+import json
+import os
 import re
 import sys
+from collections.abc import Iterable
 from copy import deepcopy
 from functools import lru_cache
 from importlib.resources import files
 from pathlib import Path
 from typing import Any
+from urllib.parse import quote
 
 import tomli_w
 from platformdirs import user_config_dir
@@ -100,8 +104,93 @@ def resolve_decider(config: dict[str, Any]) -> dict[str, Any]:
 
 
 def _connection(settings: dict[str, Any]) -> dict[str, Any]:
-    keys = ("base_url", "api_key", "prefer_ipv4", "timeout", "load_timeout", "context")
+    keys = (
+        "base_url",
+        "api_key",
+        "api_key_env",
+        "prefer_ipv4",
+        "timeout",
+        "load_timeout",
+        "context",
+    )
     return {key: settings[key] for key in keys if key in settings}
+
+
+def configured_secrets(config: dict[str, Any]) -> list[str]:
+    """Collect literal api_key values and resolved api_key_env values from a configuration."""
+    found: set[str] = set()
+
+    def walk(node: Any) -> None:
+        if not isinstance(node, dict):
+            return
+        for key, value in node.items():
+            if isinstance(value, dict):
+                walk(value)
+            elif key == "api_key" and isinstance(value, str) and value.strip():
+                found.add(value.strip())
+            elif key == "api_key_env" and isinstance(value, str) and value.strip():
+                env_val = os.environ.get(value.strip(), "").strip()
+                if env_val:
+                    found.add(env_val)
+
+    walk(config)
+    return sorted(found, key=len, reverse=True)
+
+
+def _percent_char_regex(ch: str) -> str:
+    """Match the UTF-8 percent-encoded bytes of a single character case-insensitively."""
+    encoded = quote(ch, safe="")
+    parts: list[str] = []
+    for i in range(0, len(encoded), 3):
+        hex_pair = encoded[i + 1 : i + 3]
+        pair = "".join(f"[{c.lower()}{c.upper()}]" if c.isalpha() else c for c in hex_pair)
+        parts.append(f"%{pair}")
+    return "".join(parts)
+
+
+def _secret_pattern(secret: str) -> re.Pattern[str]:
+    """Compile a whole-token pattern matching raw, JSON-escaped and percent-encoded secret forms."""
+    pieces: list[str] = []
+    for ch in secret:
+        alts = [re.escape(ch)]
+        if ch == "/":
+            alts.append(re.escape(r"\/"))
+        json_escaped = json.dumps(ch)[1:-1]
+        if json_escaped != ch and re.escape(json_escaped) not in alts:
+            alts.append(re.escape(json_escaped))
+        if not (ch.isascii() and ch.isalnum()):
+            alts.append(_percent_char_regex(ch))
+            if ch == " ":
+                alts.append(re.escape("+"))
+        pieces.append(alts[0] if len(alts) == 1 else f"(?:{'|'.join(alts)})")
+    left = r"(?<!\w)" if (secret[0].isalnum() or secret[0] == "_") else ""
+    right = r"(?!\w)" if (secret[-1].isalnum() or secret[-1] == "_") else r"(?:(?<=[^\w])|(?!\w))"
+    return re.compile(f"{left}{''.join(pieces)}{right}")
+
+
+def redact_text(text: str, secrets: Iterable[str]) -> str:
+    """Replace whole-token raw, JSON-escaped and percent-encoded secret occurrences with '***'."""
+    ordered = sorted(
+        {secret.strip() for secret in secrets if isinstance(secret, str) and secret.strip()},
+        key=len,
+        reverse=True,
+    )
+    for secret in ordered:
+        text = _secret_pattern(secret).sub("***", text)
+    return text
+
+
+def redact_secrets(config: dict[str, Any]) -> dict[str, Any]:
+    """Return a copy of a configuration with literal API keys masked for display."""
+    redacted: dict[str, Any] = {}
+    for key, value in config.items():
+        if isinstance(value, dict):
+            redacted[key] = redact_secrets(value)
+        elif key == "api_key" and isinstance(value, str) and value.strip():
+            redacted[key] = "***"
+        else:
+            redacted[key] = deepcopy(value)
+    return redacted
 
 
 def resolve_model(config: dict[str, Any], role: str) -> dict[str, Any]:

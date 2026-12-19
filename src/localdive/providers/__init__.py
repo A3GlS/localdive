@@ -1,3 +1,4 @@
+import os
 from typing import Any
 
 import httpx
@@ -20,6 +21,31 @@ RUNTIME_URLS = {
     "mlx-vlm": "http://127.0.0.1:8080/v1",
     "vllm": "http://127.0.0.1:8000/v1",
 }
+
+
+def _resolve_api_key(settings: dict[str, Any], role: str) -> tuple[str | None, list[str]]:
+    """Return (active_api_key, all_secrets_to_redact). Literal api_key wins over api_key_env."""
+    secrets: list[str] = []
+    literal = settings.get("api_key")
+    literal_key = literal.strip() if isinstance(literal, str) and literal.strip() else None
+    if literal_key:
+        secrets.append(literal_key)
+
+    env_name = str(settings.get("api_key_env") or "").strip()
+    env_key: str | None = None
+    if env_name:
+        env_val = os.environ.get(env_name, "").strip()
+        if env_val:
+            env_key = env_val
+            secrets.append(env_val)
+        elif not literal_key:
+            raise ProviderError(
+                f"The {role} expects an API key in environment variable {env_name}, "
+                "which is not set.",
+                "missing",
+                f"Set {env_name} in your environment and try again.",
+            )
+    return (literal_key or env_key), secrets
 
 
 def make_brain(
@@ -58,10 +84,12 @@ def make_brain(
         if "num_gpu" in settings and settings["num_gpu"] is not None:
             options["num_gpu"] = int(settings["num_gpu"])
         return OllamaBrain(base_url, str(model), **options)
+    api_key, secrets = _resolve_api_key(settings, role)
     return OpenAICompatBrain(
         base_url,
         str(model),
-        api_key=settings.get("api_key"),
+        api_key=api_key,
+        secrets=secrets,
         prefer_ipv4=bool(settings.get("prefer_ipv4", False)),
         **options,
     )

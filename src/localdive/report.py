@@ -12,6 +12,7 @@ from typing import Any
 from platformdirs import user_data_dir
 
 from localdive import __version__
+from localdive.config import configured_secrets, redact_text
 from localdive.events import EventBus
 from localdive.linux_session import NO_DESKTOP
 
@@ -225,6 +226,7 @@ class RunLog:
     def __init__(self, path: Path, goal: str, config: dict[str, Any]) -> None:
         self.path = path
         self._started = time.monotonic()
+        self._secrets: list[str] = configured_secrets(config)
         self._typed: list[str] = []
         self._hide(*(match.group(1) for match in _QUOTED.finditer(goal)))
         path.parent.mkdir(parents=True, exist_ok=True)
@@ -245,6 +247,8 @@ class RunLog:
         self._typed.sort(key=len, reverse=True)
 
     def write(self, line: str) -> None:
+        if self._secrets:
+            line = redact_text(line, self._secrets)
         for text in self._typed:
             line = re.sub(rf"(?<!\w){re.escape(text)}(?!\w)", "[text omitted]", line)
         with self.path.open("a", encoding="utf-8") as handle:
