@@ -149,7 +149,7 @@ def _lookup_app_path_registry(exe_name: str) -> str | None:
                 value, _ = winreg.QueryValueEx(key, "")
                 if isinstance(value, str) and value.strip():
                     cleaned = value.strip().strip('"')
-                    if Path(cleaned).exists():
+                    if Path(cleaned).is_file():
                         return cleaned
         except OSError:
             continue
