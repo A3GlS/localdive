@@ -149,3 +149,18 @@ A risky action needs an overlay confirmation, MCP elicitation or an explicit ris
 ## Get more help
 
 Use [GitHub Discussions](https://github.com/EschatiaLabs/localdive/discussions) for setup questions. Open a bug report with reproduction steps and redacted diagnostics. Use private vulnerability reporting for security issues, following [SECURITY.md](../SECURITY.md).
+
+### Check a native Wayland session from a source checkout
+
+On a disposable single-monitor GNOME or KDE session, close private windows, release all keys and run
+`/usr/bin/python3 scripts/wayland_probe.py` with the desktop's Python 3.11+, PyGObject, GTK 3,
+GStreamer 1.0 introspection, video converters and the PipeWire source plugin installed.
+Share only the test monitor and allow pointer and keyboard access in the desktop prompt.
+Do not switch windows or type during the test. If the test window loses focus, end the test.
+The portal grants control of the desktop during the check. Deny the prompt to cancel.
+
+The probe checks a fullscreen test field, clicks it and types eight random hexadecimal characters
+through RemoteDesktop. Only an exact match changes the colour checked in a fresh PipeWire frame.
+No frames are saved. There is no automatic retry. Report the desktop, input and capture results
+without sharing a screenshot. A pass applies only to this probe. Normal tasks still use the default
+backends shown by `localdive doctor`.

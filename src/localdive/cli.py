@@ -918,10 +918,21 @@ def _system_checks() -> Iterator[Check]:
     )
     if sys.platform == "linux":
         if os.environ.get("WAYLAND_DISPLAY"):
+            desktop = os.environ.get("XDG_CURRENT_DESKTOP", "").casefold().split(":")
+            if "gnome" in desktop:
+                name = "GNOME"
+            elif "kde" in desktop:
+                name = "KDE"
+            elif set(desktop) & {"sway", "wayfire", "river", "labwc", "wlroots"}:
+                name = "wlroots"
+            else:
+                name = "unknown compositor"
+            access = "XWayland only" if os.environ.get("DISPLAY") else "no X display"
             yield Check(
                 "Display",
                 "note",
-                "Wayland lets localdive see and control only a part of the desktop",
+                f"Wayland ({name}). Default capture: MSS ({access}). "
+                f"Default input: pynput ({access}). Native control not verified.",
                 "Choose an X11 session at the login screen.",
             )
         elif os.environ.get("DISPLAY"):
