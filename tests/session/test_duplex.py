@@ -970,3 +970,49 @@ def test_stop_closes_the_microphone_and_ends_quickly() -> None:
         assert voice.listener_made is not None
         assert voice.listener_made.closed
         backend.block.set()
+
+
+@pytest.mark.parametrize("source", ["partial", "hotkey"])
+def test_stop_discards_the_current_utterance_and_queued_work(source: str) -> None:
+    backend = FakeBackend(route="act")
+    backend.block.clear()
+    backend.ignore_cancel = True
+    voice = FakeVoice()
+    with live(backend, voice, reply_voice=False) as (session, log, _):
+        assert ready(log)
+        session.submit_text("Open the mail")
+        assert backend.run_started.wait(1)
+        session.submit_text("Then open the first message")
+        listener = voice.listener_made
+        assert listener is not None
+        listener.on_event("start", 0.1)
+        if source == "partial":
+            listener.on_event("partial", "stop")
+        else:
+            session.cancel()
+        listener.on_event("final", "Delete the mail")
+        assert wait_for(lambda: log.statuses() == ["cancelled"])
+        assert wait_for(lambda: log.state()["stopping"])
+        backend.block.set()
+        assert wait_for(lambda: not log.state()["stopping"])
+        listener.say("Open the calendar")
+        assert wait_for(lambda: log.statuses() == ["cancelled", "completed"])
+        assert [call[1] for call in backend.calls] == ["Open the mail", "Open the calendar"]
+        assert len(log.of("input_audio.speech_stopped")) == 2
+        assert backend.cancels == 1
+
+
+def test_speaker_stop_error_does_not_swallow_a_stop_word(monkeypatch: pytest.MonkeyPatch) -> None:
+    def failed() -> None:
+        raise OSError("output device detached")
+
+    with speaking("A long reply about the weather.") as (_, log, backend, voice, listener):
+        monkeypatch.setattr(voice.speaker_made, "stop", failed)
+        listener.say("Delete the mail", partials=["stop"])
+        assert wait_for(lambda: bool(log.of("notice")))
+        assert wait_for(lambda: log.state()["stopping"])
+        assert not log.of("response.audio.stopped")
+        voice.speaker_made.finish.set()
+        assert wait_for(lambda: not log.state()["stopping"])
+        assert log.of("response.audio.stopped")[0]["reason"] == "interrupted"
+        assert len(backend.calls) == 1

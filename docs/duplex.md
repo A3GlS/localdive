@@ -66,6 +66,8 @@ Any other utterance during a task cancels that task and starts a correction with
 Previous request: <old request>; correction: <new request>
 ```
 
+A partial stop or the cancel shortcut discards the rest of that utterance, including a revised final transcript. Speak again to start a new request. While a cancelled worker or interrupted playback is still returning, `session.state.stopping` is true.
+
 The actuator checks cancellation between actions. A blocking operating-system call can delay cancellation until that call returns.
 
 ## Echo handling
@@ -80,7 +82,7 @@ Use headphones for reliable hands-free interruption. Speakers, room acoustics an
 
 | Event | Data |
 |---|---|
-| `session.state` | `listening`, `speaking`, `acting`, `mic_muted`, `reply_voice` booleans |
+| `session.state` | `listening`, `speaking`, `stopping`, `acting`, `mic_muted`, `reply_voice` booleans |
 | `input_audio.level` | `rms`, from 0 to 1 |
 | `input_audio.speech_started` | `item_id` |
 | `input_audio.speech_stopped` | `item_id` |

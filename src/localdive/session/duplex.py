@@ -276,6 +276,10 @@ class DuplexSession:
         state = {
             "listening": listening,
             "speaking": self._speaking is not None,
+            "stopping": (
+                (self._active is not None and self._active.cancelled.is_set())
+                or (self._voice_busy and (self._speaking is None or self._speaking.stopped))
+            ),
             "thinking": request is not None and not acting and not request.response,
             "acting": acting,
             "mic_muted": self._muted,
@@ -516,7 +520,7 @@ class DuplexSession:
                 return
         runs = self._active is not None and not self._active.done
         if (runs or self._waiting) and not is_follow_up(text):
-            self._cancel()
+            self._cancel(discard_speech=False)
             if answer is False:
                 return  # A plain "no" means that this was not wanted.
         self._hush()
@@ -531,8 +535,13 @@ class DuplexSession:
             self._in_background(self._work, self._active)
         self._publish_state()
 
-    def _cancel(self) -> None:
+    def _cancel(self, *, discard_speech: bool = True) -> None:
         """End what runs and drop what waits. Both stay in the conversation."""
+        # A late recognition correction must not turn a stopped utterance into a new task.
+        if discard_speech and self._speech is not None:
+            speech, self._speech = self._speech, None
+            if speech.is_user:
+                self._publish("input_audio.speech_stopped", item_id=speech.item_id)
         self._hush()
         dropped = list(self._waiting)
         self._waiting.clear()
@@ -764,7 +773,8 @@ class DuplexSession:
             self.reply_voice = False
             self._notice(error, "speaker")
         if self._speaking is reply:
-            self._silent("done")
+            self._silent("interrupted" if reply.stopped else "done")
+        self._publish_state()
         self._speak_next()
 
     def _hush(self) -> None:
@@ -772,10 +782,16 @@ class DuplexSession:
         for reply in self._replies:
             reply.stop()
         self._replies.clear()
-        if self._speaking is not None:
+        if self._speaking is not None and not self._speaking.stopped:
             self._speaking.stop()
-            self._speaker.stop()
-            self._silent("interrupted")
+            try:
+                self._speaker.stop()
+            except Exception as error:
+                # Still cancel work. Only the playback thread can confirm silence now.
+                self._notice(error, "speaker")
+                self._publish_state()
+            else:
+                self._silent("interrupted")
 
     def _silent(self, reason: str) -> None:
         assert self._speaking is not None
