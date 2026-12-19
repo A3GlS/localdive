@@ -8,9 +8,11 @@ from types import SimpleNamespace
 import pytest
 
 from localdive.actions.apps import (
+    _default_desktop_entry_dirs,
     _default_start_menu_dirs,
     _lookup_app_path_registry,
     open_target,
+    resolve_linux_desktop_entry,
     resolve_windows_app,
 )
 
@@ -276,3 +278,153 @@ def test_windows_open_target_passes_urls_and_paths_directly(tmp_path: Path) -> N
     open_target(str(sample), platform="win32", startfile=opened.append)
 
     assert opened == ["https://example.com", str(sample)]
+
+
+def _write_desktop_entry(directory: Path, filename: str, **keys: str) -> Path:
+    directory.mkdir(parents=True, exist_ok=True)
+    keys = {"Type": "Application", **keys}
+    lines = ["[Desktop Entry]", *(f"{k}={v}" for k, v in keys.items())]
+    path = directory / filename
+    path.write_text("\n".join(lines) + "\n", encoding="utf-8")
+    return path
+
+
+def _linux_which(found: dict[str, str]):
+    return lambda name: found.get(name)
+
+
+def test_linux_open_target_launches_desktop_entry_with_gio(tmp_path: Path) -> None:
+    apps = tmp_path / "share" / "applications"
+    entry = _write_desktop_entry(
+        apps, "code.desktop", Name="Visual Studio Code", Exec="/usr/share/code/code %F"
+    )
+    launched: list[list[str]] = []
+
+    open_target(
+        "visual studio code",
+        platform="linux",
+        launcher=launched.append,
+        which=_linux_which({"gio": "/usr/bin/gio"}),
+        desktop_dirs=[apps],
+    )
+
+    assert launched == [["/usr/bin/gio", "launch", str(entry)]]
+
+
+def test_linux_open_target_runs_exec_without_gio(tmp_path: Path) -> None:
+    apps = tmp_path / "applications"
+    _write_desktop_entry(
+        apps,
+        "org.mozilla.firefox.desktop",
+        Name="Firefox",
+        Exec='"/opt/firefox dev/firefox" --name 100%% %u',
+    )
+    _write_desktop_entry(
+        apps,
+        "org.gimp.GIMP.desktop",
+        Name="GIMP",
+        Exec="/usr/bin/flatpak run --branch=stable org.gimp.GIMP %F",
+    )
+    launched: list[list[str]] = []
+
+    for name in ("Firefox", "gimp"):
+        open_target(
+            name,
+            platform="linux",
+            launcher=launched.append,
+            which=_linux_which({}),
+            desktop_dirs=[apps],
+        )
+
+    assert launched == [
+        ["/opt/firefox dev/firefox", "--name", "100%"],
+        ["/usr/bin/flatpak", "run", "--branch=stable", "org.gimp.GIMP"],
+    ]
+
+
+def test_linux_open_target_prefers_which_and_opens_urls_and_paths(tmp_path: Path) -> None:
+    apps = tmp_path / "applications"
+    _write_desktop_entry(apps, "firefox.desktop", Name="firefox", Exec="other-firefox")
+    sample = tmp_path / "notes.txt"
+    sample.write_text("hi", encoding="utf-8")
+    launched: list[list[str]] = []
+
+    for target in ("firefox", "https://example.com", str(sample)):
+        open_target(
+            target,
+            platform="linux",
+            launcher=launched.append,
+            which=_linux_which({"firefox": "/usr/bin/firefox", "gio": "/usr/bin/gio"}),
+            desktop_dirs=[apps],
+        )
+
+    assert launched == [
+        ["/usr/bin/firefox"],
+        ["xdg-open", "https://example.com"],
+        ["xdg-open", str(sample)],
+    ]
+
+
+def test_linux_open_target_raises_when_no_entry_matches(tmp_path: Path) -> None:
+    apps = tmp_path / "applications"
+    _write_desktop_entry(apps, "gedit.desktop", Name="Text Editor", Exec="gedit")
+
+    with pytest.raises(FileNotFoundError, match="Cannot find an app"):
+        open_target(
+            "Visual Studio Code",
+            platform="linux",
+            launcher=lambda command: None,
+            which=_linux_which({"gio": "/usr/bin/gio"}),
+            desktop_dirs=[apps, tmp_path / "missing"],
+        )
+
+
+def test_linux_desktop_entries_skip_hidden_and_respect_precedence(tmp_path: Path) -> None:
+    user_apps = tmp_path / "home" / "applications"
+    system_apps = tmp_path / "usr" / "applications"
+    _write_desktop_entry(system_apps, "nodisplay.desktop", Name="Helper", NoDisplay="true")
+    _write_desktop_entry(system_apps, "hidden.desktop", Name="Old App", Hidden="true")
+    _write_desktop_entry(system_apps, "link.desktop", Name="Docs", Type="Link")
+    # The user's copy hides the system entry with the same desktop file ID
+    _write_desktop_entry(user_apps, "masked.desktop", Name="Masked", Hidden="true")
+    _write_desktop_entry(system_apps, "masked.desktop", Name="Masked", Exec="masked")
+    user_editor = _write_desktop_entry(user_apps, "editor.desktop", Name="Editor", Exec="mine")
+    _write_desktop_entry(system_apps, "editor.desktop", Name="Editor", Exec="system")
+    # An entry in a subdirectory has an ID such as kde-konsole.desktop
+    konsole = _write_desktop_entry(system_apps / "kde", "konsole.desktop", Name="Konsole")
+    dirs = [user_apps, system_apps]
+
+    for name in ("Helper", "Old App", "Docs", "Masked", ""):
+        assert resolve_linux_desktop_entry(name, dirs=dirs) is None
+    assert resolve_linux_desktop_entry("EDITOR", dirs=dirs) == user_editor
+    assert resolve_linux_desktop_entry("konsole", dirs=dirs) == konsole
+
+
+def test_linux_desktop_entry_dirs_follow_xdg_variables(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setenv("XDG_DATA_HOME", str(tmp_path / "data"))
+    monkeypatch.setenv("XDG_DATA_DIRS", "/opt/share:/usr/share")
+    assert _default_desktop_entry_dirs() == (
+        tmp_path / "data" / "applications",
+        Path("/opt/share/applications"),
+        Path("/usr/share/applications"),
+    )
+
+    entry = _write_desktop_entry(tmp_path / "data" / "applications", "app.desktop", Name="App")
+    launched: list[list[str]] = []
+    open_target(
+        "App",
+        platform="linux",
+        launcher=launched.append,
+        which=_linux_which({"gio": "gio"}),
+    )
+    assert launched == [["gio", "launch", str(entry)]]
+
+    monkeypatch.delenv("XDG_DATA_HOME")
+    monkeypatch.delenv("XDG_DATA_DIRS")
+    assert _default_desktop_entry_dirs() == (
+        Path.home() / ".local" / "share" / "applications",
+        Path("/usr/local/share/applications"),
+        Path("/usr/share/applications"),
+    )
