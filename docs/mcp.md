@@ -28,7 +28,7 @@ localdive doctor
 
 | Tool | Arguments | Result |
 |---|---|---|
-| `screenshot` | `monitor=None`, `max_side=1280` | PNG image content plus width, height and monitor |
+| `screenshot` | `monitor=None` (1 or higher when set), `max_side=1280` | PNG from the specified monitor, the configured monitor, or the monitor under the pointer, in that order. Also returns width, height and monitor. |
 | `locate` | `target` | Coordinates, found state, optional box and note |
 | `click` | `target=None`, `x=None`, `y=None`, `button="left"`, `double=False` | Click by description or global coordinates |
 | `type_text` | `text`, `target=None`, `enter=False` | Type into focus or a target |

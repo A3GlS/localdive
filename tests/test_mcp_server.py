@@ -109,6 +109,29 @@ def structured(result: Any) -> dict[str, Any]:
     return dict(result.structured_content)
 
 
+def test_mcp_screenshot_schema_describes_and_validates_monitor(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    def unexpected_capture(*args: Any) -> dict[str, Any]:
+        pytest.fail("invalid monitor should be rejected before capture")
+
+    monkeypatch.setattr(api, "screenshot", unexpected_capture)
+
+    async def scenario() -> None:
+        async with Client(create_server()) as session:
+            tools = await session.list_tools()
+            screenshot = next(tool for tool in tools.tools if tool.name == "screenshot")
+            monitor = screenshot.input_schema["properties"]["monitor"]
+            assert any(item.get("minimum") == 1 for item in monitor["anyOf"])
+            assert "configured monitor" in monitor["description"]
+            assert "pointer" in monitor["description"]
+            for value in (0, -1):
+                response = await session.call_tool("screenshot", {"monitor": value})
+                assert response.is_error
+
+    asyncio.run(scenario())
+
+
 def test_mcp_tools_screenshot_and_risk_refusal(tmp_path: Path) -> None:
     actuator = FakeActuator()
     api.use_runtime(
