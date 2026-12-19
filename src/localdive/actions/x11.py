@@ -9,9 +9,12 @@ keep the way of pynput.
 
 from __future__ import annotations
 
+import ctypes
+import ctypes.util
 import importlib.util
 import time
 import unicodedata
+from collections.abc import Callable, Sequence
 from functools import cache
 from pathlib import Path
 from typing import Any
@@ -28,23 +31,70 @@ _VOID = 0xFFFFFF
 _FRESH_S = 1.0
 
 
+@cache
+def _xlib() -> ctypes.CDLL:
+    """Return libX11 with the functions of XKB typed, as ctypes would otherwise guess them."""
+    library = ctypes.util.find_library("X11")
+    if library is None:
+        raise OSError("libX11 is not installed")
+    x11 = ctypes.CDLL(library)
+    x11.XOpenDisplay.restype = ctypes.c_void_p
+    x11.XOpenDisplay.argtypes = [ctypes.c_char_p]
+    x11.XCloseDisplay.argtypes = [ctypes.c_void_p]
+    x11.XkbKeycodeToKeysym.restype = ctypes.c_ulong
+    x11.XkbKeycodeToKeysym.argtypes = [ctypes.c_void_p, ctypes.c_ubyte, ctypes.c_int, ctypes.c_int]
+    return x11
+
+
+class _XkbDisplay:
+    """The keysyms of the X server's XKB keyboard, read through libX11 for one key, group and level.
+
+    The core keyboard mapping that python-xlib reads has one row per key, and the columns of a
+    group that has no AltGr characters are left out, so the row does not say which group a column
+    belongs to. XKB does. libX11 keeps its own copy of the keyboard, read when the display is
+    opened, so a new display is opened whenever the mapping changes.
+    """
+
+    def __init__(self) -> None:
+        self._library = _xlib()
+        self._display: int | None = self._library.XOpenDisplay(None)
+        if not self._display:
+            raise OSError("no X display for XKB")
+
+    def __call__(self, code: int, group: int, level: int) -> int:
+        return self._library.XkbKeycodeToKeysym(self._display, code, group, level)
+
+    def close(self) -> None:
+        self._library.XCloseDisplay(self._display)
+        self._display = None
+
+
 class X11Keyboard:
     """Presses the characters that the keyboard layout has as keys of that keyboard."""
 
-    def __init__(self, connection: Any) -> None:
+    def __init__(self, connection: Any, open_xkb: Callable[[], Any] = _XkbDisplay) -> None:
         self._display = connection
-        #: character: its key, whether it needs Shift, whether it needs AltGr, and whether Caps
-        #: Lock swaps it for its other case
-        self._characters: dict[str, tuple[int, bool, bool, bool]] = {}
+        self._open_xkb = open_xkb
+        self._xkb: Any = None
+        self._rows: dict[int, Any] = {}
+        #: group: its characters, each with its key, whether it needs Shift, whether it needs
+        #: AltGr, and whether Caps Lock swaps it for its other case
+        self._tables: dict[int, dict[str, tuple[int, bool, bool, bool]]] = {}
         self._shift = self._alt_gr = 0
         self._free: set[int] = set()
         self._caps_read = float("-inf")
         self._caps_lock = False
-        self._held: list[tuple[int, list[int]]] = []
+        #: the character, its key, and the keys of Shift and AltGr that were pressed for it
+        self._held: list[tuple[str, int, list[int]]] = []
         self.read_layout()
 
+    @property
+    def _characters(self) -> dict[str, tuple[int, bool, bool, bool]]:
+        """The characters of the keyboard group that is active now."""
+        return self._table(self._group())
+
     def has(self, character: str) -> bool:
-        """Tell whether a key of the keyboard types the character."""
+        """Tell whether a key of the keyboard types the character in the active group."""
         while self._display.pending_events():
             if isinstance(self._display.next_event(), event.MappingNotify):
                 self.read_layout()
@@ -64,15 +114,14 @@ class X11Keyboard:
         for key in keys:
             xtest.fake_input(self._display, X.KeyPress, key)
         xtest.fake_input(self._display, X.KeyPress, code)
-        self._held.append((code, keys))
+        self._held.append((character, code, keys))
         self._display.flush()
 
     def release(self, character: str) -> bool:
         """Let a pressed character up again, Shift and AltGr last. False when it is not down."""
-        found = self._characters.get(character)
-        if not self._held or found is not None and self._held[-1][0] != found[0]:
+        if not self._held or self._held[-1][0] != character:
             return False
-        code, keys = self._held.pop()
+        _, code, keys = self._held.pop()
         xtest.fake_input(self._display, X.KeyRelease, code)
         for key in reversed(keys):
             xtest.fake_input(self._display, X.KeyRelease, key)
@@ -80,21 +129,35 @@ class X11Keyboard:
         return True
 
     def read_layout(self) -> None:
-        """Read which key types which character: plain, with Shift, with AltGr and with both."""
-        self._characters = {}
+        """Read which key types which character in each group, and forget the groups read before."""
         first = self._display.display.info.min_keycode
         count = self._display.display.info.max_keycode - first + 1
-        rows = dict(enumerate(self._display.get_keyboard_mapping(first, count), first))
-        for code, symbols in rows.items():
+        self._rows = dict(enumerate(self._display.get_keyboard_mapping(first, count), first))
+        for code, symbols in self._rows.items():
             # pynput lends characters that are not on the keyboard to a key without any.
             if not any(symbol not in (0, _VOID) for symbol in symbols):
                 self._free.add(code)
-        self._shift = self._first(rows, _SHIFTS)
-        self._alt_gr = self._first(rows, _ALT_GR)
-        for code, symbols in rows.items():
+        self._shift = self._first(self._rows, _SHIFTS)
+        self._alt_gr = self._first(self._rows, _ALT_GR)
+        # Open the new keyboard before the old one is closed, so a failed open keeps the old one.
+        previous = self._xkb
+        self._xkb = self._open_xkb()
+        if previous is not None:
+            previous.close()
+        self._tables = {}
+
+    def _table(self, group: int) -> dict[str, tuple[int, bool, bool, bool]]:
+        """Return the characters of one keyboard group, read once for each layout."""
+        if group in self._tables:
+            return self._tables[group]
+        characters: dict[str, tuple[int, bool, bool, bool]] = {}
+        for code in self._rows:
             if code in self._free:
                 continue
-            texts = [_text(symbol) for symbol in _levels(symbols)]
+            # The server wraps a group that the key does not have into the groups it has.
+            groups = self._groups(code)
+            found = [self._xkb(code, group % groups, level) for level in range(4)]
+            texts = [_text(symbol) for symbol in _levels(found)]
             for index, text in enumerate(texts):
                 pair = index & 2
                 if not _plain(text):
@@ -102,7 +165,7 @@ class X11Keyboard:
                 if index & 1 and not self._shift or pair and not self._alt_gr:
                     # Without the key that chooses it, the character cannot be pressed.
                     continue
-                self._characters.setdefault(
+                characters.setdefault(
                     text,
                     (
                         code,
@@ -111,6 +174,20 @@ class X11Keyboard:
                         texts[pair].upper() == texts[pair + 1] != texts[pair],
                     ),
                 )
+        self._tables[group] = characters
+        return characters
+
+    def _groups(self, code: int) -> int:
+        """Return how many keyboard groups a key has, counting from the first one."""
+        count = 1
+        for group in range(1, 4):
+            if any(self._xkb(code, group, level) not in (0, _VOID) for level in range(4)):
+                count = group + 1
+        return count
+
+    def _group(self) -> int:
+        """Return the keyboard group that is active now, which the server keeps in the state."""
+        return (self._display.screen().root.query_pointer().mask >> 13) & 3
 
     def _first(self, rows: dict[int, Any], symbols: tuple[int, ...]) -> int:
         """Return the first key that carries one of the symbols, or 0."""
@@ -128,17 +205,13 @@ class X11Keyboard:
         return self._caps_lock
 
 
-def _levels(symbols: Any) -> tuple[int, ...]:
-    """Return the characters of a key: plain, with Shift, with AltGr and with both.
+def _levels(found: Sequence[int]) -> tuple[int, ...]:
+    """Return the characters of a key in one group: plain, with Shift, with AltGr and with both.
 
-    A server with XKB shows a key with four characters as two rows of two for its first two,
-    one for each keyboard group, and then the other two.
+    found holds the four levels of the group, as XKB gives them, so each one is where it belongs.
     """
-    found = [0 if symbol == _VOID else symbol for symbol in symbols]
-    while found and not found[-1]:
-        found.pop()
-    upper = _pair(found, 4) if len(found) >= 6 else (0, 0)
-    return (*_pair(found, 0), *upper)
+    found = [0 if symbol == _VOID else symbol for symbol in found]
+    return (*_pair(found, 0), *_pair(found, 2))
 
 
 def _pair(found: list[int], start: int) -> tuple[int, int]:

@@ -21,35 +21,61 @@ SHIFT, ALT_GR, A, Q, EIGHT = 50, 92, 38, 24, 17
 DOWN, UP = X.KeyPress, X.KeyRelease
 
 
-def row(*levels: int) -> tuple[int, ...]:
-    """Return a key as a server with XKB shows it: the first two twice, then the other two."""
-    return (*levels[:2], *levels[:2], *levels[2:4], *levels[2:3], *(0,) * 3)[:7]
+def key(*levels: int, second: tuple[int, ...] = ()) -> tuple[int, ...]:
+    """Return a key as XKB has it: the four levels of the first group, then of the second."""
+    return (*levels, *(0,) * (4 - len(levels)), *second, *(0,) * (4 - len(second)))
 
 
 US = {
-    50: (0xFFE1,),
-    38: row(ord("a"), ord("A")),
-    65: row(0x20),
-    11: row(ord("2"), ord("@")),
+    50: key(0xFFE1),
+    38: key(ord("a"), ord("A")),
+    65: key(0x20),
+    11: key(ord("2"), ord("@")),
 }
 GERMAN = {
-    50: (0xFFE1, 0, 0, 0, 0, 0, 0),
-    92: (0xFE03,),
-    38: row(ord("a"), ord("A"), 0xE4, 0xC4),
-    24: row(ord("q"), ord("Q"), ord("@"), 0x7D9),
-    26: row(ord("e"), ord("E"), 0x20AC, 0xFFFFFF),
-    17: row(ord("8"), ord("("), ord("["), 0x0AC9),
+    50: key(0xFFE1),
+    92: key(0xFE03),
+    38: key(ord("a"), ord("A"), 0xE4, 0xC4),
+    24: key(ord("q"), ord("Q"), ord("@"), 0x7D9),
+    26: key(ord("e"), ord("E"), 0x20AC, 0xFFFFFF),
+    17: key(ord("8"), ord("("), ord("["), 0x0AC9),
+}
+#: us,de: the German group has AltGr characters where the English one has none.
+US_GERMAN = {
+    50: key(0xFFE1),
+    92: key(0xFE03),
+    38: key(ord("a"), ord("A"), second=(ord("a"), ord("A"), 0xE4, 0xC4)),
+    26: key(ord("e"), ord("E"), second=(ord("e"), ord("E"), 0x20AC, 0x20AC)),
+}
+
+RUSSIAN_STATE = 1 << 13  # the second keyboard group, as the server sets it in the state
+DUAL = {
+    50: key(0xFFE1),
+    38: key(ord("a"), ord("A"), second=(0x1000444, 0x1000424)),
 }
 
 
 class FakeDisplay:
-    def __init__(self, rows: dict[int, tuple[int, ...]], state: int = 0) -> None:
+    """A display whose keys are given as XKB has them, and which answers XKB lookups itself."""
+
+    def __init__(self, keys: dict[int, tuple[int, ...]], state: int = 0) -> None:
         self.display = SimpleNamespace(info=SimpleNamespace(min_keycode=8, max_keycode=96))
-        self.rows, self.state, self.queue = dict(rows), state, []
+        self.keys, self.state, self.queue = dict(keys), state, []
         self.sent = 0
 
     def get_keyboard_mapping(self, first: int, count: int) -> list[tuple[int, ...]]:
-        return [self.rows.get(code, (0,) * 7) for code in range(first, first + count)]
+        return [self.keys.get(code, (0,) * 8) for code in range(first, first + count)]
+
+    def open_xkb(self) -> "FakeDisplay":
+        return self
+
+    def close(self) -> None:
+        pass
+
+    def __call__(self, code: int, group: int, level: int) -> int:
+        symbols = self.keys.get(code, ())
+        index = 4 * group + level
+        return symbols[index] if index < len(symbols) else 0
 
     def pending_events(self) -> int:
         return len(self.queue)
@@ -66,6 +92,10 @@ class FakeDisplay:
         self.sent += 1
 
 
+def keyboard_for(display: FakeDisplay) -> X11Keyboard:
+    return X11Keyboard(display, open_xkb=display.open_xkb)
+
+
 @pytest.fixture
 def sent(monkeypatch: pytest.MonkeyPatch) -> list[tuple[int, int]]:
     events: list[tuple[int, int]] = []
@@ -77,7 +107,7 @@ def sent(monkeypatch: pytest.MonkeyPatch) -> list[tuple[int, int]]:
 
 def test_a_character_is_pressed_as_its_key_and_a_capital_with_shift(sent: list) -> None:
     display = FakeDisplay(US)
-    keyboard = X11Keyboard(display)
+    keyboard = keyboard_for(display)
 
     assert [keyboard.has(character) for character in "aA2 @あ"] == [True] * 5 + [False]
     keyboard.press("a")
@@ -91,7 +121,7 @@ def test_a_character_is_pressed_as_its_key_and_a_capital_with_shift(sent: list) 
 
 
 def test_the_third_and_fourth_character_of_a_key_need_alt_gr(sent: list) -> None:
-    keyboard = X11Keyboard(FakeDisplay(GERMAN))
+    keyboard = keyboard_for(FakeDisplay(GERMAN))
 
     assert keyboard._characters["€"] == (26, False, True, False)
     for character in "@™ä":
@@ -105,8 +135,74 @@ def test_the_third_and_fourth_character_of_a_key_need_alt_gr(sent: list) -> None
     ]  # fmt: skip
 
 
+def test_the_second_group_finds_its_alt_gr_characters_when_the_first_has_none(sent: list) -> None:
+    german = keyboard_for(FakeDisplay(US_GERMAN, state=RUSSIAN_STATE))
+
+    assert [german.has(character) for character in "e€ä"] == [True, True, True]
+    assert not keyboard_for(FakeDisplay(US_GERMAN)).has("€")
+    german.press("€")
+    german.release("€")
+    german.press("e")
+    german.release("e")
+
+    assert sent == [
+        (DOWN, ALT_GR), (DOWN, 26), (UP, 26), (UP, ALT_GR),
+        (DOWN, 26), (UP, 26),
+    ]  # fmt: skip
+
+
+def test_a_key_of_one_group_is_typed_in_the_second_group(sent: list) -> None:
+    keys = {**US_GERMAN, 65: key(0x20)}
+    keyboard = keyboard_for(FakeDisplay(keys, state=RUSSIAN_STATE))
+
+    assert keyboard.has(" ")
+    keyboard.press(" ")
+    keyboard.release(" ")
+
+    assert sent == [(DOWN, 65), (UP, 65)]
+
+
+def test_a_failed_reopen_leaves_the_old_keyboard_open() -> None:
+    display = FakeDisplay(US)
+    closed: list[str] = []
+    opened: list[int] = []
+
+    def open_xkb() -> FakeDisplay:
+        opened.append(len(opened))
+        if len(opened) == 2:
+            raise OSError("no X display for XKB")
+        xkb = FakeDisplay(US)
+        xkb.close = lambda: closed.append(f"closed {len(opened)}")
+        return xkb
+
+    keyboard = X11Keyboard(display, open_xkb=open_xkb)
+    display.queue.append(event.MappingNotify(request=0, first_keycode=38, count=1))
+
+    with pytest.raises(OSError):
+        keyboard.has("a")
+    assert closed == []
+
+
+def test_the_new_keyboard_opens_before_the_old_one_closes() -> None:
+    display = FakeDisplay(US)
+    log: list[str] = []
+
+    def open_xkb() -> FakeDisplay:
+        log.append("open")
+        xkb = FakeDisplay(US)
+        xkb.close = lambda: log.append("close")
+        return xkb
+
+    keyboard = X11Keyboard(display, open_xkb=open_xkb)
+    log.clear()
+    display.queue.append(event.MappingNotify(request=0, first_keycode=38, count=1))
+
+    assert keyboard.has("a")
+    assert log == ["open", "close"]
+
+
 def test_caps_lock_counts_for_typed_text_and_not_for_shortcuts(sent: list) -> None:
-    keyboard = X11Keyboard(FakeDisplay(GERMAN, state=X.LockMask))
+    keyboard = keyboard_for(FakeDisplay(GERMAN, state=X.LockMask))
 
     for character in "aAä8@":
         keyboard.press(character, typing=True)
@@ -119,7 +215,7 @@ def test_caps_lock_counts_for_typed_text_and_not_for_shortcuts(sent: list) -> No
 
 
 def test_release_is_false_for_a_character_that_is_not_down(sent: list) -> None:
-    keyboard = X11Keyboard(FakeDisplay(US))
+    keyboard = keyboard_for(FakeDisplay(US))
 
     keyboard.press("a")
     assert keyboard.release("a")
@@ -129,11 +225,11 @@ def test_release_is_false_for_a_character_that_is_not_down(sent: list) -> None:
 
 def test_a_key_that_pynput_lends_stays_out_of_the_keyboard(sent: list) -> None:
     display = FakeDisplay(US)
-    keyboard = X11Keyboard(display)
+    keyboard = keyboard_for(display)
     assert not keyboard.has("あ")
 
     # pynput puts a character of no key on the first key without any, keycode 8 here.
-    display.rows[8] = row(0x10003042)
+    display.keys[8] = key(0x1003042)
     display.queue.append(event.MappingNotify(request=0, first_keycode=8, count=1))
 
     assert not keyboard.has("あ")
@@ -141,10 +237,10 @@ def test_a_key_that_pynput_lends_stays_out_of_the_keyboard(sent: list) -> None:
 
 def test_a_new_layout_is_read_when_the_server_says_so(sent: list) -> None:
     display = FakeDisplay(US)
-    keyboard = X11Keyboard(display)
+    keyboard = keyboard_for(display)
     assert not keyboard.has("ş")
 
-    display.rows[38] = row(0x1BA, 0x1B8)
+    display.keys[38] = key(0x1BA, 0x1B8)
     display.queue.append(event.MappingNotify(request=0, first_keycode=38, count=1))
 
     assert not keyboard.has("a")
@@ -154,12 +250,27 @@ def test_a_new_layout_is_read_when_the_server_says_so(sent: list) -> None:
     assert sent == [(DOWN, A), (UP, A)]
 
 
+def test_the_active_group_chooses_the_characters_and_a_switch_is_read(sent: list) -> None:
+    display = FakeDisplay(DUAL, state=RUSSIAN_STATE)
+    keyboard = keyboard_for(display)
+
+    assert [keyboard.has(character) for character in "фa"] == [True, False]
+    keyboard.press("ф")
+    keyboard.release("ф")
+    display.state = 0  # a switch without a MappingNotify event
+    assert [keyboard.has(character) for character in "фa"] == [False, True]
+    keyboard.press("a")
+    keyboard.release("a")
+
+    assert sent == [(DOWN, A), (UP, A), (DOWN, A), (UP, A)]
+
+
 def test_what_no_key_can_choose_is_left_to_pynput() -> None:
-    without_alt_gr = X11Keyboard(
-        FakeDisplay({50: (0xFFE1,), 17: row(ord("8"), ord("("), ord("["), 0x2122)})
+    without_alt_gr = keyboard_for(
+        FakeDisplay({50: key(0xFFE1), 17: key(ord("8"), ord("("), ord("["), 0x2122)})
     )
-    without_shift = X11Keyboard(
-        FakeDisplay({92: (0xFE03,), 17: row(ord("8"), ord("("), ord("["), 0x2122)})
+    without_shift = keyboard_for(
+        FakeDisplay({92: key(0xFE03), 17: key(ord("8"), ord("("), ord("["), 0x2122)})
     )
 
     assert [without_alt_gr.has(character) for character in "8([™"] == [True, True, False, False]
@@ -167,18 +278,15 @@ def test_what_no_key_can_choose_is_left_to_pynput() -> None:
 
 
 def test_a_letter_alone_brings_both_cases_and_void_is_nothing() -> None:
-    assert x11._levels((0x51, 0, 0, 0, 0, 0, 0)) == (0x71, 0x51, 0, 0)
-    assert x11._levels((ord("7"), ord("/"), ord("7"), ord("/"), 0xFFFFFF, 0, 0)) == (
-        ord("7"),
-        ord("/"),
-        0,
-        0,
-    )
-    assert x11._levels((0xFFFFFF,) * 7) == (0, 0, 0, 0)
+    assert x11._levels([0x51, 0, 0, 0]) == (0x71, 0x51, 0, 0)
+    assert x11._levels([ord("7"), ord("/"), 0xFFFFFF, 0]) == (ord("7"), ord("/"), 0, 0)
+    assert x11._levels([0xFFFFFF] * 4) == (0, 0, 0, 0)
 
 
 def test_a_dead_key_and_a_key_of_no_character_are_no_characters() -> None:
-    keyboard = X11Keyboard(FakeDisplay({50: (0xFFE1,), 21: row(0xFE51, 0xFE50), 90: row(0xFFB1)}))
+    keyboard = keyboard_for(
+        FakeDisplay({50: key(0xFFE1), 21: key(0xFE51, 0xFE50), 90: key(0xFFB1)})
+    )
 
     assert not keyboard.has("\u0301")
     assert not keyboard.has("\u0300")
@@ -235,7 +343,7 @@ def test_the_backend_leaves_the_rest_to_pynput(monkeypatch: pytest.MonkeyPatch, 
     events: list = []
     fake_pynput(monkeypatch, events)
     display = FakeDisplay(US, state=X.LockMask)
-    monkeypatch.setattr(input_module, "_x11_keyboard", lambda: X11Keyboard(display))
+    monkeypatch.setattr(input_module, "_x11_keyboard", lambda: keyboard_for(display))
     backend = input_module.PynputBackend()
 
     backend.type_character("a")
