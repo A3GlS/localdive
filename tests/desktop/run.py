@@ -346,6 +346,77 @@ def missing_models(config: dict[str, Any], present: list[str]) -> list[str]:
     return sorted(name for name in wanted if name.removesuffix(":latest") not in names)
 
 
+def localdive_version(env: dict[str, str]) -> str:
+    """Read localdive.__version__ under the same environment/PYTHONPATH as tasks."""
+    try:
+        result = subprocess.run(
+            [sys.executable, "-c", "import localdive; print(localdive.__version__)"],
+            env=env,
+            capture_output=True,
+            text=True,
+            timeout=10,
+            check=False,
+        )
+        return result.stdout.strip() if result.returncode == 0 else ""
+    except (OSError, subprocess.TimeoutExpired):
+        return ""
+
+
+def system_info() -> dict[str, Any]:
+    """Collect OS, CPU, RAM, and GPU memory details for a benchmark row."""
+    ram_gb = 0.0
+    gpu_gb = 0.0
+    with contextlib.suppress(Exception):
+        from localdive.cli import gpu_memory_gb, system_ram_gb
+
+        ram_gb = float(system_ram_gb())
+        gpu_gb = float(gpu_memory_gb())
+    return {
+        "os": platform.system().lower(),
+        "os_version": platform.version(),
+        "cpu": platform.processor() or platform.machine(),
+        "ram_gb": round(ram_gb, 1),
+        "gpu_memory_gb": round(gpu_gb, 1),
+    }
+
+
+def preset_models(config: dict[str, Any], tags: list[dict[str, Any]]) -> dict[str, dict[str, str]]:
+    """Return the name and digest of each Ollama model in the preset from /api/tags."""
+    by_name: dict[str, dict[str, Any]] = {}
+    for entry in tags:
+        name = entry.get("name")
+        if isinstance(name, str):
+            by_name[name] = entry
+            by_name.setdefault(name.removesuffix(":latest"), entry)
+    found: dict[str, dict[str, str]] = {}
+    for role in ("brain", "decider", "eyes"):
+        part = config.get(role) or {}
+        if part.get("runtime") != "ollama":
+            continue
+        wanted = part.get("model")
+        if not isinstance(wanted, str) or not wanted:
+            continue
+        entry = by_name.get(wanted) or by_name.get(wanted.removesuffix(":latest")) or {}
+        found[role] = {
+            "name": str(entry.get("name", wanted)),
+            "digest": str(entry.get("digest", "")),
+        }
+    return found
+
+
+def run_metadata(
+    env: dict[str, str],
+    config: dict[str, Any],
+    tags: list[dict[str, Any]],
+) -> dict[str, Any]:
+    """Build environment metadata stored on every newly written results.jsonl row."""
+    return {
+        "localdive_version": localdive_version(env),
+        "system": system_info(),
+        "models": preset_models(config, tags),
+    }
+
+
 # An error inside localdive leaves the app alone too, but it is not a refusal.
 BROKEN = re.compile(r"WinError|Traceback|timed out|HTTP \d{3}|Decision step failed|model server")
 
@@ -748,11 +819,13 @@ def main() -> int:
             if not plan:
                 continue
             with configured(env, preset, changes) as config:
+                tags: list[dict[str, Any]] = []
                 if served:
                     tags = ask_server(options.server + "/api/tags")["models"]
                     if missing := missing_models(config, [model["name"] for model in tags]):
                         print(f"preset {preset}: the server does not have {', '.join(missing)}")
                         return 5
+                metadata = run_metadata(env, config, tags)
                 if not options.no_warm_up:
                     warm_up(env, mouse)
                 for run, via, task in plan:
@@ -761,7 +834,7 @@ def main() -> int:
                         return 3
                     picture = out / "shots" / f"{preset}-{planner}-{via}-{task.name}-{run}.jpg"
                     values = (label, preset, options.runtime, planner, via, task.name, run)
-                    row = dict(zip(RESULT_KEY, values, strict=True))
+                    row = {**dict(zip(RESULT_KEY, values, strict=True)), **metadata}
                     row |= perform(task, via, env, options.timeout, mouse, picture)
                     if served:
                         row = without_server_faults(row, options.server)

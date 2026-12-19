@@ -256,3 +256,69 @@ def test_report_uses_the_latest_repeated_run(tmp_path: Any) -> None:
 
     assert "1/1 (100%)" in summary
     assert "0/2" not in summary
+
+
+def test_run_metadata_records_version_system_and_model_digests(
+    tmp_path: Any, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    fake_pkg = tmp_path / "localdive"
+    fake_pkg.mkdir()
+    (fake_pkg / "__init__.py").write_text('__version__ = "9.9.9-test"\n', encoding="utf-8")
+
+    tags = [
+        {"name": "qwen3:8b", "digest": "sha256:brain123"},
+        {"name": "qwen3:1.7b", "digest": "sha256:decider456"},
+        {"name": "moondream:latest", "digest": "sha256:eyes789"},
+        {"name": "unused:latest", "digest": "sha256:unused000"},
+    ]
+    config = {
+        "brain": {"runtime": "ollama", "model": "qwen3:8b"},
+        "decider": {"runtime": "ollama", "model": "qwen3:1.7b"},
+        "eyes": {"runtime": "ollama", "model": "moondream"},
+    }
+    monkeypatch.setattr(
+        runner,
+        "system_info",
+        lambda: {
+            "os": "linux",
+            "os_version": "6.8.0",
+            "cpu": "x86_64",
+            "ram_gb": 32.0,
+            "gpu_memory_gb": 12.0,
+        },
+    )
+
+    meta = runner.run_metadata({"PYTHONPATH": str(tmp_path)}, config, tags)
+
+    assert meta["localdive_version"] == "9.9.9-test"
+    assert meta["system"] == {
+        "os": "linux",
+        "os_version": "6.8.0",
+        "cpu": "x86_64",
+        "ram_gb": 32.0,
+        "gpu_memory_gb": 12.0,
+    }
+    assert meta["models"] == {
+        "brain": {"name": "qwen3:8b", "digest": "sha256:brain123"},
+        "decider": {"name": "qwen3:1.7b", "digest": "sha256:decider456"},
+        "eyes": {"name": "moondream:latest", "digest": "sha256:eyes789"},
+    }
+
+    row = {
+        "label": "linux",
+        "preset": "balanced",
+        "runtime": "ollama",
+        "planner": "decision",
+        "via": "cli",
+        "task": "report_back",
+        "run": 1,
+        "passed": True,
+        "seconds": 1.0,
+        "lies": [],
+        "reasons": [],
+        **meta,
+    }
+    (tmp_path / "results.jsonl").write_text(json.dumps(row) + "\n", encoding="utf-8")
+    loaded = runner.load(tmp_path)
+    assert loaded[0]["localdive_version"] == "9.9.9-test"
+    assert loaded[0]["models"]["brain"]["digest"] == "sha256:brain123"
