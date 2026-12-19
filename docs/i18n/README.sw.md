@@ -8,7 +8,7 @@
 <h1 align="center">Zungumza na kompyuta yako. Inatekeleza kazi.</h1>
 
 <p align="center">
-  <b>Mbadala wa ndani kabisa, bila malipo na wa chanzo huria wa OpenAI Skydive.</b><br>
+  <b>Mbadala namba 1 wa ndani kabisa, bila malipo na wa chanzo huria wa OpenAI Skydive.</b><br>
   Inasikiliza, inajibu na kutekeleza kazi kwa kutumia modeli za ndani kwenye kifaa chako.
 </p>
 

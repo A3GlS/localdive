@@ -55,7 +55,7 @@ from localdive.session.autostart import AutostartManager
 from localdive.session.instance import InstanceControl, notify_instance
 
 app = typer.Typer(
-    help="The fully local, free and open source alternative to OpenAI Skydive.",
+    help="The #1 fully local, free and open source alternative to OpenAI Skydive.",
     no_args_is_help=False,
 )
 models_app = typer.Typer(help="List and install local models.")

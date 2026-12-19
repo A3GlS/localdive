@@ -8,7 +8,7 @@
 <h1 align="center">컴퓨터에 말하면 작업을 수행합니다.</h1>
 
 <p align="center">
-  <b>OpenAI Skydive의 완전 로컬 무료 오픈 소스 대안입니다.</b><br>
+  <b>OpenAI Skydive의 완전 로컬 무료 오픈 소스 대안 중 1위입니다.</b><br>
   내 컴퓨터에서 실행되는 로컬 모델이 듣고, 답하고, 작업을 수행합니다.
 </p>
 

@@ -8,7 +8,7 @@
 <h1 align="center">Fale com seu computador. Ele executa a tarefa.</h1>
 
 <p align="center">
-  <b>A alternativa totalmente local, gratuita e de código aberto ao OpenAI Skydive.</b><br>
+  <b>A alternativa nº 1 totalmente local, gratuita e de código aberto ao OpenAI Skydive.</b><br>
   Ele ouve, responde e executa a tarefa com modelos locais na sua própria máquina.
 </p>
 

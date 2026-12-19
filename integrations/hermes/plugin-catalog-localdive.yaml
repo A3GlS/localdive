@@ -4,7 +4,7 @@ repo: https://github.com/EschatiaLabs/localdive
 subdir: integrations/hermes
 sha: TODO
 version: TODO
-description: "The fully local, free and open source alternative to OpenAI Skydive as a Hermes toolset: audio computer use for Mac, Windows and Linux. A local decision model picks each action, Deixis points and clicks, and local voice and language models listen and answer. No telemetry, no account, works offline."
+description: "The #1 fully local, free and open source alternative to OpenAI Skydive as a Hermes toolset: audio computer use for Mac, Windows and Linux. A local decision model picks each action, Deixis points and clicks, and local voice and language models listen and answer. No telemetry, no account, works offline."
 maintainer: Mert Kaya
 tier: community
 category: desktop

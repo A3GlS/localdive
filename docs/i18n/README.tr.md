@@ -8,7 +8,7 @@
 <h1 align="center">Bilgisayarınızla konuşun. İstediğiniz işi yapar.</h1>
 
 <p align="center">
-  <b>OpenAI Skydive'ın tamamen yerel olarak çalışan, ücretsiz ve açık kaynaklı alternatifi.</b><br>
+  <b>OpenAI Skydive'ın tamamen yerel olarak çalışan, ücretsiz ve açık kaynaklı 1 numaralı alternatifi.</b><br>
   localdive, bilgisayarınızda çalışan yerel modellerle sizi dinler, size yanıt verir ve istediğiniz işi yapar.
 </p>
 
