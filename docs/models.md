@@ -183,6 +183,37 @@ The language and grounding server must accept `/chat/completions` under the conf
 
 Use a loopback endpoint to keep screenshots and prompts on your machine. A remote endpoint receives the data you send it.
 
+### Terminus 1 on llama.cpp
+
+[Terminus 1](https://huggingface.co/compactintelligence-ai/Terminus-1-GGUF) is a language model for English and Hindi, Bengali, Tamil, Telugu, Marathi, Gujarati and Kannada. It has no vision input, so it fills the language model role only. Start llama.cpp's server with the GGUF and an alias:
+
+```sh
+llama-server -m Terminus-1-Q4_K_M.gguf --alias Terminus-1 --jinja --port 8080
+```
+
+Then open the configuration with `localdive config edit` and point the brain at it. The `model` value must match the identifier that `http://127.0.0.1:8080/v1/models` lists.
+
+```toml
+[brain]
+runtime = "llama.cpp"
+model = "Terminus-1"
+vision = false
+```
+
+The decider uses the brain model unless you override it. To keep the decider on a profile's own model, set its `[<profile>.decider]` table, for example `runtime = "ollama"` and `model = "qwen3.5:2b"` for `tiny`.
+
+This run used localdive 0.2.3 with `llama-server` from llama.cpp b13171 and `compactintelligence-ai/Terminus-1-GGUF:Q4_K_M` (1.30 GB), on 4 CPU threads of an 8 vCPU Intel Xeon VM with 16 GB RAM and no GPU:
+
+| Check | Result |
+|---|---|
+| `localdive doctor` | Language model OK, decision model OK |
+| Generation speed (`llama-bench`, `tg128`, 4 threads) | 23.39 tok/s |
+| Prompt processing (`llama-bench`, `pp256`, 4 threads) | 264.35 tok/s |
+| Peak memory (`llama-server`, 4096 context) | About 2.49 GiB RSS |
+| Hindi questions (`localdive run`) | 5 of 5 answered correctly |
+
+Ollama was not running during this test, so Terminus 1 also served as the decider. The Hindi result covers text answers, for example `भारत की राजधानी क्या है?` returned `भारत की राजधानी नई दिल्ली है।`. Screen actions requested in Hindi were not verified.
+
 ## Grounding adapters
 
 | Adapter | Model family or output |
