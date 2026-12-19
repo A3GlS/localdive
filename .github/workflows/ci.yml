@@ -15,8 +15,7 @@ concurrency:
 jobs:
   test:
     name: test ${{ matrix.os }} py${{ matrix.python }}
-    # macOS arm64 runs on WarpBuild, which is paid, so pull requests from forks keep GitHub's runner.
-    runs-on: ${{ matrix.os == 'macos-latest' && !github.event.pull_request.head.repo.fork && 'warp-macos-26-arm64-6x' || matrix.os }}
+    runs-on: ${{ matrix.os }}
     timeout-minutes: 20
     strategy:
       fail-fast: false
