@@ -5,7 +5,7 @@ from typing import Any
 import pytest
 from PIL import Image, ImageDraw
 
-from localdive.grounding.answer import point_from, read_answer
+from localdive.grounding.answer import NOT_FOUND, point_from, read_answer
 from localdive.grounding.deixis import build_deixis_prompt
 from localdive.grounding.grounder import VLMLocator, adapter_for, clean_target, close_up
 from localdive.grounding.holo import build_holo_prompt
@@ -339,3 +339,79 @@ def test_locate_skips_focus_for_outside_targets_or_large_regions() -> None:
     )
     assert (pt_big.x, pt_big.y) == (2420, 350)
     assert len(brain_big.calls) == 1
+
+
+def test_qwen25_vl_adapter_parses_found_not_found_and_malformed() -> None:
+    source = Shot(Image.new("RGB", (2000, 1000)), 2, (1920, 0), 1.0)
+    adapter = adapter_for("qwen2.5-vl")
+    assert "Locate Save" in adapter.prompt("Save")
+
+    found = adapter.read(
+        '```json\n[{"bbox_2d": [252, 126, 756, 378], "label": "Save"}]\n```',
+        source,
+        (1000, 500),
+    )
+    assert found.found
+    assert (found.x, found.y) == (2920, 500)
+    assert found.box == (2420, 250, 1000, 500)
+
+    small = adapter.read(
+        '[{"bbox_2d": [49, 28, 147, 84], "label": "Save"}]',
+        source,
+        (200, 100),
+    )
+    assert small.found
+    assert (small.x, small.y) == (2920, 500)
+    assert small.box == (2420, 250, 1000, 500)
+
+    for refusal in ("```json\n[]\n```", "The element is not visible in the screenshot."):
+        missed = adapter.read(refusal, source, (1000, 500))
+        assert not missed.found
+        assert missed.note == NOT_FOUND
+
+    for bad in (
+        '[{"bbox_2d": [252, 126, 756]}]',
+        '[{"bbox_2d": [2000, 10, 2100, 50]}]',
+        "not json",
+    ):
+        malformed = adapter.read(bad, source, (1000, 500))
+        assert not malformed.found
+        assert malformed.note.startswith("The vision model gave no position:")
+
+
+def test_os_atlas_adapter_parses_found_not_found_and_malformed() -> None:
+    source = Shot(Image.new("RGB", (2000, 1000)), 2, (1920, 0), 1.0)
+    adapter = adapter_for("os-atlas")
+    assert '"switch language"' in adapter.prompt("switch language")
+
+    box_out = (
+        "<|object_ref_start|>language switch<|object_ref_end|>"
+        "<|box_start|>(576,12),(592,42)<|box_end|><|im_end|>"
+    )
+    found = adapter.read(box_out, source, (1000, 500))
+    assert found.found
+    assert (found.x, found.y) == (3088, 27)
+    assert found.box == (3072, 12, 32, 30)
+
+    pt = adapter.read("<|box_start|>(500,500)<|box_end|>", source, (1000, 500))
+    assert pt.found
+    assert (pt.x, pt.y) == (2920, 500)
+
+    for refusal in (
+        "<|object_ref_start|>Save<|object_ref_end|><|box_start|>not found<|box_end|>",
+        "[-1, -1]",
+    ):
+        missed = adapter.read(refusal, source, (1000, 500))
+        assert not missed.found
+        assert missed.note == NOT_FOUND
+
+    for bad in (
+        "<|box_start|>(abc, def)<|box_end|>",
+        "<|box_start|><|box_end|>",
+        "<|box_start|>(1200,500)<|box_end|>",
+        "<|box_start|>(400,400),(600",
+        "<|box_start|>(400,4",
+    ):
+        malformed = adapter.read(bad, source, (1000, 500))
+        assert not malformed.found
+        assert malformed.note.startswith("The vision model gave no position:")

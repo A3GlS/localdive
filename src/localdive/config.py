@@ -355,7 +355,13 @@ def _move(settings: dict[str, Any], runtime: str, models: list[str]) -> None:
 
 def _adapter_of(model: str) -> str:
     stem = model_stem(model)
-    families = {"deixis": "deixis", "holo": "holo", "ui-tars": "uitars"}
+    families = {
+        "deixis": "deixis",
+        "holo": "holo",
+        "ui-tars": "uitars",
+        "qwen2.5-vl": "qwen2.5-vl",
+        "os-atlas-base": "os-atlas",
+    }
     return next((adapter for key, adapter in families.items() if key in stem), "generic-json")
 
 

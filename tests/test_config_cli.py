@@ -1215,3 +1215,16 @@ def test_config_path_is_absolute_and_does_not_create_files(
     assert printed == config_path()
     assert printed.is_relative_to(tmp_path)
     assert not printed.exists()
+
+
+@pytest.mark.parametrize(
+    ("model", "adapter"),
+    [
+        ("Qwen/Qwen2.5-VL-7B-Instruct", "qwen2.5-vl"),
+        ("OS-Copilot/OS-Atlas-Base-7B", "os-atlas"),
+        ("OS-Copilot/OS-Atlas-Pro-7B", "generic-json"),
+    ],
+)
+def test_profile_config_picks_adapter_for_single_model_server(model: str, adapter: str) -> None:
+    config = profile_config("balanced", runtime="vllm", models=[model])
+    assert config["eyes"]["adapter"] == adapter

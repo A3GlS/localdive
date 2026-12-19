@@ -31,17 +31,22 @@ def _floor_by_factor(number: int, factor: int) -> int:
     return math.floor(number / factor) * factor
 
 
-def smart_resize(height: int, width: int) -> tuple[int, int]:
+def smart_resize(
+    height: int,
+    width: int,
+    min_pixels: int = MIN_PIXELS,
+    max_pixels: int = MAX_PIXELS,
+) -> tuple[int, int]:
     if max(height, width) / min(height, width) > MAX_RATIO:
         raise ValueError("Image aspect ratio exceeds the UI-TARS limit")
     resized_height = max(IMAGE_FACTOR, _round_by_factor(height, IMAGE_FACTOR))
     resized_width = max(IMAGE_FACTOR, _round_by_factor(width, IMAGE_FACTOR))
-    if resized_height * resized_width > MAX_PIXELS:
-        beta = math.sqrt((height * width) / MAX_PIXELS)
+    if resized_height * resized_width > max_pixels:
+        beta = math.sqrt((height * width) / max_pixels)
         resized_height = _floor_by_factor(height / beta, IMAGE_FACTOR)
         resized_width = _floor_by_factor(width / beta, IMAGE_FACTOR)
-    elif resized_height * resized_width < MIN_PIXELS:
-        beta = math.sqrt((height * width) / MIN_PIXELS)
+    elif resized_height * resized_width < min_pixels:
+        beta = math.sqrt((height * width) / min_pixels)
         resized_height = _ceil_by_factor(height / beta, IMAGE_FACTOR)
         resized_width = _ceil_by_factor(width / beta, IMAGE_FACTOR)
     return resized_height, resized_width

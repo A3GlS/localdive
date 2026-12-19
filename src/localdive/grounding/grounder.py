@@ -12,6 +12,8 @@ from localdive.grounding.answer import point_from
 from localdive.grounding.deixis import build_deixis_prompt, schema_for
 from localdive.grounding.generic_json import SCHEMA, build_generic_prompt
 from localdive.grounding.holo import build_holo_prompt
+from localdive.grounding.os_atlas import build_os_atlas_prompt, parse_os_atlas
+from localdive.grounding.qwen25_vl import build_qwen25_vl_prompt, parse_qwen25_vl
 from localdive.grounding.uitars import build_uitars_prompt, parse_uitars
 from localdive.interfaces import Brain, Point, Shot
 from localdive.perception.windows import Window
@@ -50,6 +52,8 @@ ADAPTERS = {
     "deixis-0.8b": Adapter(build_deixis_prompt, schema_for("click"), picture_apart=True),
     "holo": Adapter(build_holo_prompt, schema_for("click", refusal=False)),
     "uitars": Adapter(build_uitars_prompt, read=parse_uitars),
+    "qwen2.5-vl": Adapter(build_qwen25_vl_prompt, read=parse_qwen25_vl),
+    "os-atlas": Adapter(build_os_atlas_prompt, read=parse_os_atlas),
     "generic-json": Adapter(build_generic_prompt, SCHEMA),
 }
 
