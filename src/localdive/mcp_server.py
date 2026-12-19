@@ -262,7 +262,14 @@ def create_server(
     @server.tool(annotations=_LOOK, structured_output=False)
     async def screenshot(
         monitor: Annotated[
-            int | None, Field(description="Monitor number, 1 is the first. Leave out for all.")
+            int | None,
+            Field(
+                description=(
+                    "Monitor number, starting at 1. Omit to use the configured monitor "
+                    "or, if none is configured, the monitor under the pointer."
+                ),
+                ge=1,
+            ),
         ] = None,
         max_side: Annotated[
             int, Field(description="Longest side of the returned image in pixels.", ge=64, le=4096)
