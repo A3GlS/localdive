@@ -4,8 +4,16 @@ All notable changes to localdive are recorded here. The format follows [Keep a C
 
 ## [Unreleased]
 
+## [0.2.4] - 2026-12-19
+
+### Changed
+
+- On a Wayland session, `localdive doctor` names the compositor and shows which capture and input paths a task uses. `scripts/wayland_probe.py` is an opt-in check of native portal input and capture on one monitor (#167, thanks @suirindo).
+- The Hindi README reads naturally and matches the English one (#166, thanks @RishiGoswami-code).
+
 ### Fixed
 
+- Saying `stop` or pressing the cancel shortcut now discards the rest of that utterance, so a late final transcript cannot start a new task, and cancellation still finishes when the speaker fails to stop (#168, thanks @suirindo).
 - After a click through the vision model, the step summary says `Clicked where the vision model pointed for the goal.` Before, it named the whole request as the clicked control (#145, thanks @zt90nqm).
 - A click on a window's close button, such as a target named `close button` or `Close window` in any supported language, now asks first, the same way the close shortcut does (#148, thanks @zt90nqm).
 - A plain `Close` click asks first when the accessibility tree shows it is the window's own title-bar button, on Windows, Linux and macOS. A `Close` button inside a dialog still clicks without asking (#149, thanks @webinstudio-plugins).
@@ -185,7 +193,8 @@ All notable changes to localdive are recorded here. The format follows [Keep a C
 - `point` and Show me tasks open a temporary pointer when `localdive up` is absent. Headless runs print the coordinates, target box and a hint about starting the overlay.
 - Qt import and startup failures print one warning with an install hint. `do` and `point` continue without the overlay, `up` exits cleanly, and `doctor` reports the failure.
 
-[Unreleased]: https://github.com/EschatiaLabs/localdive/compare/v0.2.3...HEAD
+[Unreleased]: https://github.com/EschatiaLabs/localdive/compare/v0.2.4...HEAD
+[0.2.4]: https://github.com/EschatiaLabs/localdive/compare/v0.2.3...v0.2.4
 [0.2.3]: https://github.com/EschatiaLabs/localdive/compare/v0.2.2...v0.2.3
 [0.2.2]: https://github.com/EschatiaLabs/localdive/compare/v0.2.1...v0.2.2
 [0.2.1]: https://github.com/EschatiaLabs/localdive/compare/v0.2.0...v0.2.1
