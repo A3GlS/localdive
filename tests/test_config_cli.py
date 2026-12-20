@@ -185,6 +185,60 @@ def test_voice_doctor_marks_default_microphone(monkeypatch: pytest.MonkeyPatch) 
     assert "USB Mic" in latency_check.detail
 
 
+@pytest.mark.parametrize(
+    ("device", "status"),
+    [
+        (None, "ok"),
+        (1, "ok"),
+        ("Speakers", "ok"),
+        ("Speakers, WASAPI", "ok"),
+        ("speak", "ok"),
+        ("Microphone", "fix"),
+        (9, "fix"),
+        ("missing", "fix"),
+    ],
+)
+def test_voice_doctor_lists_speakers_and_checks_the_output_device(
+    monkeypatch: pytest.MonkeyPatch, device: int | str | None, status: str
+) -> None:
+    from localdive.voice import audio
+
+    monkeypatch.setattr(cli.importlib.util, "find_spec", lambda name: object())
+    monkeypatch.setattr(
+        audio,
+        "list_devices",
+        lambda: [
+            audio.Device(0, "Microphone", 1, 0, 48_000, "WASAPI", True),
+            audio.Device(1, "Speakers", 0, 2, 48_000, "WASAPI"),
+            audio.Device(2, "Headphones", 0, 2, 48_000, "DirectSound"),
+        ],
+    )
+    monkeypatch.setattr(audio, "measure_latency", lambda device: 4.0)
+
+    speaker = next(
+        check
+        for check in cli._voice_checks({"reply": {"output_device": device}})
+        if check.name == "Speaker"
+    )
+
+    assert speaker.status == status
+    assert speaker.detail == "Speakers (WASAPI), Headphones (DirectSound)"
+    assert ("reply.output_device" in speaker.fix) == (status == "fix")
+
+
+def test_voice_doctor_reports_no_speakers(monkeypatch: pytest.MonkeyPatch) -> None:
+    from localdive.voice import audio
+
+    monkeypatch.setattr(cli.importlib.util, "find_spec", lambda name: object())
+    monkeypatch.setattr(audio, "list_devices", lambda: [])
+
+    speaker = next(check for check in cli._voice_checks({}) if check.name == "Speaker")
+
+    assert speaker.status == "fix"
+    assert speaker.detail == "No speaker found"
+    assert "reply.output_device" in speaker.fix
+
+
 @pytest.mark.parametrize("sample", [0.0, 1e-12, -1e-12])
 def test_voice_doctor_detects_a_silent_capture(
     monkeypatch: pytest.MonkeyPatch, sample: float

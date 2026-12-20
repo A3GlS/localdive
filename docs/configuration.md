@@ -108,7 +108,7 @@ The default action log is `actions.jsonl` below the `localdive` directory in the
 | `reply.voice` | Boolean, `true` | Speak replies when the voice extra and cached TTS model are available |
 | `reply.model` | String, voice registry default | Optional TTS registry key, or `"light"` / `"multilingual"` |
 | `reply.voice_name` | String, model default | Optional TTS speaker name |
-| `reply.output_device` | Integer, system default | Optional PortAudio output device index |
+| `reply.output_device` | Integer or string, system default | Optional PortAudio output device index or name |
 
 The CLI flags `localdive up --listen`, `--voice` and `--no-voice` override these values for one process. `--no-voice` disables both speech output and microphone input unless `--listen` is given; text replies remain enabled. See [duplex sessions](duplex.md) for interruption, echo handling and the event contract.
 

@@ -960,7 +960,8 @@ def _voice_checks(config: dict[str, Any]) -> Iterator[Check]:
     from localdive.voice import audio
 
     try:
-        inputs = [device for device in audio.list_devices() if device.inputs > 0]
+        devices = audio.list_devices()
+        inputs = [device for device in devices if device.inputs > 0]
         yield Check(
             "Microphone",
             "ok" if inputs else "fix",
@@ -974,6 +975,23 @@ def _voice_checks(config: dict[str, Any]) -> Iterator[Check]:
             if inputs
             else "Connect a microphone and give the app that runs localdive the microphone "
             "permission.",
+        )
+        outputs = [device for device in devices if device.outputs > 0]
+        output_device = config.get("reply", {}).get("output_device")
+        resolved_output = audio.resolve_device(output_device, kind="output")
+        output_valid = bool(outputs) and (
+            resolved_output is None or any(device.index == resolved_output for device in outputs)
+        )
+        yield Check(
+            "Speaker",
+            "ok" if output_valid else "fix",
+            ", ".join(f"{device.name} ({device.host_api})" for device in outputs)
+            or "No speaker found",
+            ""
+            if output_valid
+            else "Check reply.output_device: choose a listed output device index or name, "
+            "or remove the setting to use the system default. Connect an output device "
+            "if none is listed.",
         )
         if inputs:
             configured = config.get("listen", {}).get("input_device")
