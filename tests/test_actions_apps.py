@@ -73,6 +73,24 @@ def test_windows_resolves_start_menu_shortcuts_and_aliases(tmp_path: Path) -> No
     assert resolve("Einstellungen") == "ms-settings:"
 
 
+@pytest.mark.parametrize(
+    ("query", "shortcut"),
+    [
+        ("Калькулятор", "Калькулятор.lnk"),
+        ("калькулятор", "Калькулятор.lnk"),
+        ("電卓", "電卓.lnk"),
+        ("Google-Chrome", "Google Chrome.lnk"),
+    ],
+)
+def test_windows_resolves_unicode_shortcut_names(
+    tmp_path: Path, query: str, shortcut: str
+) -> None:
+    dirs = _make_start_menu(tmp_path, ["Калькулятор.lnk", "電卓.lnk", "Google Chrome.lnk"])
+    assert resolve_windows_app(
+        query, start_menu_dirs=dirs, app_paths_lookup=lambda _: None, which=lambda _: None
+    ) == str(dirs[0] / shortcut)
+
+
 def test_windows_open_target_falls_back_to_start_menu_and_app_paths(tmp_path: Path) -> None:
     dirs = _make_start_menu(tmp_path, ["Steam/Steam.lnk"])
     opened: list[str] = []

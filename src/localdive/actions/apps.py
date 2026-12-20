@@ -8,7 +8,7 @@ from collections.abc import Callable, Iterable
 from pathlib import Path
 from urllib.parse import urlparse
 
-_NON_WORD = re.compile(r"[^a-z0-9]+")
+_NON_WORD = re.compile(r"[\W_]+")
 # A field code in the Exec key of a desktop entry, such as %U, or %% for a literal %
 _EXEC_FIELD_CODE = re.compile(r"%(.)")
 _SKIP_SHORTCUT_TOKENS = frozenset(
