@@ -1044,6 +1044,12 @@ class Pill(QWidget):
         self.expand_from_orb()
         self.reply.show_confirm(response_id, prompt, options)
 
+    def close_confirm(self, response_id: str) -> None:
+        """Close the open question card if it shows this question."""
+        confirm = self.reply.confirm
+        if confirm is not None and confirm.response_id == response_id:
+            self.reply.clear_confirm()
+
     def place(self, screen: QScreen) -> None:
         """Put the bar at the bottom center of a screen."""
         area = screen.availableGeometry()

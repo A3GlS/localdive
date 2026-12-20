@@ -723,6 +723,10 @@ class OverlayApp(QObject):
                 str(data.get("prompt", "")),
                 [str(option) for option in data.get("options") or []],
             )
+        elif event_type == "confirm.closed":
+            # Answered another way (for example by voice): drop the card so its
+            # buttons are not left on screen for a settled question.
+            self.pill.close_confirm(str(data.get("response_id", "")))
         elif event_type == "response.done":
             status = str(data.get("status", "completed"))
             self.pill.finish_response(status)

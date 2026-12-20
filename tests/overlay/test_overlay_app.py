@@ -798,6 +798,34 @@ def test_an_open_question_keeps_the_bar_open(qapp, backdrop, pump) -> None:
     app.close()
 
 
+def test_a_question_answered_by_voice_closes_its_card(qapp, backdrop, pump) -> None:
+    app, session = idle_app(backdrop)
+    session.emit(
+        "confirm.request", response_id="r1", prompt="Send it?", options=["Allow", "Deny"]
+    )
+    wait_for(lambda: app.pill.reply.confirm is not None, pump, "question was not shown")
+
+    # A closed event for another question leaves this card alone.
+    session.emit("confirm.closed", response_id="r9", choice="Allow")
+    pump(0.05)
+    assert app.pill.reply.confirm is not None
+    assert app.pill.reply.confirm.response_id == "r1"
+
+    session.emit("confirm.closed", response_id="r1", choice="Allow")
+    wait_for(lambda: app.pill.reply.confirm is None, pump, "answered card stayed open")
+    assert app.pill.reply.confirm is None
+
+    # A later question still opens, and its buttons still answer.
+    session.emit(
+        "confirm.request", response_id="r2", prompt="Delete it?", options=["Allow", "Deny"]
+    )
+    wait_for(lambda: app.pill.reply.confirm is not None, pump, "next question was not shown")
+    assert app.pill.reply.confirm is not None
+    app.pill.reply.confirm.buttons[1].click()
+    assert session.confirm_answers[-1] == ("r2", "Deny")
+    app.close()
+
+
 def test_an_answer_stays_until_its_own_time_is_over(qapp, backdrop, pump) -> None:
     app, session = idle_app(backdrop)
     session.emit("response.created", response_id="r1", item_id="i1", route="answer")
