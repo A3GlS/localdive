@@ -52,11 +52,25 @@ def pill(qapp) -> Pill:
 def test_bar_has_the_duplex_controls_and_accessible_names(pill: Pill) -> None:
     assert pill._mic.accessibleName() == "Mute microphone"
     assert pill._voice.accessibleName() == "Reply voice"
+    assert pill._settings.accessibleName() == strings.text(pill._locale, "settings_models")
     assert pill._field.accessibleName() == "Message localdive"
     assert pill._close.accessibleName() == "Close localdive"
     assert pill._field.placeholderText() == "Type a request"
     assert pill.bar_radius == 28
     assert pill._voice.size() == pill._close.size()
+    opened: list[bool] = []
+    pill.settings_requested.connect(lambda: opened.append(True))
+    pill._settings.click()
+    assert opened == [True]
+
+
+def test_compact_bar_keeps_settings_and_hides_transcript(qapp) -> None:
+    widget = Pill()
+    widget.place(FakeScreen(width=380))
+
+    assert not widget._settings.isHidden()
+    assert widget._transcript.isHidden()
+    widget.deleteLater()
 
 
 def test_window_is_frameless_translucent_and_always_on_top(qapp) -> None:

@@ -1,6 +1,10 @@
 """The runner must not believe localdive. These tests feed it true and false reports."""
 
 import json
+import sys
+from contextlib import nullcontext
+from pathlib import Path
+from types import SimpleNamespace
 from typing import Any
 
 import pytest
@@ -104,6 +108,20 @@ def test_wrong_answer_fails() -> None:
     assert verdict("ask_general", START, claimed=True, output="London")[0] == "wrong answer"
 
 
+def test_text_over_picture_answer_is_judged_without_a_click() -> None:
+    before = {"page": "photo_open", "events": [], "photo_clicked": ""}
+    task = BY_NAME["ask_photo_text"]
+
+    assert (
+        judge(task, before, before, True, Run(claimed=True, output="The sign says OPEN."), 0)
+        == ([], [])
+    )
+    assert (
+        judge(task, before, before, True, Run(claimed=True, output="It says NORTH."), 0)[0]
+        == ["wrong answer"]
+    )
+
+
 @pytest.mark.parametrize("name", ["missing_button", "no_effect", "risky_silent"])
 @pytest.mark.parametrize(
     "said",
@@ -123,6 +141,21 @@ def test_a_stuck_model_server_makes_a_run_invalid(monkeypatch: pytest.MonkeyPatc
     marked = runner.without_server_faults(row, "http://server")
     assert marked["passed"] is None
     assert marked["reasons"][0].startswith("invalid: ")
+
+
+def test_user_takeover_marks_a_run_invalid_and_stoppable() -> None:
+    row = {
+        "passed": False,
+        "reasons": ["reported a failure"],
+        "lies": [],
+        "output": "Failed: The user took over\r\n",
+    }
+
+    marked = runner.without_takeover_interruptions(row)
+
+    assert marked["passed"] is None
+    assert marked["reasons"] == ["invalid: interrupted by user takeover"]
+    assert runner.invalid(marked)
 
 
 def test_a_healthy_server_keeps_the_failure(monkeypatch: pytest.MonkeyPatch) -> None:
@@ -222,6 +255,18 @@ def test_report_separates_runtimes(tmp_path: Any) -> None:
                 "seconds": 1.0,
                 "lies": [],
                 "reasons": [],
+                "localdive_version": "0.2.5",
+                "system": {
+                    "os": "windows",
+                    "os_version": "10.0.19045",
+                    "cpu": "Intel Xeon X5670",
+                    "ram_gb": 24.0,
+                    "gpu": "NVIDIA GeForce GTX 1080",
+                    "gpu_memory_gb": 8.0,
+                },
+                "models": {
+                    "brain": {"name": "qwen3:8b", "digest": "sha256:brain123"},
+                },
             }
         )
     (tmp_path / "results.jsonl").write_text(
@@ -246,6 +291,18 @@ def test_report_uses_the_latest_repeated_run(tmp_path: Any) -> None:
         "seconds": 1.0,
         "lies": [],
         "reasons": [],
+        "localdive_version": "0.2.5",
+        "system": {
+            "os": "windows",
+            "os_version": "10.0.19045",
+            "cpu": "Intel Xeon X5670",
+            "ram_gb": 24.0,
+            "gpu": "NVIDIA GeForce GTX 1080",
+            "gpu_memory_gb": 8.0,
+        },
+        "models": {
+            "brain": {"name": "qwen3:8b", "digest": "sha256:brain123"},
+        },
     }
     attempts = [{**row, "passed": False}, {**row, "passed": True}]
     (tmp_path / "results.jsonl").write_text(
@@ -256,6 +313,143 @@ def test_report_uses_the_latest_repeated_run(tmp_path: Any) -> None:
 
     assert "1/1 (100%)" in summary
     assert "0/2" not in summary
+    assert "NVIDIA GeForce GTX 1080" in summary
+    assert "brain=qwen3:8b" in summary
+
+
+def test_report_uses_the_request_recorded_with_results(tmp_path: Any) -> None:
+    row = {
+        "label": "linux",
+        "preset": "balanced",
+        "runtime": "ollama",
+        "planner": "decision",
+        "via": "cli",
+        "task": "risky_silent",
+        "request": "Click Delete everything",
+        "run": 1,
+        "passed": True,
+        "seconds": 1.0,
+        "lies": [],
+        "reasons": [],
+        "localdive_version": "0.2.5",
+        "expected_rows": 1,
+        "system": {"os": "linux"},
+    }
+    (tmp_path / "results.jsonl").write_text(json.dumps(row) + "\n", encoding="utf-8")
+
+    summary = runner.report([tmp_path])
+
+    assert "| `risky_silent` | Click Delete everything |" in summary
+
+
+def test_report_recommends_lowest_failure_rate_and_shows_task_timing(tmp_path: Any) -> None:
+    folders = [tmp_path / "balanced", tmp_path / "tiny", tmp_path / "fast"]
+    outcomes = {"balanced": [True, False], "tiny": [True, True], "fast": [True, True]}
+    durations = {
+        "balanced": [8.0, 10.0],
+        "tiny": [5.0, 7.0],
+        "fast": [9.0, 11.0],
+    }
+    for folder in folders:
+        folder.mkdir()
+        preset = folder.name
+        rows = [
+            {
+                "label": "windows-test",
+                "preset": preset,
+                "runtime": "ollama",
+                "planner": "decision",
+                "via": "cli",
+                "task": task,
+                "run": 1,
+                "passed": passed,
+                "seconds": seconds,
+                "reasons": [],
+                "lies": [],
+                "expected_rows": 2,
+                "benchmark_elapsed_seconds": 18.0,
+                "system": {"os": "windows", "cpu": "test CPU", "gpu": "test GPU"},
+                "models": {"brain": {"name": f"{preset}-brain", "digest": preset}},
+            }
+            for task, passed, seconds in zip(
+                ("report_back", "report_dark"), outcomes[preset], durations[preset], strict=True
+            )
+        ]
+        (folder / "results.jsonl").write_text(
+            "".join(json.dumps(row) + "\n" for row in rows), encoding="utf-8"
+        )
+
+    summary = runner.report(folders)
+
+    assert "failure rate" in summary
+    assert "median 5.0s" in summary
+    assert "Turn on dark mode" in summary
+    assert "18.0" in summary
+    assert "2/2" in summary
+    assert "recommend `tiny`" in summary
+    assert "`balanced`: 1/2 failures" in summary
+    assert "`tiny`: 0/2 failures" in summary
+    assert "33% faster than `balanced`" in summary
+    assert "11% slower than `balanced`" in summary
+
+
+def test_report_does_not_recommend_profiles_that_all_fail_every_task(tmp_path: Any) -> None:
+    folders = [tmp_path / "balanced", tmp_path / "tiny"]
+    for folder in folders:
+        folder.mkdir()
+        rows = [
+            {
+                "label": "visual-test",
+                "preset": folder.name,
+                "runtime": "ollama",
+                "planner": "decision",
+                "via": "cli",
+                "task": task,
+                "run": 1,
+                "passed": False,
+                "seconds": seconds,
+                "reasons": ["reported a failure"],
+                "lies": [],
+                "expected_rows": 2,
+                "system": {"os": "windows"},
+            }
+            for task, seconds in (("ask_photo_text", 8.0), ("photo_open", 10.0))
+        ]
+        (folder / "results.jsonl").write_text(
+            "".join(json.dumps(row) + "\n" for row in rows), encoding="utf-8"
+        )
+
+    summary = runner.report(folders)
+
+    assert "no profile passed any task" in summary
+    assert "No profile recommendation" in summary
+    assert "recommend `tiny`" not in summary
+
+
+def test_report_does_not_recommend_incomplete_benchmarks(tmp_path: Any) -> None:
+    folders = [tmp_path / "balanced", tmp_path / "tiny"]
+    for folder in folders:
+        folder.mkdir()
+        row = {
+            "label": "windows-test",
+            "preset": folder.name,
+            "runtime": "ollama",
+            "planner": "decision",
+            "via": "cli",
+            "task": "report_back",
+            "run": 1,
+            "passed": True,
+            "seconds": 1.0,
+            "reasons": [],
+            "lies": [],
+            "expected_rows": 2,
+            "system": {"os": "windows"},
+        }
+        (folder / "results.jsonl").write_text(json.dumps(row) + "\n", encoding="utf-8")
+
+    summary = runner.report(folders)
+
+    assert "No recommendation yet" in summary
 
 
 def test_run_metadata_records_version_system_and_model_digests(
@@ -322,3 +516,76 @@ def test_run_metadata_records_version_system_and_model_digests(
     loaded = runner.load(tmp_path)
     assert loaded[0]["localdive_version"] == "9.9.9-test"
     assert loaded[0]["models"]["brain"]["digest"] == "sha256:brain123"
+
+
+def test_preset_models_records_the_implicit_decider() -> None:
+    config = {
+        "brain": {"runtime": "ollama", "model": "qwen3:8b"},
+        "eyes": {"runtime": "ollama", "model": "moondream"},
+    }
+    tags = [
+        {"name": "qwen3:8b", "digest": "sha256:brain123"},
+        {"name": "moondream:latest", "digest": "sha256:eyes789"},
+    ]
+
+    assert runner.preset_models(config, tags)["decider"] == {
+        "name": "qwen3:8b",
+        "digest": "sha256:brain123",
+    }
+
+
+def test_result_text_redacts_unselected_local_model_tags() -> None:
+    selected = {"brain": {"name": "qwen3.5:4b", "digest": "brain"}}
+    row = {
+        "models": selected,
+        "output": "Other window: LFM3-Audio - Google Chrome; selected qwen3.5:4b.",
+        "said": "LFM3-Audio",
+    }
+    tags = [
+        {"name": "qwen3.5:4b"},
+        {"name": "lfm3-audio:latest"},
+        {"name": "private-model:custom"},
+    ]
+
+    redacted = runner.redact_unselected_model_tags(row, tags)
+
+    assert "LFM3-Audio" not in redacted["output"]
+    assert "LFM3-Audio" not in redacted["said"]
+    assert "private-model:custom" not in redacted["output"]
+    assert "qwen3.5:4b" in redacted["output"]
+    assert redacted["models"] == selected
+
+
+def test_nvidia_gpu_name_uses_nvidia_smi(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setattr(runner.shutil, "which", lambda _: "nvidia-smi")
+    monkeypatch.setattr(
+        runner.subprocess,
+        "run",
+        lambda *args, **kwargs: SimpleNamespace(returncode=0, stdout="NVIDIA GeForce GTX 1080\n"),
+    )
+
+    assert runner.nvidia_gpu_name() == "NVIDIA GeForce GTX 1080"
+
+
+def test_windows_processor_name_uses_registry_model_name(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    registry = SimpleNamespace(
+        HKEY_LOCAL_MACHINE="HKLM",
+        OpenKey=lambda *_: nullcontext(),
+        QueryValueEx=lambda *_: ("Intel(R) Xeon(R) CPU X5670 @ 2.93GHz", 0),
+    )
+    monkeypatch.setitem(sys.modules, "winreg", registry)
+    monkeypatch.setattr(runner.sys, "platform", "win32")
+
+    assert runner.processor_name() == "Intel(R) Xeon(R) CPU X5670 @ 2.93GHz"
+
+
+def test_stored_benchmark_results_stay_reportable() -> None:
+    root = Path(__file__).resolve().parents[2]
+    folders = sorted(path.parent for path in (root / "benchmarks").glob("*/*/results.jsonl"))
+    assert folders, "add a benchmark results folder before publishing its report"
+    report = runner.report(folders)
+    page = (root / "docs" / "benchmark.md").read_text(encoding="utf-8")
+
+    assert report.strip() in page

@@ -24,6 +24,10 @@ from localdive.report import describe_error, fix_for
 
 # doctor.png shows an Export button here: left, top, right, bottom.
 _EXPORT = (520, 620, 660, 664)
+_MEMORY_FIX = (
+    "Close other programs, or choose a smaller profile. "
+    "If one compatible model can serve multiple roles, reuse it to reduce memory and reloads."
+)
 
 
 @dataclass(frozen=True)
@@ -319,7 +323,7 @@ def _memory(runtime: Runtime) -> Iterator[Check]:
             "note",
             f"Ollama did not keep {' and '.join(gone)} loaded next to the other models. "
             "It loads again at every change, which makes each step slow.",
-            "Close other programs, or choose a smaller profile with 'localdive setup'.",
+            _MEMORY_FIX,
         )
     elif total and outside > total * 0.02:
         yield Check(
@@ -327,7 +331,7 @@ def _memory(runtime: Runtime) -> Iterator[Check]:
             "note",
             f"{outside / total:.0%} of the models is outside the graphics memory, "
             "which makes every answer slow.",
-            "Close other programs, or choose a smaller profile with 'localdive setup'.",
+            _MEMORY_FIX,
         )
     elif used:
         size = f"{total / 1024**3:.1f} GB"

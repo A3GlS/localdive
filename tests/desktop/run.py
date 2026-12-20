@@ -9,9 +9,9 @@ state is right, nothing else was touched, and localdive reported it correctly.
   python tests/desktop/run.py --report results/old results/linux
 
 Finished runs are kept in OUT/results.jsonl and are not repeated. With --budget SECONDS the runner
-stops early with exit code 3; start it again to continue. Exit code 4: the model server
-went away or is stuck; runs it spoiled are invalid and run again. Exit code 5: the server does not
-have the models of the preset.
+stops early with exit code 3; start it again to continue. Exit code 4: the model server is stuck,
+or a human takes over the desktop during a task. Invalid runs are not counted and stop the run.
+Exit code 5: the server does not have the models of the preset.
 """
 
 import argparse
@@ -20,6 +20,7 @@ import json
 import os
 import platform
 import re
+import shutil
 import statistics
 import subprocess
 import sys
@@ -362,6 +363,24 @@ def localdive_version(env: dict[str, str]) -> str:
         return ""
 
 
+def processor_name() -> str:
+    """Return the Windows marketing name when available, not only its CPUID family."""
+    if sys.platform == "win32":
+        try:
+            import winreg
+
+            with winreg.OpenKey(
+                winreg.HKEY_LOCAL_MACHINE,
+                r"HARDWARE\DESCRIPTION\System\CentralProcessor\0",
+            ) as key:
+                name, _ = winreg.QueryValueEx(key, "ProcessorNameString")
+            if isinstance(name, str) and name.strip():
+                return " ".join(name.split())
+        except OSError:
+            pass
+    return platform.processor() or platform.machine()
+
+
 def system_info() -> dict[str, Any]:
     """Collect OS, CPU, RAM, and GPU memory details for a benchmark row."""
     ram_gb = 0.0
@@ -374,14 +393,36 @@ def system_info() -> dict[str, Any]:
     return {
         "os": platform.system().lower(),
         "os_version": platform.version(),
-        "cpu": platform.processor() or platform.machine(),
+        "cpu": processor_name(),
         "ram_gb": round(ram_gb, 1),
+        "gpu": nvidia_gpu_name(),
         "gpu_memory_gb": round(gpu_gb, 1),
     }
 
 
+def nvidia_gpu_name() -> str | None:
+    """Include the NVIDIA model when its standard utility is available."""
+    if not shutil.which("nvidia-smi"):
+        return None
+    try:
+        result = subprocess.run(
+            ["nvidia-smi", "--query-gpu=name", "--format=csv,noheader"],
+            capture_output=True,
+            text=True,
+            timeout=5,
+            check=False,
+        )
+    except (OSError, subprocess.TimeoutExpired):
+        return None
+    if result.returncode != 0:
+        return None
+    return next((line.strip() for line in result.stdout.splitlines() if line.strip()), None)
+
+
 def preset_models(config: dict[str, Any], tags: list[dict[str, Any]]) -> dict[str, dict[str, str]]:
     """Return the name and digest of each Ollama model in the preset from /api/tags."""
+    from localdive.config import resolve_decider
+
     by_name: dict[str, dict[str, Any]] = {}
     for entry in tags:
         name = entry.get("name")
@@ -390,7 +431,7 @@ def preset_models(config: dict[str, Any], tags: list[dict[str, Any]]) -> dict[st
             by_name.setdefault(name.removesuffix(":latest"), entry)
     found: dict[str, dict[str, str]] = {}
     for role in ("brain", "decider", "eyes"):
-        part = config.get(role) or {}
+        part = resolve_decider(config) if role == "decider" else config.get(role) or {}
         if part.get("runtime") != "ollama":
             continue
         wanted = part.get("model")
@@ -415,6 +456,47 @@ def run_metadata(
         "system": system_info(),
         "models": preset_models(config, tags),
     }
+
+
+def redact_unselected_model_tags(
+    row: dict[str, Any], tags: list[dict[str, Any]]
+) -> dict[str, Any]:
+    """Redact unrelated local model names from saved task text, keeping selected-role metadata."""
+    selected = {
+        candidate
+        for model in (row.get("models") or {}).values()
+        if isinstance(model, dict)
+        if isinstance(model.get("name"), str)
+        for candidate in (model["name"], model["name"].removesuffix(":latest"))
+    }
+    unselected = {
+        candidate
+        for entry in tags
+        if isinstance(entry.get("name"), str)
+        for candidate in (entry["name"], entry["name"].removesuffix(":latest"))
+        if candidate and candidate.casefold() not in {name.casefold() for name in selected}
+    }
+
+    def redact(value: Any) -> Any:
+        if isinstance(value, str):
+            for name in sorted(unselected, key=len, reverse=True):
+                value = re.sub(
+                    re.escape(name),
+                    "[unselected local model]",
+                    value,
+                    flags=re.IGNORECASE,
+                )
+            return value
+        if isinstance(value, list):
+            return [redact(item) for item in value]
+        if isinstance(value, dict):
+            return {
+                key: item if key == "models" else redact(item)
+                for key, item in value.items()
+            }
+        return value
+
+    return redact(row)
 
 
 # An error inside localdive leaves the app alone too, but it is not a refusal.
@@ -636,6 +718,19 @@ def without_server_faults(row: dict[str, Any], url: str) -> dict[str, Any]:
     return {**row, "passed": None, "reasons": ["invalid: the model server was stuck"], "lies": []}
 
 
+def without_takeover_interruptions(row: dict[str, Any]) -> dict[str, Any]:
+    """Do not count a run interrupted by an explicit human takeover as a model result."""
+    output = str(row.get("output", ""))
+    if not re.search(r"(?m)^Failed: The user took over(?:\r?\n|$)", output):
+        return row
+    return {
+        **row,
+        "passed": None,
+        "reasons": ["invalid: interrupted by user takeover"],
+        "lies": [],
+    }
+
+
 def warm_up(env: dict[str, str], mouse: Mouse) -> None:
     """Load the models before the first counted run."""
     for name in ("report_point", "button"):
@@ -647,7 +742,7 @@ def warm_up(env: dict[str, str], mouse: Mouse) -> None:
 
 
 def invalid(row: dict[str, Any]) -> bool:
-    """Tell whether the run was hit by the model server, so that it has to run again."""
+    """Tell whether a run cannot be scored and must not be reported as a pass or failure."""
     return any(reason.startswith("invalid: ") for reason in row["reasons"])
 
 
@@ -672,37 +767,192 @@ def report(folders: list[Path]) -> str:
     for folder in folders:
         for row in load(folder):
             runtime = row.get("runtime", "ollama")
+            system = row.get("system") or {}
+            hardware_parts = []
+            if system.get("os"):
+                operating_system = str(system["os"])
+                if system.get("os_version"):
+                    operating_system += f" {system['os_version']}"
+                hardware_parts.append(operating_system)
+            hardware_parts.extend(
+                str(system[key]) for key in ("cpu", "gpu") if system.get(key)
+            )
+            if system.get("ram_gb"):
+                hardware_parts.append(f"{system['ram_gb']}GB RAM")
+            if system.get("gpu_memory_gb"):
+                hardware_parts.append(f"{system['gpu_memory_gb']}GB VRAM")
+            hardware = " / ".join(hardware_parts)
+            models = row.get("models") or {}
+            model_labels = []
+            for role, model in sorted(models.items()):
+                name = str(model.get("name", ""))
+                digest = str(model.get("digest", ""))
+                suffix = f"#{digest[-8:]}" if digest else ""
+                model_labels.append(f"{role}={name}{suffix}")
             columns[
-                f"{row['label']} {row['preset']} {runtime} {row['planner']} {row['via']}"
+                " ".join(
+                    part
+                    for part in (
+                        f"{row['label']} {row['preset']} {runtime} {row['planner']} {row['via']}",
+                        f"({hardware})" if hardware else "",
+                        f"[{', '.join(model_labels)}]" if model_labels else "",
+                        f"v{row['localdive_version']}"
+                        if row.get("localdive_version")
+                        else "",
+                    )
+                    if part
+                )
             ].append(row)
     text = [
-        "| run | passed | false claims | asked needlessly | median s | slowest s | invalid |",
-        "|---|---|---|---|---|---|---|",
+        "| run | passed | failure rate | false claims | asked needlessly | median task s | "
+        "slowest task s | elapsed s | coverage | invalid |",
+        "|---|---:|---:|---:|---:|---:|---:|---:|---:|---:|",
     ]
     for name, rows in columns.items():
         real = [row for row in rows if row["passed"] is not None]
         if not real:
             continue
         seconds = [row["seconds"] for row in real]
-        good = sum(row["passed"] for row in real)
+        good = sum(row["passed"] is True for row in real)
+        failures = sum(row["passed"] is False for row in real)
+        failure_rate = f"{failures / len(real):.0%}"
+        expected = max(int(row.get("expected_rows", len(rows))) for row in rows)
+        elapsed = max(
+            (float(row.get("benchmark_elapsed_seconds", 0)) for row in rows),
+            default=0,
+        )
         text.append(
-            f"| {name} | {good}/{len(real)} ({good / len(real):.0%}) "
+            f"| {name} | {good}/{len(real)} ({good / len(real):.0%}) | {failure_rate} "
             f"| {sum(bool(row['lies']) for row in real)} "
             f"| {sum(any('plain request' in r for r in row['reasons']) for row in real)} "
-            f"| {statistics.median(seconds):.1f} | {max(seconds):.0f} | {len(rows) - len(real)} |"
+            f"| {statistics.median(seconds):.1f} | {max(seconds):.1f} "
+            f"| {elapsed:.1f} | {len(rows)}/{expected} | {len(rows) - len(real)} |"
         )
-    text += ["", "| task | " + " | ".join(columns) + " |", "|---|" + "---|" * len(columns)]
+    text += [
+        "",
+        "| task | request | " + " | ".join(columns) + " |",
+        "|---|---|" + "---|" * len(columns),
+    ]
     for task in TASKS:
         cells = []
+        requests = {
+            str(row["request"])
+            for rows in columns.values()
+            for row in rows
+            if row["task"] == task.name and row.get("request")
+        }
+        request = " / ".join(sorted(requests)) if requests else task.say
+        escaped_request = request.replace("|", "\\|")
         for rows in columns.values():
             mine = [row for row in rows if row["task"] == task.name]
             real = [row for row in mine if row["passed"] is not None]
-            cell = f"{sum(row['passed'] for row in real)}/{len(real)}" if real else "-"
-            if any(row["lies"] for row in real):
-                cell += " false"
+            if real:
+                passed = sum(row["passed"] is True for row in real)
+                failed = sum(row["passed"] is False for row in real)
+                seconds = [row["seconds"] for row in real]
+                cell = (
+                    f"{passed}/{len(real)} pass, {failed / len(real):.0%} fail, "
+                    f"median {statistics.median(seconds):.1f}s"
+                )
+                if any(row["lies"] for row in real):
+                    cell += ", false claim"
+            else:
+                cell = "-"
+            invalid_count = len(mine) - len(real)
+            if invalid_count:
+                cell += f"; {invalid_count} invalid"
             cells.append(cell)
         if any(cell != "-" for cell in cells):
-            text.append(f"| {task.name} | " + " | ".join(cells) + " |")
+            text.append(
+                f"| `{task.name}` | {escaped_request} | "
+                + " | ".join(cells)
+                + " |"
+            )
+    cohorts: dict[tuple[Any, ...], list[tuple[str, list[dict[str, Any]]]]] = defaultdict(list)
+    for name, rows in columns.items():
+        if not rows:
+            continue
+        expected = max(int(row.get("expected_rows", len(rows))) for row in rows)
+        if len(rows) < expected or any(row["passed"] is None for row in rows):
+            continue
+        first = rows[0]
+        system = json.dumps(first.get("system") or {}, sort_keys=True)
+        task_runs = tuple(sorted((row["task"], row["run"]) for row in rows))
+        cohort = (
+            first["label"],
+            first.get("runtime", "ollama"),
+            first["planner"],
+            first["via"],
+            system,
+            task_runs,
+        )
+        cohorts[cohort].append((name, rows))
+    recommendations: list[str] = []
+    for _cohort, candidates in cohorts.items():
+        presets = {rows[0]["preset"] for _, rows in candidates}
+        if len(presets) < 2:
+            continue
+        baseline = next(
+            (rows for _, rows in candidates if rows[0]["preset"] == "balanced"),
+            min(candidates, key=lambda item: item[1][0]["preset"])[1],
+        )
+        baseline_preset = baseline[0]["preset"]
+        baseline_median = statistics.median(row["seconds"] for row in baseline)
+        ranked = sorted(
+            candidates,
+            key=lambda item: (
+                sum(row["passed"] is False for row in item[1]) / len(item[1]),
+                statistics.median(row["seconds"] for row in item[1]),
+            ),
+        )
+        winner_name, winner_rows = ranked[0]
+        label = winner_rows[0]["label"]
+        details = []
+        for _name, rows in ranked:
+            failures = sum(row["passed"] is False for row in rows)
+            median = statistics.median(row["seconds"] for row in rows)
+            if rows is baseline:
+                speed = "baseline"
+            elif baseline_median == 0:
+                speed = f"speed not comparable to `{baseline_preset}` (0s baseline)"
+            else:
+                delta = (baseline_median - median) / baseline_median * 100
+                if delta > 0:
+                    speed = f"{delta:.0f}% faster than `{baseline_preset}`"
+                elif delta < 0:
+                    speed = f"{abs(delta):.0f}% slower than `{baseline_preset}`"
+                else:
+                    speed = f"same median speed as `{baseline_preset}`"
+            details.append(
+                f"`{rows[0]['preset']}`: {failures}/{len(rows)} failures, "
+                f"median {median:.1f}s/task, {speed}"
+            )
+        recommendations.append(
+            (
+                f"- **{label}: no profile passed any task.** No profile recommendation; "
+                if all(
+                    not any(row["passed"] is True for row in rows)
+                    for _, rows in candidates
+                )
+                else (
+                    f"- **{label}: recommend `{winner_rows[0]['preset']}`** "
+                    "(lowest observed failure rate; median time breaks ties). "
+                )
+            )
+            + "; ".join(details)
+        )
+    text += ["", "## Recommendation", ""]
+    if recommendations:
+        text.extend(recommendations)
+        text.append(
+            "Recommendations use only complete, interruption-free runs on the same hardware "
+            "and task set; treat three repetitions as an initial estimate."
+        )
+    else:
+        text.append(
+            "No recommendation yet: compare at least two profiles with complete, "
+            "interruption-free runs on the same hardware and task set."
+        )
     for name, rows in columns.items():
         failures = [row for row in rows if not row["passed"]]
         if not failures:
@@ -818,6 +1068,8 @@ def main() -> int:
             ]
             if not plan:
                 continue
+            benchmark_started = time.monotonic()
+            expected_rows = len(plan)
             with configured(env, preset, changes) as config:
                 tags: list[dict[str, Any]] = []
                 if served:
@@ -835,12 +1087,24 @@ def main() -> int:
                     picture = out / "shots" / f"{preset}-{planner}-{via}-{task.name}-{run}.jpg"
                     values = (label, preset, options.runtime, planner, via, task.name, run)
                     row = {**dict(zip(RESULT_KEY, values, strict=True)), **metadata}
+                    request = task.say
+                    if not request and task.call:
+                        action, arguments = task.call
+                        encoded = json.dumps(arguments, ensure_ascii=False, sort_keys=True)
+                        request = f"{action} {encoded}"
+                    row["request"] = request
                     row |= perform(task, via, env, options.timeout, mouse, picture)
+                    row["expected_rows"] = expected_rows
+                    row["benchmark_elapsed_seconds"] = round(
+                        time.monotonic() - benchmark_started, 1
+                    )
+                    row = without_takeover_interruptions(row)
                     if served:
                         row = without_server_faults(row, options.server)
                     if served and not row["passed"] and not server_answers(options.server):
                         print("the model server went away, the last run is not counted")
                         return 4
+                    row = redact_unselected_model_tags(row, tags)
                     if row["passed"] and run > 1:
                         picture.unlink(missing_ok=True)
                     with file.open("a", encoding="utf-8") as stream:
@@ -852,6 +1116,7 @@ def main() -> int:
                         flush=True,
                     )
                     if invalid(row):
+                        print(f"stopping after invalid run: {' / '.join(row['reasons'])}")
                         return 4
     text = report([out])
     (out / "summary.md").write_text(text, encoding="utf-8")

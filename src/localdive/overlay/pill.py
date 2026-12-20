@@ -764,6 +764,7 @@ class Pill(QWidget):
     cancel_requested = Signal()
     mic_muted_changed = Signal(bool)
     reply_voice_changed = Signal(bool)
+    settings_requested = Signal()
     close_requested = Signal()
     confirm_answered = Signal(str, str)
 
@@ -875,6 +876,16 @@ class Pill(QWidget):
         self._voice.setToolTip(strings.text(self._locale, "reply_voice"))
         self._voice.clicked.connect(self._voice_clicked)
 
+        self._settings = QToolButton(self._bar)
+        self._settings.setObjectName("iconButton")
+        self._settings.setFixedSize(36, 36)
+        self._settings.setAccessibleName(strings.text(self._locale, "settings_models"))
+        self._settings.setToolTip(strings.text(self._locale, "settings_models"))
+        self._settings.setIcon(
+            tinted_standard_icon(self, QStyle.StandardPixmap.SP_TitleBarMenuButton, self._p.text)
+        )
+        self._settings.clicked.connect(self.settings_requested)
+
         self._close = QToolButton(self._bar)
         self._close.setObjectName("iconButton")
         self._close.setFixedSize(36, 36)
@@ -895,12 +906,14 @@ class Pill(QWidget):
         bar_layout.addWidget(self._transcript, 1)
         bar_layout.addWidget(self._field, 2)
         bar_layout.addWidget(self._voice)
+        bar_layout.addWidget(self._settings)
         bar_layout.addWidget(self._close)
         self._bar_layout = bar_layout
 
         self.setTabOrder(self._mic, self._field)
         self.setTabOrder(self._field, self._voice)
-        self.setTabOrder(self._voice, self._close)
+        self.setTabOrder(self._voice, self._settings)
+        self.setTabOrder(self._settings, self._close)
 
     def set_session_state(
         self,
@@ -961,6 +974,8 @@ class Pill(QWidget):
         )
         self._voice.setAccessibleName(strings.text(self._locale, "reply_voice"))
         self._voice.setToolTip(strings.text(self._locale, "reply_voice"))
+        self._settings.setAccessibleName(strings.text(self._locale, "settings_models"))
+        self._settings.setToolTip(strings.text(self._locale, "settings_models"))
         self._close.setAccessibleName(strings.text(self._locale, "close_localdive"))
         self._close.setToolTip(strings.text(self._locale, "close"))
         self._orb.setAccessibleName(strings.text(self._locale, "show_localdive"))
@@ -1118,8 +1133,10 @@ class Pill(QWidget):
 
     def _update_responsive_controls(self, width: int) -> None:
         wide = width >= 620
+        compact = width < 440
         self._status_label.setVisible(wide)
         self._transcript.setMaximumWidth(170 if wide else 90)
+        self._transcript.setVisible(not compact)
         self._field.setMinimumWidth(self._field_full_width if wide else FIELD_MIN_WIDTH)
 
     def _submit(self) -> None:

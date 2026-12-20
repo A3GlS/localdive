@@ -109,6 +109,7 @@ Text that localdive typed is left out. Your request and the names on the screen 
 | `localdive models pull voice` | Downloads the speech models |
 | `localdive doctor` | Uses every part once and says what works |
 | `localdive doctor --quick` | The same without asking the models |
+| `localdive doctor --models-only` | Checks the configured models without interacting with the desktop |
 | `localdive doctor --voice` | Checks the speech models and the microphone too |
 | `localdive config show` | Prints the settings in use |
 

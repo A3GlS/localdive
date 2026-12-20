@@ -42,6 +42,29 @@ UI_STRINGS: dict[str, dict[str, str]] = {
         "allow": "Allow",
         "deny": "Deny",
         "start_at_login": "Start at login",
+        "settings_models": "Model settings",
+        "settings_profile": "Profile",
+        "settings_brain": "Language model",
+        "settings_eyes": "Screen and game model",
+        "settings_decider": "Action decision model",
+        "settings_adapter": "Output format",
+        "settings_hint": (
+            "Choose models already installed in your local runtime. "
+            "Restart localdive to apply changes."
+        ),
+        "settings_not_installed": (
+            "This model is not listed by the selected runtime. "
+            "Install it there before use."
+        ),
+        "settings_save": "Save",
+        "settings_cancel": "Cancel",
+        "settings_check": "Save and check",
+        "settings_check_title": "Quick model check",
+        "settings_check_hint": (
+            "Checks each model locally once and reports answer time and memory. "
+            "It does not interact with your desktop."
+        ),
+        "settings_saved": "Settings saved. Restart localdive to apply the model changes.",
         "quit": "Quit",
         "unknown_error": "Unknown error",
     },
@@ -79,6 +102,29 @@ UI_STRINGS: dict[str, dict[str, str]] = {
         "allow": "السماح",
         "deny": "رفض",
         "start_at_login": "التشغيل عند تسجيل الدخول",
+        "settings_models": "إعدادات النماذج",
+        "settings_profile": "الملف",
+        "settings_brain": "نموذج اللغة",
+        "settings_eyes": "نموذج الشاشة والألعاب",
+        "settings_decider": "نموذج اتخاذ القرار",
+        "settings_adapter": "تنسيق الإخراج",
+        "settings_hint": (
+            "اختر نماذج مثبّتة في بيئة التشغيل المحلية. "
+            "أعد تشغيل localdive لتطبيق التغييرات."
+        ),
+        "settings_not_installed": (
+            "هذا النموذج غير موجود في قائمة بيئة التشغيل المحددة. "
+            "ثبّته قبل الاستخدام."
+        ),
+        "settings_save": "حفظ",
+        "settings_cancel": "إلغاء",
+        "settings_check": "حفظ وفحص",
+        "settings_check_title": "فحص سريع للنماذج",
+        "settings_check_hint": (
+            "يفحص كل نموذج محليًا مرة واحدة ويعرض زمن الاستجابة والذاكرة. "
+            "لا يتفاعل مع سطح المكتب."
+        ),
+        "settings_saved": "تم حفظ الإعدادات. أعد تشغيل localdive لتطبيق تغييرات النماذج.",
         "quit": "إنهاء",
         "unknown_error": "خطأ غير معروف",
     },
@@ -116,6 +162,26 @@ UI_STRINGS: dict[str, dict[str, str]] = {
         "allow": "অনুমতি দিন",
         "deny": "প্রত্যাখ্যান করুন",
         "start_at_login": "লগইনে চালু করুন",
+        "settings_models": "মডেল সেটিংস",
+        "settings_profile": "প্রোফাইল",
+        "settings_brain": "ভাষার মডেল",
+        "settings_eyes": "স্ক্রিন ও গেম মডেল",
+        "settings_decider": "কাজের সিদ্ধান্তের মডেল",
+        "settings_adapter": "আউটপুট ফরম্যাট",
+        "settings_hint": (
+            "আপনার স্থানীয় রানটাইমে ইনস্টল করা মডেল বেছে নিন। "
+            "পরিবর্তন প্রয়োগ করতে localdive পুনরায় চালু করুন।"
+        ),
+        "settings_not_installed": "এই মডেলটি নির্বাচিত রানটাইমে নেই। ব্যবহারের আগে সেখানে ইনস্টল করুন।",
+        "settings_save": "সংরক্ষণ",
+        "settings_cancel": "বাতিল",
+        "settings_check": "সংরক্ষণ ও পরীক্ষা",
+        "settings_check_title": "মডেলের দ্রুত পরীক্ষা",
+        "settings_check_hint": (
+            "প্রতিটি মডেল একবার স্থানীয়ভাবে পরীক্ষা করে উত্তর দেওয়ার সময় ও মেমরির তথ্য দেখায়। "
+            "ডেস্কটপে কোনো কাজ করে না।"
+        ),
+        "settings_saved": "সেটিংস সংরক্ষিত হয়েছে। মডেল পরিবর্তন প্রয়োগ করতে localdive পুনরায় চালু করুন।",
         "quit": "প্রস্থান করুন",
         "unknown_error": "অজানা ত্রুটি",
     },
@@ -153,6 +219,32 @@ UI_STRINGS: dict[str, dict[str, str]] = {
         "allow": "Zulassen",
         "deny": "Ablehnen",
         "start_at_login": "Bei Anmeldung starten",
+        "settings_models": "Modelleinstellungen",
+        "settings_profile": "Profil",
+        "settings_brain": "Sprachmodell",
+        "settings_eyes": "Bildschirm- und Spielmodell",
+        "settings_decider": "Entscheidungsmodell",
+        "settings_adapter": "Ausgabeformat",
+        "settings_hint": (
+            "Wähle Modelle, die in deiner lokalen Laufzeit installiert sind. "
+            "Starte localdive neu, um Änderungen anzuwenden."
+        ),
+        "settings_not_installed": (
+            "Dieses Modell ist in der ausgewählten Laufzeit nicht vorhanden. "
+            "Installiere es vor der Verwendung."
+        ),
+        "settings_save": "Speichern",
+        "settings_cancel": "Abbrechen",
+        "settings_check": "Speichern und prüfen",
+        "settings_check_title": "Schnelltest der Modelle",
+        "settings_check_hint": (
+            "Prüft jedes Modell einmal lokal und zeigt Antwortzeit und Speicherbelegung. "
+            "Es werden keine Desktop-Aktionen ausgeführt."
+        ),
+        "settings_saved": (
+            "Einstellungen gespeichert. Starte localdive neu, "
+            "um die Modelländerungen anzuwenden."
+        ),
         "quit": "Beenden",
         "unknown_error": "Unbekannter Fehler",
     },
@@ -190,6 +282,32 @@ UI_STRINGS: dict[str, dict[str, str]] = {
         "allow": "Permitir",
         "deny": "Denegar",
         "start_at_login": "Iniciar al abrir sesión",
+        "settings_models": "Configuración de modelos",
+        "settings_profile": "Perfil",
+        "settings_brain": "Modelo de lenguaje",
+        "settings_eyes": "Modelo de pantalla y juegos",
+        "settings_decider": "Modelo de decisión de acciones",
+        "settings_adapter": "Formato de salida",
+        "settings_hint": (
+            "Elige modelos instalados en tu entorno local. "
+            "Reinicia localdive para aplicar los cambios."
+        ),
+        "settings_not_installed": (
+            "Este modelo no aparece en el entorno seleccionado. "
+            "Instálalo antes de usarlo."
+        ),
+        "settings_save": "Guardar",
+        "settings_cancel": "Cancelar",
+        "settings_check": "Guardar y comprobar",
+        "settings_check_title": "Comprobación rápida de modelos",
+        "settings_check_hint": (
+            "Prueba cada modelo local una vez e informa del tiempo de respuesta y la memoria. "
+            "No realiza acciones en el escritorio."
+        ),
+        "settings_saved": (
+            "Se guardó la configuración. Reinicia localdive "
+            "para aplicar los cambios de modelo."
+        ),
         "quit": "Salir",
         "unknown_error": "Error desconocido",
     },
@@ -227,6 +345,32 @@ UI_STRINGS: dict[str, dict[str, str]] = {
         "allow": "Autoriser",
         "deny": "Refuser",
         "start_at_login": "Lancer à l’ouverture de session",
+        "settings_models": "Paramètres des modèles",
+        "settings_profile": "Profil",
+        "settings_brain": "Modèle de langage",
+        "settings_eyes": "Modèle d’écran et de jeu",
+        "settings_decider": "Modèle de décision des actions",
+        "settings_adapter": "Format de sortie",
+        "settings_hint": (
+            "Choisissez des modèles installés dans votre moteur local. "
+            "Redémarrez localdive pour appliquer les changements."
+        ),
+        "settings_not_installed": (
+            "Ce modèle n’est pas répertorié par le moteur sélectionné. "
+            "Installez-le avant de l’utiliser."
+        ),
+        "settings_save": "Enregistrer",
+        "settings_cancel": "Annuler",
+        "settings_check": "Enregistrer et vérifier",
+        "settings_check_title": "Vérification rapide des modèles",
+        "settings_check_hint": (
+            "Teste chaque modèle local une fois et indique le temps de réponse et la mémoire. "
+            "Aucune action sur le bureau."
+        ),
+        "settings_saved": (
+            "Paramètres enregistrés. Redémarrez localdive "
+            "pour appliquer les changements de modèle."
+        ),
         "quit": "Quitter",
         "unknown_error": "Erreur inconnue",
     },
@@ -264,6 +408,26 @@ UI_STRINGS: dict[str, dict[str, str]] = {
         "allow": "अनुमति दें",
         "deny": "अस्वीकार करें",
         "start_at_login": "लॉगिन पर शुरू करें",
+        "settings_models": "मॉडल सेटिंग",
+        "settings_profile": "प्रोफ़ाइल",
+        "settings_brain": "भाषा मॉडल",
+        "settings_eyes": "स्क्रीन और गेम मॉडल",
+        "settings_decider": "कार्रवाई निर्णय मॉडल",
+        "settings_adapter": "आउटपुट प्रारूप",
+        "settings_hint": (
+            "अपने स्थानीय रनटाइम में इंस्टॉल किए गए मॉडल चुनें। "
+            "बदलाव लागू करने के लिए localdive पुनः शुरू करें।"
+        ),
+        "settings_not_installed": "यह मॉडल चुने गए रनटाइम में सूचीबद्ध नहीं है। उपयोग से पहले इसे इंस्टॉल करें।",
+        "settings_save": "सहेजें",
+        "settings_cancel": "रद्द करें",
+        "settings_check": "सहेजें और जाँचें",
+        "settings_check_title": "मॉडल की त्वरित जाँच",
+        "settings_check_hint": (
+            "हर मॉडल को एक बार स्थानीय रूप से जाँचता है और उत्तर का समय व मेमोरी दिखाता है। "
+            "डेस्कटॉप पर कोई कार्रवाई नहीं करता।"
+        ),
+        "settings_saved": "सेटिंग सहेजी गई। मॉडल बदलाव लागू करने के लिए localdive पुनः शुरू करें।",
         "quit": "बाहर निकलें",
         "unknown_error": "अज्ञात त्रुटि",
     },
@@ -301,6 +465,32 @@ UI_STRINGS: dict[str, dict[str, str]] = {
         "allow": "Consenti",
         "deny": "Nega",
         "start_at_login": "Avvia all’accesso",
+        "settings_models": "Impostazioni modelli",
+        "settings_profile": "Profilo",
+        "settings_brain": "Modello linguistico",
+        "settings_eyes": "Modello per schermo e giochi",
+        "settings_decider": "Modello per le decisioni",
+        "settings_adapter": "Formato di output",
+        "settings_hint": (
+            "Scegli modelli installati nel runtime locale. "
+            "Riavvia localdive per applicare le modifiche."
+        ),
+        "settings_not_installed": (
+            "Questo modello non è presente nel runtime selezionato. "
+            "Installalo prima di usarlo."
+        ),
+        "settings_save": "Salva",
+        "settings_cancel": "Annulla",
+        "settings_check": "Salva e verifica",
+        "settings_check_title": "Controllo rapido dei modelli",
+        "settings_check_hint": (
+            "Prova ogni modello locale una volta e mostra il tempo di risposta e la memoria. "
+            "Non interagisce con il desktop."
+        ),
+        "settings_saved": (
+            "Impostazioni salvate. Riavvia localdive "
+            "per applicare le modifiche ai modelli."
+        ),
         "quit": "Esci",
         "unknown_error": "Errore sconosciuto",
     },
@@ -338,6 +528,32 @@ UI_STRINGS: dict[str, dict[str, str]] = {
         "allow": "許可",
         "deny": "拒否",
         "start_at_login": "ログイン時に起動",
+        "settings_models": "モデル設定",
+        "settings_profile": "プロファイル",
+        "settings_brain": "言語モデル",
+        "settings_eyes": "画面・ゲームモデル",
+        "settings_decider": "操作決定モデル",
+        "settings_adapter": "出力形式",
+        "settings_hint": (
+            "ローカルランタイムにインストール済みのモデルを選択してください。"
+            "変更の適用にはlocaldiveの再起動が必要です。"
+        ),
+        "settings_not_installed": (
+            "選択したランタイムにこのモデルはありません。"
+            "使用前にインストールしてください。"
+        ),
+        "settings_save": "保存",
+        "settings_cancel": "キャンセル",
+        "settings_check": "保存して確認",
+        "settings_check_title": "モデルのクイックチェック",
+        "settings_check_hint": (
+            "各モデルをローカルで1回ずつ確認し、応答時間とメモリ使用量を表示します。"
+            "デスクトップは操作しません。"
+        ),
+        "settings_saved": (
+            "設定を保存しました。モデルの変更を適用するには"
+            "localdiveを再起動してください。"
+        ),
         "quit": "終了",
         "unknown_error": "不明なエラー",
     },
@@ -375,6 +591,29 @@ UI_STRINGS: dict[str, dict[str, str]] = {
         "allow": "허용",
         "deny": "거부",
         "start_at_login": "로그인할 때 시작",
+        "settings_models": "모델 설정",
+        "settings_profile": "프로필",
+        "settings_brain": "언어 모델",
+        "settings_eyes": "화면 및 게임 모델",
+        "settings_decider": "동작 결정 모델",
+        "settings_adapter": "출력 형식",
+        "settings_hint": (
+            "로컬 런타임에 설치된 모델을 선택하세요. "
+            "변경 사항을 적용하려면 localdive를 다시 시작하세요."
+        ),
+        "settings_not_installed": "선택한 런타임에 이 모델이 없습니다. 사용하기 전에 설치하세요.",
+        "settings_save": "저장",
+        "settings_cancel": "취소",
+        "settings_check": "저장 후 확인",
+        "settings_check_title": "모델 빠른 확인",
+        "settings_check_hint": (
+            "각 모델을 로컬에서 한 번씩 확인하고 응답 시간과 메모리 사용량을 표시합니다. "
+            "데스크톱은 조작하지 않습니다."
+        ),
+        "settings_saved": (
+            "설정을 저장했습니다. 모델 변경 사항을 적용하려면 "
+            "localdive를 다시 시작하세요."
+        ),
         "quit": "종료",
         "unknown_error": "알 수 없는 오류",
     },
@@ -412,6 +651,32 @@ UI_STRINGS: dict[str, dict[str, str]] = {
         "allow": "Permitir",
         "deny": "Negar",
         "start_at_login": "Iniciar ao entrar",
+        "settings_models": "Configurações de modelos",
+        "settings_profile": "Perfil",
+        "settings_brain": "Modelo de linguagem",
+        "settings_eyes": "Modelo de tela e jogos",
+        "settings_decider": "Modelo de decisão de ações",
+        "settings_adapter": "Formato de saída",
+        "settings_hint": (
+            "Escolha modelos instalados no runtime local. "
+            "Reinicie o localdive para aplicar as alterações."
+        ),
+        "settings_not_installed": (
+            "Este modelo não está listado no runtime selecionado. "
+            "Instale-o antes de usar."
+        ),
+        "settings_save": "Salvar",
+        "settings_cancel": "Cancelar",
+        "settings_check": "Salvar e verificar",
+        "settings_check_title": "Verificação rápida dos modelos",
+        "settings_check_hint": (
+            "Testa cada modelo local uma vez e informa o tempo de resposta e a memória. "
+            "Não interage com a área de trabalho."
+        ),
+        "settings_saved": (
+            "Configurações salvas. Reinicie o localdive "
+            "para aplicar as alterações de modelo."
+        ),
         "quit": "Sair",
         "unknown_error": "Erro desconhecido",
     },
@@ -449,6 +714,32 @@ UI_STRINGS: dict[str, dict[str, str]] = {
         "allow": "Ruhusu",
         "deny": "Kataa",
         "start_at_login": "Anza unapoingia",
+        "settings_models": "Mipangilio ya modeli",
+        "settings_profile": "Wasifu",
+        "settings_brain": "Modeli ya lugha",
+        "settings_eyes": "Modeli ya skrini na michezo",
+        "settings_decider": "Modeli ya maamuzi ya vitendo",
+        "settings_adapter": "Muundo wa matokeo",
+        "settings_hint": (
+            "Chagua modeli zilizosakinishwa kwenye runtime yako ya ndani. "
+            "Anzisha upya localdive ili kutumia mabadiliko."
+        ),
+        "settings_not_installed": (
+            "Modeli hii haijaorodheshwa kwenye runtime iliyochaguliwa. "
+            "Isakinishe kabla ya kuitumia."
+        ),
+        "settings_save": "Hifadhi",
+        "settings_cancel": "Ghairi",
+        "settings_check": "Hifadhi na kagua",
+        "settings_check_title": "Ukaguzi wa haraka wa modeli",
+        "settings_check_hint": (
+            "Hukagua kila modeli ya ndani mara moja na kuonyesha muda wa kujibu na kumbukumbu. "
+            "Haiingiliani na eneo-kazi."
+        ),
+        "settings_saved": (
+            "Mipangilio imehifadhiwa. Anzisha upya localdive "
+            "ili kutumia mabadiliko ya modeli."
+        ),
         "quit": "Ondoka",
         "unknown_error": "Hitilafu isiyojulikana",
     },
@@ -486,6 +777,33 @@ UI_STRINGS: dict[str, dict[str, str]] = {
         "allow": "İzin ver",
         "deny": "Reddet",
         "start_at_login": "Oturum açılışında başlat",
+        "settings_models": "Model ayarları",
+        "settings_profile": "Profil",
+        "settings_brain": "Dil modeli",
+        "settings_eyes": "Ekran ve oyun modeli",
+        "settings_decider": "Eylem karar modeli",
+        "settings_adapter": "Çıktı biçimi",
+        "settings_hint": (
+            "Yerel çalışma ortamınızda kurulu modelleri seçin. "
+            "Değişiklikleri uygulamak için localdive'ı yeniden başlatın."
+        ),
+        "settings_not_installed": (
+            "Bu model seçili çalışma ortamında bulunamadı. "
+            "Kullanmadan önce yükleyin."
+        ),
+        "settings_save": "Kaydet",
+        "settings_cancel": "İptal",
+        "settings_check": "Kaydet ve kontrol et",
+        "settings_check_title": "Hızlı model kontrolü",
+        "settings_check_hint": (
+            "Her modeli yerel olarak bir kez test eder; yanıt süresini ve "
+            "bellek kullanımını gösterir. "
+            "Masaüstünde işlem yapmaz."
+        ),
+        "settings_saved": (
+            "Ayarlar kaydedildi. Model değişikliklerini uygulamak için "
+            "localdive'ı yeniden başlatın."
+        ),
         "quit": "Çıkış",
         "unknown_error": "Bilinmeyen hata",
     },
@@ -523,6 +841,20 @@ UI_STRINGS: dict[str, dict[str, str]] = {
         "allow": "允许",
         "deny": "拒绝",
         "start_at_login": "登录时启动",
+        "settings_models": "模型设置",
+        "settings_profile": "配置",
+        "settings_brain": "语言模型",
+        "settings_eyes": "屏幕和游戏模型",
+        "settings_decider": "操作决策模型",
+        "settings_adapter": "输出格式",
+        "settings_hint": "请选择本地运行环境中已安装的模型。重启 localdive 后应用更改。",
+        "settings_not_installed": "所选运行环境中未列出此模型。请先安装再使用。",
+        "settings_save": "保存",
+        "settings_cancel": "取消",
+        "settings_check": "保存并检查",
+        "settings_check_title": "模型快速检查",
+        "settings_check_hint": "每个模型在本地测试一次，并显示响应时间和内存使用情况。不操作桌面。",
+        "settings_saved": "设置已保存。重启 localdive 后应用模型更改。",
         "quit": "退出",
         "unknown_error": "未知错误",
     },

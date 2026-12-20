@@ -1112,17 +1112,24 @@ def _runtime_checks(config: dict[str, Any], quick: bool) -> Iterator[Check]:
             )
 
 
-def doctor_checks(voice: bool = False, quick: bool = False) -> Iterator[Check]:
-    yield from _system_checks()
-    yield _overlay_check()
+def doctor_checks(
+    voice: bool = False, quick: bool = False, models_only: bool = False
+) -> Iterator[Check]:
+    if not models_only:
+        yield from _system_checks()
+        yield _overlay_check()
     try:
         config = load_config()
     except (OSError, ValueError) as error:
         yield _config_error(error)
         return
-    yield from _runtime_checks(config, quick)
+    if not models_only:
+        yield from _runtime_checks(config, quick)
     runtime = api.Runtime(config)
     print_events(runtime.bus, typer.echo)
+    if models_only:
+        yield from prove_models(runtime)
+        return
     yield from prove(runtime, models=not quick)
     if voice:
         yield from _voice_checks(config)
@@ -1136,9 +1143,14 @@ def doctor(
         False, "--voice", help="Also check the speech models and the microphone."
     ),
     quick: bool = typer.Option(False, "--quick", help="Do not ask the models."),
+    models_only: bool = typer.Option(
+        False,
+        "--models-only",
+        help="Check configured models without interacting with the desktop.",
+    ),
 ) -> None:
     """Use every part of localdive once and say what works and how to fix the rest."""
-    _report(doctor_checks(voice, quick))
+    _report(doctor_checks(voice, quick, models_only))
 
 
 def _report(checks: Iterator[Check]) -> None:

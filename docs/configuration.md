@@ -22,6 +22,8 @@ localdive config edit
 
 The edit command uses `EDITOR`, splitting its value into a command and arguments. If unset, it uses `notepad` on Windows and `vi` elsewhere.
 
+With the desktop UI installed, open **Model settings** from the pill's menu button or the system-tray menu. Choose a profile, models for the language, screen/game and decision roles, and the grounding adapter. The dialog lists models reported by each role's current local runtime and flags model tags it cannot find. **Save and check** saves the selection, then checks each configured model once and reports answer timing and memory placement without capturing or controlling the desktop. It is a quick diagnostic, not a task-success benchmark. Install a selected model in that runtime before using it; saved changes take effect after restarting localdive.
+
 ## Example
 
 This example selects the balanced profile and shows its shipped model values. You can keep only the keys you want to override. Missing profile sections and values come from `src/localdive/models.toml` and `src/localdive/config.py`.
@@ -131,6 +133,7 @@ calibration = "builtin:deem-4b"
 | `<profile>.decider.base_url` | String, runtime default | Optional decision endpoint override |
 | `<profile>.decider.api_key_env` | String, unset | Environment variable name holding the Bearer token (inherited from `brain` when sharing the runtime; a literal `api_key` takes precedence over `api_key_env`) |
 | `<profile>.decider.prefer_ipv4` | Boolean, `false` | Bind outbound HTTP sockets to IPv4 (`0.0.0.0`, inherited from `brain` when sharing the runtime) |
+| `<profile>.decider.context` | Integer, `8192` | Requested context window in tokens; larger values need more model memory |
 
 Ollama 0.12.11 or newer is required because the decider reads first-token logprobs. Scores are calibrated only when a fitted temperature is applied. See [models](models.md) for Deem-4B's fitting data and calibration scope.
 
@@ -142,6 +145,7 @@ The `brain` section configures the language client. With the default decision pl
 |---|---|---|
 | `brain.runtime` | String, `ollama` | Runtime name used to select a loopback endpoint |
 | `brain.model` | String, profile value | Model identifier supplied to the server |
+| `brain.context` | Integer, `8192` | Requested context window in tokens |
 | `brain.vision` | Boolean, profile value | Whether screenshot image parts are sent to the language client |
 | `brain.base_url` | String, runtime default | OpenAI-compatible `/v1` base URL override |
 | `brain.api_key` | String, unset | Optional literal Bearer token (takes precedence over `api_key_env`; masked in `config show`, provider errors and `localdive logs`) |
@@ -157,6 +161,7 @@ Known runtime names are `ollama`, `lmstudio`, `llama.cpp`, `mlx-vlm` and `vllm`.
 |---|---|---|
 | `eyes.runtime` | String, `ollama` | Runtime used by the grounding model |
 | `eyes.model` | String, profile value | Grounding model identifier |
+| `eyes.context` | Integer, `4096` | Requested context window in tokens |
 | `eyes.adapter` | String, `deixis` in shipped profiles | Output parser: `deixis`, `holo`, `uitars`, `qwen2.5-vl`, `os-atlas` (OS-Atlas-Base) or `generic-json` |
 | `eyes.vision` | Boolean, `true` in shipped profiles | Enables image input for the eyes |
 | `eyes.base_url` | String, runtime default | OpenAI-compatible `/v1` base URL override |
@@ -168,6 +173,10 @@ Known runtime names are `ollama`, `lmstudio`, `llama.cpp`, `mlx-vlm` and `vllm`.
 | `eyes.advisor.agree_px` | Float, `64.0` | Pixel radius within which primary and advisor clicks count as consensus in `parallel` mode |
 
 See [models](models.md) for a custom server example. The runtime API can also reuse the brain with `generic-json` when it receives an empty eyes mapping directly.
+
+The context window is the maximum token budget for one model request, not long-term memory. These are localdive's requested defaults; the model and runtime must also support the requested size, and larger contexts use more memory.
+
+Ollama's global context setting does not replace these request-specific values. To use 4K for every role, set `context = 4096` in the relevant `[brain]`, `[eyes]` and `[<profile>.decider]` sections. The settings quick check uses the saved per-role values.
 
 ## Profile verification metadata
 

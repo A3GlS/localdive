@@ -238,6 +238,8 @@ def test_memory_is_what_the_server_kept(
 
     assert [check.status for check in checks] == [status]
     assert text in checks[0].detail
+    if status == "note":
+        assert "reuse it to reduce memory and reloads" in checks[0].fix
 
 
 def run_doctor(monkeypatch: pytest.MonkeyPatch, *options: str, **parts: Any) -> Any:
@@ -274,6 +276,41 @@ def test_quick_names_missing_models_without_asking_one(monkeypatch: pytest.Monke
     assert "localdive models pull balanced" in result.output
     assert "Model of the brain" not in result.output
     assert "NOT CHECKED Language model" in result.output
+
+
+def test_models_only_checks_models_without_desktop_interaction(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    used = runtime()
+    monkeypatch.setattr(cli, "load_config", lambda: profile_config("balanced"))
+    monkeypatch.setattr(api, "Runtime", lambda _config: used)
+    monkeypatch.setattr(
+        cli,
+        "prove_models",
+        lambda _runtime: iter(
+            [
+                doctor.Check("Language model", "ok", "answered in 0.8 s"),
+                doctor.Check("Memory", "note", "Models do not fit together", "Choose tiny."),
+            ]
+        ),
+    )
+    monkeypatch.setattr(
+        cli, "_system_checks", lambda: pytest.fail("models-only ran system checks")
+    )
+    monkeypatch.setattr(
+        cli, "_overlay_check", lambda: pytest.fail("models-only checked the overlay")
+    )
+    monkeypatch.setattr(
+        cli, "_runtime_checks", lambda *_args: pytest.fail("models-only checked desktop runtime")
+    )
+
+    result = CliRunner().invoke(cli.app, ["doctor", "--models-only"])
+
+    assert result.exit_code == 0
+    assert "OK Language model: answered in 0.8 s" in result.output
+    assert "NOTE Memory: Models do not fit together" in result.output
+    assert "Fix: Choose tiny." in result.output
+    assert "Mouse" not in result.output
 
 
 def test_doctor_names_a_qt_problem(monkeypatch: pytest.MonkeyPatch) -> None:

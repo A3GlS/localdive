@@ -28,6 +28,10 @@ The language model is optional. In the default decision loop, the brain client w
 
 With no brain configured, `run` never routes to `answer`, text to type comes from quotes only and startup continues without a language model. The older `llm` planner uses the language model to request tool calls.
 
+## Does localdive learn what I mean over time?
+
+No model training happens during use. While `localdive up` is running, a new request can refer to up to six earlier exchanges; each earlier request and reply is clipped to 400 characters before it is sent as context. That history is in memory and ends when the process exits. To keep preferences between runs, set `instructions` in [configuration](configuration.md); that text is supplied as guidance, not learned into the model's weights.
+
 ## Does anything leave my computer?
 
 With local endpoints, localdive sends screenshots, audio and prompts only to processes on your machine. It has no telemetry and needs no account. Installation and initial model downloads require network access.

@@ -1,0 +1,17 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="640" height="360" viewBox="0 0 640 360">
+  <!-- SPDX-License-Identifier: Apache-2.0 -->
+  <rect width="640" height="360" fill="#f0d8ad"/>
+  <path d="M0 245h640v115H0z" fill="#c38e5d"/>
+  <path d="M44 76h552v174H44z" fill="#fff0d6" stroke="#78543c" stroke-width="8"/>
+  <path d="M44 78h552l-36 60H80z" fill="#c95e4b"/>
+  <path d="M80 138h480v112H80z" fill="#a26f4c"/>
+  <path d="M98 154h444v78H98z" fill="#e9bd7a"/>
+  <circle cx="156" cy="185" r="37" fill="#d54f3f"/>
+  <circle cx="246" cy="193" r="35" fill="#e6a23d"/>
+  <circle cx="322" cy="183" r="37" fill="#70904d"/>
+  <circle cx="505" cy="187" r="39" fill="#d54f3f"/>
+  <path d="M144 145q12-22 26-10" fill="none" stroke="#517045" stroke-width="8"/>
+  <path d="M311 143q11-24 27-9" fill="none" stroke="#517045" stroke-width="8"/>
+  <rect x="368" y="211" width="178" height="66" rx="12" fill="#fff9e8" stroke="#76533c" stroke-width="4"/>
+  <text x="457" y="255" text-anchor="middle" fill="#3f5b39" font-family="sans-serif" font-size="36" font-weight="700">FRESH</text>
+</svg>

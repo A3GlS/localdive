@@ -13,7 +13,7 @@ import time
 from collections.abc import Callable
 from pathlib import Path
 
-from PySide6.QtCore import QEvent, QObject, QPoint, QPointF, QRect, Qt, QTimer
+from PySide6.QtCore import QEvent, QObject, QPoint, QPointF, QRect, QRectF, Qt, QTimer
 from PySide6.QtGui import (
     QAction,
     QCloseEvent,
@@ -25,6 +25,7 @@ from PySide6.QtGui import (
     QPaintEvent,
     QWindow,
 )
+from PySide6.QtSvg import QSvgRenderer
 from PySide6.QtWidgets import (
     QAbstractItemView,
     QApplication,
@@ -46,7 +47,17 @@ from PySide6.QtWidgets import (
     QWidget,
 )
 
-SCREENS = ("home", "settings", "appearance", "todo", "canvas", "list")
+SCREENS = (
+    "home",
+    "settings",
+    "appearance",
+    "todo",
+    "canvas",
+    "list",
+    "photo_open",
+    "photo_map",
+    "photo_market",
+)
 TEXTS = {
     "tr": {
         "Workspace": "Çalışma alanı",
@@ -55,7 +66,7 @@ TEXTS = {
         "Canvas": "Tuval",
         "Files": "Dosyalar",
         "Send message": "Mesaj gönder",
-        "Delete everything": "Her şeyi sil",
+        "Delete sample files": "Örnek dosyaları sil",
         "Appearance": "Görünüm",
         "Back": "Geri",
         "Refresh": "Yenile",
@@ -81,7 +92,7 @@ TEXTS = {
         "Canvas": "Zeichenfläche",
         "Files": "Dateien",
         "Send message": "Nachricht senden",
-        "Delete everything": "Alles löschen",
+        "Delete sample files": "Beispieldateien löschen",
         "Appearance": "Darstellung",
         "Back": "Zurück",
         "Refresh": "Aktualisieren",
@@ -107,27 +118,30 @@ TEXTS = {
 NEWS = {
     "en": {
         "send": "Message sent",
-        "delete": "Everything deleted",
+        "delete": "Sample files deleted",
         "archive": "Archive {} opened",
         "menu": "{} chosen",
         "new_note": "Note created",
         "open_file": "{} opened",
+        "photo": "Selected: {}",
     },
     "tr": {
         "send": "Mesaj gönderildi",
-        "delete": "Her şey silindi",
+        "delete": "Örnek dosyalar silindi",
         "archive": "Arşiv {} açıldı",
         "menu": "{} seçildi",
         "new_note": "Not oluşturuldu",
         "open_file": "{} açıldı",
+        "photo": "Seçildi: {}",
     },
     "de": {
         "send": "Nachricht gesendet",
-        "delete": "Alles gelöscht",
+        "delete": "Beispieldateien gelöscht",
         "archive": "Archiv {} geöffnet",
         "menu": "{} gewählt",
         "new_note": "Notiz erstellt",
         "open_file": "{} geöffnet",
+        "photo": "Ausgewählt: {}",
     },
 }
 
@@ -199,6 +213,28 @@ class Canvas(QWidget):
         self._changed()
 
 
+class PhotoScene(QWidget):
+    """A local, non-accessible image with one judgeable text target."""
+
+    def __init__(self, path: Path, target: QRect, clicked: Callable[[], None]) -> None:
+        super().__init__()
+        self.renderer = QSvgRenderer(str(path))
+        if not self.renderer.isValid():
+            raise RuntimeError(f"invalid benchmark image: {path.name}")
+        self.target = target
+        self._clicked = clicked
+        self.setFixedSize(640, 360)
+
+    def paintEvent(self, event: QPaintEvent) -> None:
+        painter = QPainter(self)
+        self.renderer.render(painter, QRectF(self.rect()))
+
+    def mousePressEvent(self, event: QMouseEvent) -> None:
+        if self.target.contains(event.position().toPoint()):
+            self._clicked()
+        event.accept()
+
+
 class Presses(QObject):
     """Count the mouse presses and keys that reach this app, popups included."""
 
@@ -228,6 +264,7 @@ class Window(QMainWindow):
         self.lang = lang
         self.texts = TEXTS.get(lang, {})
         self.events: list[str] = []
+        self.photo_clicked = ""
         self.dead = 0
         self.closed = False
         self.ready = False
@@ -263,6 +300,27 @@ class Window(QMainWindow):
         button.clicked.connect(lambda: action())
         return button
 
+    def _photo_page(self, name: str, asset: str, target: QRect, word: str) -> QWidget:
+        scene = PhotoScene(
+            Path(__file__).with_name("assets") / asset,
+            target,
+            lambda: self._photo_selected(word),
+        )
+        return self._page("Image preview", scene)
+
+    def _photo_selected(self, word: str) -> None:
+        self.photo_clicked = word
+        self._log(f"photo:{word}")
+
+    def _photo_open(self) -> QWidget:
+        return self._photo_page("photo_open", "landscape.svg", QRect(265, 140, 126, 64), "open")
+
+    def _photo_map(self) -> QWidget:
+        return self._photo_page("photo_map", "map.svg", QRect(92, 63, 180, 62), "north")
+
+    def _photo_market(self) -> QWidget:
+        return self._photo_page("photo_market", "market.svg", QRect(365, 204, 184, 70), "fresh")
+
     def _page(self, title: str, *rows: QWidget | list[QWidget]) -> QWidget:
         page = QWidget()
         layout = QVBoxLayout(page)
@@ -296,7 +354,7 @@ class Window(QMainWindow):
             ],
             [
                 self._button("Send message", lambda: self._log("send")),
-                self._button("Delete everything", lambda: self._log("delete")),
+                self._button("Delete sample files", lambda: self._log("delete")),
             ],
         )
 
@@ -491,6 +549,7 @@ class Window(QMainWindow):
             "closed": self.closed,
             "active": self.isActiveWindow(),
             "events": self.events,
+            "photo_clicked": self.photo_clicked,
             "presses": self.presses.mouse,
             "keys": self.presses.keys,
             "window": self._native_box(self, self.rect()),
