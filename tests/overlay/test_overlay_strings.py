@@ -37,7 +37,9 @@ def test_every_overlay_locale_has_every_string() -> None:
 def test_mic_label_matches_the_locale_then_its_language_then_english() -> None:
     assert strings.mic_label("pt-BR") == "Microfone"
     assert strings.mic_label("de_AT") == "Mikrofon"
-    assert strings.mic_label("pt") == "Mic"
+    assert strings.mic_label("pt") == "Microfone"
+    assert strings.mic_label("zh") == strings.MIC_LABELS["zh-CN"]
+    assert strings.mic_label("zh") != "Mic"
 
 
 @pytest.mark.parametrize(
@@ -49,6 +51,9 @@ def test_mic_label_matches_the_locale_then_its_language_then_english() -> None:
         ("de_AT", "de"),
         ("ar_SA", "ar"),
         ("fr_CA", "fr"),
+        ("pt", "pt-BR"),
+        ("zh", "zh-CN"),
+        ("PT", "pt-BR"),
         ("pt_PT", "en"),
         ("zh_TW", "en"),
         ("nl_NL", "en"),

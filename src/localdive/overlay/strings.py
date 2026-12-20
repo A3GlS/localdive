@@ -865,12 +865,20 @@ STRING_KEYS = frozenset(UI_STRINGS[DEFAULT_LOCALE])
 MIC_LABELS = {locale: values["mic"] for locale, values in UI_STRINGS.items()}
 
 
+# Bare language codes (as set by the `language` config key) for languages the
+# overlay ships only in one regional variant. Only the bare code maps here:
+# other regions such as pt_PT or zh_TW keep falling back to English.
+_BARE_LANGUAGE_LOCALES = {"pt": "pt-BR", "zh": "zh-CN"}
+
+
 def resolve_locale(locale: str) -> str:
     """Map an OS locale name to one of the overlay's shipped locales."""
     normalized = str(locale).split(".", 1)[0].split("@", 1)[0].replace("_", "-")
     exact = {code.casefold(): code for code in SUPPORTED_LOCALES}
     if normalized.casefold() in exact:
         return exact[normalized.casefold()]
+    if normalized.casefold() in _BARE_LANGUAGE_LOCALES:
+        return _BARE_LANGUAGE_LOCALES[normalized.casefold()]
     language = normalized.split("-", 1)[0].casefold()
     return exact.get(language, DEFAULT_LOCALE)
 
