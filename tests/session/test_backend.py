@@ -254,3 +254,11 @@ def test_without_a_language_model_it_says_what_is_possible(runtime: FakeRuntime)
 def test_long_turns_are_clipped() -> None:
     text = context_text([{"request": "a" * 900, "response": "b", "route": "act"}])
     assert text == f"User: {'a' * 397}...\nlocaldive: b"
+
+
+def test_a_new_request_clears_a_previous_stop(runtime: FakeRuntime) -> None:
+    runtime.stop.stop()
+    assert runtime.stop.stopped
+    backend = LocalBackend(runtime)
+    backend.reset_stop()
+    assert not runtime.stop.stopped

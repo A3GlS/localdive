@@ -532,6 +532,9 @@ class DuplexSession:
         if self._active is None and self._waiting and not self._closing.is_set():
             self._active = self._waiting.popleft()
             self._active.turns = tuple(self._turns)
+            reset_stop = getattr(self.backend, "reset_stop", None)
+            if reset_stop is not None:
+                reset_stop()
             self._in_background(self._work, self._active)
         self._publish_state()
 

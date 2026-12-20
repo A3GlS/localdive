@@ -45,6 +45,9 @@ class LocalBackend:
                 vars(error)["values"] = {"model": model.model, "url": model.base_url}
                 raise
 
+    def reset_stop(self) -> None:
+        self.runtime.stop.reset()
+
     def route(self, text: str, turns: Sequence[Turn]) -> str:
         from localdive import api
 
