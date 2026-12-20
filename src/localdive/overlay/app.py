@@ -643,6 +643,11 @@ class OverlayApp(QObject):
                 self._wake()
             else:
                 self._schedule_idle()
+        elif event_type == "notice":
+            message = str(data.get("message", ""))
+            if message:
+                self._wake()
+                self.pill.set_notice(message)
         elif event_type == "input_audio.level":
             self.pill.set_audio_level(float(data.get("rms", 0.0)))
         elif event_type == "shortcuts":

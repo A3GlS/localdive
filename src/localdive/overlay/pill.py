@@ -984,16 +984,22 @@ class Pill(QWidget):
         self._mic.set_level(rms)
         self._orb.set_level(rms)
 
-    def set_transcript(self, text: str, *, final: bool) -> None:
+    def _set_bar_text(self, text: str, *, partial: bool) -> None:
         if text:
             self.expand_from_orb()
         self._transcript.setText(text)
         self._transcript.setToolTip(text)
-        self._transcript.setProperty("partial", not final)
+        self._transcript.setProperty("partial", partial)
         self._transcript.style().unpolish(self._transcript)
         self._transcript.style().polish(self._transcript)
+    def set_transcript(self, text: str, *, final: bool) -> None:
+        self._set_bar_text(text, partial=not final)
         if final:
             self._last_request = text
+
+    def set_notice(self, text: str) -> None:
+        """Show a session notice without replacing the request attached to a running task."""
+        self._set_bar_text(text, partial=False)
 
     def begin_response(self, response_id: str, route: str) -> None:
         self.expand_from_orb()

@@ -87,6 +87,64 @@ def make_app(backdrop) -> tuple[OverlayApp, FakeSession]:
     return app, session
 
 
+def test_notices_replace_the_bar_message_and_leave_text_input_usable(qapp, backdrop, pump) -> None:
+    app, session = make_app(backdrop)
+    try:
+        session.emit("notice", message="Microphone lost. Reconnect it.")
+        wait_for(
+            lambda: app.pill._transcript.text() == "Microphone lost. Reconnect it.",
+            pump,
+            "microphone notice did not reach the bar",
+        )
+        session.emit("notice", message="The speaker is unavailable.")
+        wait_for(
+            lambda: app.pill._transcript.text() == "The speaker is unavailable.",
+            pump,
+            "the second notice did not replace the first",
+        )
+        assert app.pill._last_request == ""
+        session.emit("input_text", text="Open the editor")
+        wait_for(
+            lambda: app.pill._transcript.text() == "Open the editor",
+            pump,
+            "text input did not replace the notice",
+        )
+        assert app.pill._last_request == "Open the editor"
+    finally:
+        app.close()
+
+
+def test_a_notice_preserves_the_running_reply_and_action_chips(qapp, backdrop, pump) -> None:
+    app, session = make_app(backdrop)
+    try:
+        session.emit("input_text", text="Click Send")
+        session.emit("response.created", response_id="notice-r1", route="act")
+        session.emit("response.text.delta", response_id="notice-r1", delta="Finding Send.")
+        session.emit(
+            "computer.commands",
+            response_id="notice-r1",
+            commands=[{"id": "notice-c1", "kind": "click", "label": "Click Send"}],
+        )
+        wait_for(
+            lambda: "notice-c1" in app.pill.reply.action_chips,
+            pump,
+            "the running action was not displayed",
+        )
+        chip = app.pill.reply.action_chips["notice-c1"]
+        session.emit("notice", message="Microphone lost. You can still type.")
+        wait_for(
+            lambda: app.pill._transcript.text() == "Microphone lost. You can still type.",
+            pump,
+            "the notice was not displayed during the task",
+        )
+        assert app.pill.reply.current_text == "Finding Send."
+        assert app.pill.reply.action_chips["notice-c1"] is chip
+        assert app.pill._last_request == "Click Send"
+        assert app.pill.state == "acting"
+    finally:
+        app.close()
+
+
 def test_scripted_events_drive_every_overlay_surface(qapp, backdrop, pump) -> None:
     theme.set_reduced_motion(True)
     app, session = make_app(backdrop)
