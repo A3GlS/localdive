@@ -336,6 +336,50 @@ def test_mcp_run_task_max_steps_defaults_to_config_and_explicit_value_wins(
     assert calls == [7, 3]
 
 
+def test_mcp_run_task_passes_max_seconds_only_when_given(monkeypatch: Any, tmp_path: Path) -> None:
+    budgets: list[dict[str, Any]] = []
+
+    def fake_run_task(goal: str, mode: str, max_steps: int, **budget: Any) -> dict[str, Any]:
+        budgets.append(budget)
+        return {"ok": True, "summary": "Done"}
+
+    monkeypatch.setattr(api, "run_task", fake_run_task)
+    monkeypatch.setattr(api, "_runtime", api._runtime)
+    letter_runtime(tmp_path)
+    server = create_server()
+
+    async def scenario() -> None:
+        async with Client(server) as session:
+            tools = await session.list_tools()
+            run_task = next(tool for tool in tools.tools if tool.name == "run_task")
+            schema = run_task.input_schema["properties"]["max_seconds"]
+            number = next(
+                option for option in schema.get("anyOf", [schema]) if option["type"] == "number"
+            )
+            assert number["minimum"] == 0
+            assert "configured max_seconds" in schema["description"]
+
+            for arguments in (
+                {},
+                {"max_seconds": 30},
+                {"max_seconds": 0},
+                {"max_seconds": 30, "app": "Notes"},
+            ):
+                result = await session.call_tool("run_task", {"goal": "Wait", **arguments})
+                assert structured(result)["ok"]
+            refused = await session.call_tool("run_task", {"goal": "Wait", "max_seconds": -1})
+            assert refused.is_error
+
+    asyncio.run(scenario())
+    # Without the argument the configured max_seconds applies inside api.run_task.
+    assert budgets == [
+        {},
+        {"max_seconds": 30},
+        {"max_seconds": 0},
+        {"app": "Notes", "max_seconds": 30},
+    ]
+
+
 def test_mcp_run_task_confirmation_accept_decline_and_unavailable_default_mode(
     monkeypatch: Any,
 ) -> None:

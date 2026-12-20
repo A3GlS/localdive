@@ -8,7 +8,7 @@ Do mode captures the screen and reads the OS accessibility tree. UI Automation s
 
 At or above `act_min_confidence`, localdive applies the safety policy and performs the chosen action. Below that threshold, it asks you before acting. Accessible element boxes supply target coordinates. Deixis locates a target from the screenshot when the accessibility tree has nothing usable. After an action, localdive checks for a screen change before the next decision.
 
-A language model writes answers, unquoted text to type and spoken status lines. It does not choose actions in the default decision loop. The loop stops on `done`, `fail`, the step limit, a stop event or three consecutive failures.
+A language model writes answers, unquoted text to type and spoken status lines. It does not choose actions in the default decision loop. The loop stops on `done`, `fail`, the step limit, the time limit set by `max_seconds`, a stop event or three consecutive failures.
 
 ```sh
 localdive do "Open https://github.com/EschatiaLabs/localdive in my browser"

@@ -486,10 +486,12 @@ def run_task(
     max_steps: int = 25,
     context: str = "",
     app: str | None = None,
+    max_seconds: float | None = None,
 ) -> dict[str, Any]:
     """Finish a whole request. context is the conversation so far, kept apart from the request.
 
-    app keeps every step inside the windows of that app.
+    app keeps every step inside the windows of that app. max_seconds defaults to the
+    configured max_seconds, where 0 means no time limit.
     """
     try:
         runtime = _get_runtime()
@@ -501,6 +503,8 @@ def run_task(
         _watch_takeover(runtime, mode),
     ):
         try:
+            if max_seconds is None:
+                max_seconds = float(runtime.config.get("max_seconds") or 0)
             windows = scoped(runtime.windows, app)
             if isinstance(windows, ScopedWindows):
                 # Before any model starts: an app without a window ends the task at once.
@@ -509,7 +513,7 @@ def run_task(
             result = (
                 carry_out(commands, _executor(windows), show=mode == "show")
                 if commands
-                else _loop(runtime, mode, windows).run(goal, mode, max_steps, context)
+                else _loop(runtime, mode, windows).run(goal, mode, max_steps, context, max_seconds)
             )
         except Exception as exc:
             # The loops report how they end. This one could not start.

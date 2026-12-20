@@ -16,6 +16,7 @@ from localdive.agent.result import (
     ConfirmationUnavailable,
     declined,
     failure,
+    time_limit,
 )
 from localdive.agent.scope import ScopedWindows
 from localdive.agent.tools import normalize_mode, tool_names, tool_schemas
@@ -177,13 +178,22 @@ class AgentLoop:
         self._shot: Shot | None = None
 
     def run(
-        self, goal: str, mode: str = "do", max_steps: int = 25, context: str = ""
+        self,
+        goal: str,
+        mode: str = "do",
+        max_steps: int = 25,
+        context: str = "",
+        max_seconds: float = 0,
     ) -> AgentResult:
+        """max_seconds stops the task before a step that would start later. 0: no time limit."""
         normalized = normalize_mode(mode)
         if not goal.strip():
             raise ValueError("A goal is required")
         if max_steps < 1:
             raise ValueError("max_steps must be positive")
+        if max_seconds < 0:
+            raise ValueError("max_seconds must not be negative")
+        deadline = time.monotonic() + max_seconds if max_seconds > 0 else None
         self.stop.reset()
         self._history = []
         self._grounding_notes = []
@@ -203,6 +213,8 @@ class AgentLoop:
         for step in range(1, max_steps + 1):
             try:
                 self.stop.wait()
+                if deadline is not None and time.monotonic() >= deadline:
+                    return self._end(time_limit(step - 1, max_seconds))
                 self.bus.emit("status", status="Thinking")
                 self.bus.emit("step", step=step, max_steps=max_steps)
                 if self.overlay is not None:

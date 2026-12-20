@@ -8,7 +8,7 @@ from typing import Any
 import pytest
 from PIL import Image
 
-from fake_desktop import Desktop, Pane
+from fake_desktop import Clock, Desktop, Pane
 from localdive.agent.executor import StepResult
 from localdive.agent.loop import AgentLoop, parse_json_calls
 from localdive.agent.scope import ScopedWindows
@@ -605,3 +605,24 @@ def test_a_scoped_llm_task_without_a_window_of_the_app_never_asks_the_model() ->
     assert "Calculator" in result.summary
     assert brain.calls == []
     assert desktop.events == []
+
+
+def test_time_budget_stops_the_language_model_loop(monkeypatch: pytest.MonkeyPatch) -> None:
+    clock = Clock(monkeypatch)
+
+    class SlowBrain(FakeBrain):
+        def step(self, messages: list[dict], tools: list[dict]) -> BrainReply:
+            clock.sleep(4)
+            return super().step(messages, tools)
+
+    brain = SlowBrain([native("click", {"target": name}) for name in "ABCDEF"])
+    loop, actuator, _ = make_loop(brain)
+
+    result = loop.run("Click every button", max_seconds=10)
+
+    # Steps start at 0, 4 and 8 seconds. The fourth would start at 12.
+    assert len(brain.calls) == 3
+    assert [event[0] for event in actuator.events].count("click") == 3
+    assert (result.ok, result.code, result.steps) == (False, "limit", 3)
+    assert result.summary == "Reached the 10-second limit"
+    assert "max_seconds" in result.fix

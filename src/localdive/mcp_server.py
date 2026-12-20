@@ -192,6 +192,7 @@ def create_server(
         goal: str,
         mode: Literal["do", "show", "auto"] = "do",
         max_steps: int | None = None,
+        max_seconds: float | None = None,
     ) -> ConfirmationOutcome:
         # Confirmations arise mid-task, after Resolve has run, so run_task
         # asks once up front: approving covers the risky and low-confidence
@@ -444,6 +445,14 @@ def create_server(
                 min_length=1,
             ),
         ] = None,
+        max_seconds: Annotated[
+            float | None,
+            Field(
+                description="Start no step after this many seconds. 0 sets no time limit. "
+                "Defaults to the configured max_seconds.",
+                ge=0,
+            ),
+        ] = None,
     ) -> dict[str, Any]:
         """Carry out a whole task on the desktop and check each result.
 
@@ -452,8 +461,10 @@ def create_server(
         if max_steps is None:
             max_steps = int(api._get_runtime().config.get("max_steps", 25))
         scope = {"app": app} if app else {}
+        # Left out when not given, so the configured max_seconds applies.
+        budget = {} if max_seconds is None else {"max_seconds": max_seconds}
         return await use_desktop(
-            ctx, lambda: api.run_task(goal, mode, max_steps, **scope), confirmation
+            ctx, lambda: api.run_task(goal, mode, max_steps, **scope, **budget), confirmation
         )
 
     @server.tool(annotations=_LOOK)

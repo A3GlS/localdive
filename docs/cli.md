@@ -87,7 +87,7 @@ A failed command prints what happened, why, and what you can do. The exit code t
 | `5` | A question needs your answer and nobody could be asked |
 | `6` | You said no |
 | `7` | A model or the model server did not answer |
-| `8` | The step limit was reached |
+| `8` | The step limit or the time limit (`max_seconds`) was reached |
 | `130` | You stopped it |
 
 localdive keeps the last run, whatever started it: the command line, the bar, an MCP client or Hermes. Print it for a bug report:

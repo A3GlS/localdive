@@ -860,3 +860,82 @@ def test_a_scoped_task_stops_when_its_app_cannot_come_forward() -> None:
     assert (result.ok, result.code) == (False, "needs_user")
     assert "Notes could not be brought to the front" in result.summary
     assert decider.calls == []
+
+
+def switch_that_toggles(clock: Clock, seconds: float) -> tuple[FakeElements, RecordingActuator]:
+    """A switch that changes on every click, and every click takes seconds."""
+    switch = Element(0, "switch", "Dark mode", None, (10, 10, 10, 20), checked=False)
+    source = FakeElements(snapshot_with(switch))
+    actuator = RecordingActuator()
+
+    def clicked() -> None:
+        current = source.current.elements[0]
+        source.current = snapshot_with(
+            Element(0, "switch", "Dark mode", None, switch.box, checked=not current.checked)
+        )
+        clock.sleep(seconds)
+
+    actuator.on_click = clicked
+    return source, actuator
+
+
+def test_time_budget_stops_before_the_first_step_that_would_start_late(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    clock = Clock(monkeypatch)
+    source, actuator = switch_that_toggles(clock, 4)
+    loop, _, _ = make_loop(source, lambda state, criteria: "e0")
+    loop.actuator = actuator
+
+    result = loop.run("Keep switching dark mode", max_seconds=10)
+
+    # Steps start at 0, 4 and 8 seconds. The fourth would start at 12.
+    assert len(actuator.events) == 3
+    assert (result.ok, result.code, result.steps) == (False, "limit", 3)
+    assert result.summary == "Reached the 10-second limit"
+    assert "max_seconds" in result.fix
+
+
+def test_no_time_budget_keeps_the_step_limit(monkeypatch: pytest.MonkeyPatch) -> None:
+    clock = Clock(monkeypatch)
+    source, actuator = switch_that_toggles(clock, 4)
+    loop, _, _ = make_loop(source, lambda state, criteria: "e0")
+    loop.actuator = actuator
+
+    result = loop.run("Keep switching dark mode", max_steps=5, max_seconds=0)
+
+    assert len(actuator.events) == 5
+    assert (result.code, result.summary, result.fix) == ("limit", "Reached the 5-step limit", "")
+
+
+def test_negative_time_budget_is_refused() -> None:
+    button = Element(0, "button", "OK", None, (0, 0, 9, 9))
+    loop, _, _ = make_loop(FakeElements(snapshot_with(button)), [])
+
+    with pytest.raises(ValueError, match="max_seconds"):
+        loop.run("Press OK", max_seconds=-1)
+
+
+@pytest.mark.parametrize("intent", ["act", "answer"])
+def test_time_used_up_by_routing_starts_no_more_model_work(
+    monkeypatch: pytest.MonkeyPatch, intent: str
+) -> None:
+    clock = Clock(monkeypatch)
+    field = Element(0, "textbox", "New task", "", (10, 10, 100, 20), focused=True)
+    brain = FakeBrain(["Buy milk"])
+
+    def slow_router(state: dict[str, object], criteria: dict[str, str]) -> str:
+        clock.sleep(2)  # The routing decision takes longer than the whole budget.
+        return intent
+
+    loop, actuator, decider = make_loop(
+        FakeElements(snapshot_with(field)), slow_router, brain=brain
+    )
+
+    result = loop.run("Add Buy milk as a todo", mode="auto", max_seconds=1)
+
+    assert (result.ok, result.code, result.steps) == (False, "limit", 0)
+    assert "max_seconds" in result.fix
+    assert len(decider.calls) == 1
+    assert brain.calls == []
+    assert actuator.events == []

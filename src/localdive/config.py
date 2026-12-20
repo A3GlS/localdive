@@ -29,6 +29,8 @@ _DEFAULTS: dict[str, Any] = {
     "monitor": 0,
     "max_side": 1280,
     "max_steps": 25,
+    # Seconds a task may run before no further step starts. 0: no time limit.
+    "max_seconds": 0,
     "planner": "decision",
     "act_min_confidence": 0.6,
     "cursor_speed": 0.2,

@@ -44,6 +44,17 @@ def declined(steps: int, reason: str = "") -> AgentResult:
     return AgentResult(False, summary, steps, reason, "declined")
 
 
+def time_limit(steps: int, seconds: float) -> AgentResult:
+    """A task that ran out of its max_seconds. steps counts the steps it finished."""
+    return AgentResult(
+        False,
+        f"Reached the {seconds:g}-second limit",
+        steps,
+        code="limit",
+        fix="Split the task into smaller commands, or raise max_seconds.",
+    )
+
+
 def failure(error: Exception, steps: int = 0) -> AgentResult:
     text = str(error) or type(error).__name__
     if isinstance(error, StoppedError):

@@ -11,7 +11,7 @@ from PIL import Image
 from fake_desktop import Clock, Control, Desktop, Pane
 from localdive import api
 from localdive.a11y.types import Snapshot
-from localdive.agent.result import ConfirmationUnavailable
+from localdive.agent.result import AgentResult, ConfirmationUnavailable
 from localdive.decide.types import Decision, FieldResult
 from localdive.grounding.grounder import MAX_SIDE
 from localdive.interfaces import BrainReply, ModelError, Point, Shot
@@ -350,6 +350,28 @@ def test_run_task_and_status(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) ->
     assert current["ok"]
     assert current["voice"]
     assert (tmp_path / "actions.jsonl").exists()
+
+
+def test_run_task_reads_max_seconds_from_the_configuration(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    desktop_runtime(tmp_path, monkeypatch, max_seconds=45)
+    budgets: list[float] = []
+
+    class Loop:
+        def run(
+            self, goal: str, mode: str, max_steps: int, context: str, max_seconds: float
+        ) -> AgentResult:
+            budgets.append(max_seconds)
+            return AgentResult(True, "Done", 1)
+
+    monkeypatch.setattr(api, "_loop", lambda runtime, mode, windows=None: Loop())
+
+    api.run_task("Get the letter ready")
+    api.run_task("Get the letter ready", max_seconds=5)
+    api.run_task("Get the letter ready", max_seconds=0)
+
+    assert budgets == [45, 5, 0]
 
 
 class FakeDecider:
