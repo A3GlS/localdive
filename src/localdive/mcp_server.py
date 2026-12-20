@@ -435,6 +435,15 @@ def create_server(
                 le=200,
             ),
         ] = None,
+        app: Annotated[
+            str | None,
+            Field(
+                description="Keep every step in the windows of this app, as localdive names it "
+                "(the window owner on macOS, the file description on Windows, the window class "
+                'on Linux): "TextEdit". Leave out to work in whichever window is in front.',
+                min_length=1,
+            ),
+        ] = None,
     ) -> dict[str, Any]:
         """Carry out a whole task on the desktop and check each result.
 
@@ -442,7 +451,10 @@ def create_server(
         """
         if max_steps is None:
             max_steps = int(api._get_runtime().config.get("max_steps", 25))
-        return await use_desktop(ctx, lambda: api.run_task(goal, mode, max_steps), confirmation)
+        scope = {"app": app} if app else {}
+        return await use_desktop(
+            ctx, lambda: api.run_task(goal, mode, max_steps, **scope), confirmation
+        )
 
     @server.tool(annotations=_LOOK)
     async def status() -> dict[str, Any]:

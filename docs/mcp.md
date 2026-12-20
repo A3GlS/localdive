@@ -44,7 +44,7 @@ localdive doctor
 | `point` | `target`, `note=""` | Draw a pointer without clicking |
 | `say` | `text` | Speak through the attached local voice |
 | `listen` | `seconds=8` | Record and transcribe the microphone |
-| `run_task` | `goal`, `mode="do"`, `max_steps` (defaults to configured `max_steps`) | Run the decision loop; modes are `do`, `show` and `auto` |
+| `run_task` | `goal`, `mode="do"`, `max_steps` (defaults to configured `max_steps`), `app` (optional) | Run the decision loop; modes are `do`, `show` and `auto`. With `app`, every step stays in the windows of that app |
 | `status` | None | `ok` (bool), `version` (str), `profile` (str or null), `stopped` (bool), `overlay` (bool), `voice` (bool) |
 
 Give `click` either a target or both coordinates. Use `mode="show"` to remove input actions from the decision options. Use `mode="auto"` to make one routing decision among `act`, `show`, `answer` and `ask` before localdive follows that route.

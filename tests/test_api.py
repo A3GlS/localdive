@@ -884,3 +884,33 @@ def test_the_default_action_log_is_kept_in_the_folder_of_the_test(tmp_path: Path
     expected = tmp_path / "home" / "data" / "localdive" / "actions.jsonl"
 
     assert api._log_path(api.Runtime({}, screen=FakeScreen(), windows=NO_WINDOWS)) == expected
+
+
+def test_a_task_scoped_to_an_app_works_in_it_while_another_app_is_in_front(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setattr("localdive.report.log_path", lambda: tmp_path / "last-run.log")
+    desk = desktop_runtime(tmp_path, monkeypatch)
+    desk.add(Pane(2, "Start Page", app="Browser"))
+
+    result = api.run_task("Click OK", app="Editor")
+
+    assert result["ok"], result
+    assert ("activate", "Letter") in desk.events
+    assert desk.input() == [("left", "OK")]
+    assert "scope: Editor" in (tmp_path / "last-run.log").read_text()
+
+
+def test_a_task_scoped_to_an_app_without_a_window_does_nothing_and_names_it(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setattr("localdive.report.log_path", lambda: tmp_path / "last-run.log")
+    desk = desktop_runtime(tmp_path, monkeypatch)
+
+    for goal in ("Click OK", "Get the letter ready"):
+        result = api.run_task(goal, app="Calculator")
+
+        assert (result["ok"], result["code"], result["steps"]) == (False, "not_found", 0)
+        assert "Calculator" in result["summary"]
+        assert "Apps with a window now: Editor." in result["fix"]
+    assert desk.events == []

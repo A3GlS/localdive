@@ -419,6 +419,33 @@ def test_mcp_low_confidence_without_elicitation_lists_options(tmp_path: Path) ->
     assert actuator.clicks == []
 
 
+def test_mcp_run_task_passes_the_app_scope(monkeypatch: Any) -> None:
+    calls: list[dict[str, Any]] = []
+
+    def fake_run_task(goal: str, mode: str, max_steps: int, **scope: Any) -> dict[str, Any]:
+        calls.append(scope)
+        return {"ok": True, "summary": "Done"}
+
+    monkeypatch.setattr(api, "run_task", fake_run_task)
+
+    async def respond(context: Any, params: Any) -> ElicitResult:
+        return ElicitResult(action="accept", content={"approved": True})
+
+    async def scenario() -> None:
+        async with Client(create_server(), elicitation_callback=respond) as session:
+            tools = await session.list_tools()
+            run_task = next(tool for tool in tools.tools if tool.name == "run_task")
+            assert "TextEdit" in run_task.input_schema["properties"]["app"]["description"]
+            task = {"goal": "Save the note", "max_steps": 5}
+            await session.call_tool("run_task", {**task, "app": "TextEdit"})
+            await session.call_tool("run_task", task)
+            empty = await session.call_tool("run_task", {**task, "app": ""})
+            assert empty.is_error
+
+    asyncio.run(scenario())
+    assert calls == [{"app": "TextEdit"}, {}]
+
+
 def test_every_tool_and_argument_is_described() -> None:
     for tool in asyncio.run(create_server().list_tools()):
         assert tool.description, tool.name

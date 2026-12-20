@@ -559,6 +559,11 @@ def _terminal_confirm(prompt: str) -> bool:
 _MAX_STEPS = typer.Option(
     None, "--max-steps", min=1, max=200, help="Override the configured step limit for this task."
 )
+_APP = typer.Option(
+    None,
+    "--app",
+    help='Keep the task in the windows of this app, as localdive names it: "TextEdit".',
+)
 _VERBOSE = typer.Option(
     False,
     "--verbose",
@@ -575,6 +580,7 @@ def _run_task(
     max_steps: int | None,
     verbose: bool,
     linger: bool,
+    app: str | None = None,
 ) -> bool:
     """Run one request with live output. Returns whether a pointer could be drawn."""
     api.configure(config)
@@ -589,7 +595,9 @@ def _run_task(
         with _stop_on_interrupt(), api._with_task_confirmer(_terminal_confirm):
             if max_steps is None:
                 max_steps = int(config.get("max_steps", 25))
-            result = api.run_task(request, mode=mode, max_steps=max_steps)
+            # Only a scoped task names its app, so a plain task keeps the old call.
+            scope = {"app": app} if app else {}
+            result = api.run_task(request, mode=mode, max_steps=max_steps, **scope)
         _exit_with_error(result)
         summary = str(result.get("summary") or "Done")
         if summary not in said:
@@ -599,6 +607,12 @@ def _run_task(
         if temporary is not None:
             _detach_temporary_overlay(runtime, temporary, linger=linger and finished)
     return had_overlay or (temporary is not None and not temporary.failed)
+
+
+def _app_name(app: str | None) -> str | None:
+    if app is not None and not app.strip():
+        raise typer.BadParameter("app cannot be empty", param_hint="--app")
+    return app.strip() if app else None
 
 
 def _task_config(
@@ -624,6 +638,7 @@ def do(
     planner: str | None = typer.Option(None, "--planner", help="Planner: decision or llm."),
     decider: str | None = typer.Option(None, "--decider", help="Catalog name or raw Ollama tag."),
     max_steps: int | None = _MAX_STEPS,
+    app: str | None = _APP,
     verbose: bool = _VERBOSE,
 ) -> None:
     """Carry out a task or guide you with live step logs."""
@@ -633,7 +648,13 @@ def do(
             raise typer.BadParameter("planner must be decision or llm")
         config["planner"] = planner
     drawn = _run_task(
-        task, "show" if show else "do", config, max_steps=max_steps, verbose=verbose, linger=show
+        task,
+        "show" if show else "do",
+        config,
+        max_steps=max_steps,
+        verbose=verbose,
+        linger=show,
+        app=_app_name(app),
     )
     if show and not drawn:
         typer.echo(HEADLESS_POINTER_HINT)
@@ -647,11 +668,20 @@ def run(
     profile: str | None = typer.Option(None, "--profile", help="Use this model profile once."),
     decider: str | None = typer.Option(None, "--decider", help="Catalog name or raw Ollama tag."),
     max_steps: int | None = _MAX_STEPS,
+    app: str | None = _APP,
     verbose: bool = _VERBOSE,
 ) -> None:
     """Route a request to act, show, answer, or ask."""
     config = _task_config(profile, decider, dry_run, yolo)
-    _run_task(request, "auto", config, max_steps=max_steps, verbose=verbose, linger=True)
+    _run_task(
+        request,
+        "auto",
+        config,
+        max_steps=max_steps,
+        verbose=verbose,
+        linger=True,
+        app=_app_name(app),
+    )
 
 
 @app.command()

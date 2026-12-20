@@ -223,7 +223,7 @@ def log_path() -> Path:
 class RunLog:
     """Keep the last run in a file for bug reports. Text that was typed is left out."""
 
-    def __init__(self, path: Path, goal: str, config: dict[str, Any]) -> None:
+    def __init__(self, path: Path, goal: str, config: dict[str, Any], *, scope: str = "") -> None:
         self.path = path
         self._started = time.monotonic()
         self._secrets: list[str] = configured_secrets(config)
@@ -239,7 +239,10 @@ class RunLog:
                 self.write(f"{role}: {settings.get('model')} on {settings.get('runtime')}")
             elif settings:
                 self.write(f"{role}: {settings}")
-        self.write(f"planner: {config.get('planner')}, profile: {config.get('profile')}")
+        setup = f"planner: {config.get('planner')}, profile: {config.get('profile')}"
+        if scope:
+            setup += f", scope: {scope}"
+        self.write(setup)
         self.write(f"Request: {goal}")
 
     def _hide(self, *texts: str) -> None:
@@ -270,10 +273,15 @@ class RunLog:
 
 
 @contextmanager
-def logged_run(bus: EventBus, request: str, config: dict[str, Any]) -> Iterator[None]:
-    """Log everything the bus reports inside the block as the last run."""
+def logged_run(
+    bus: EventBus, request: str, config: dict[str, Any], *, scope: str = ""
+) -> Iterator[None]:
+    """Log everything the bus reports inside the block as the last run.
+
+    scope names the app a task is kept in.
+    """
     try:
-        end = RunLog(log_path(), request, config).attach(bus)
+        end = RunLog(log_path(), request, config, scope=scope).attach(bus)
     except OSError:
         # A read-only home must not stop the task.
         yield

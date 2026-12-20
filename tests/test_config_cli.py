@@ -357,6 +357,32 @@ def test_task_rejects_out_of_range_step_limit(
     assert "--max-steps" in unstyle(result.output)
 
 
+@pytest.mark.parametrize("command", ["do", "run"])
+def test_task_app_scope(command: str, monkeypatch: pytest.MonkeyPatch) -> None:
+    runtime = SimpleNamespace(bus=EventBus(), overlay=None)
+    apps: list[str | None] = []
+
+    def run_task(goal: str, mode: str, max_steps: int, app: str | None = None) -> dict[str, Any]:
+        apps.append(app)
+        return {"ok": True, "summary": "Finished"}
+
+    monkeypatch.setattr(cli, "load_config", lambda: {})
+    monkeypatch.setattr(api, "configure", lambda config: None)
+    monkeypatch.setattr(api, "_get_runtime", lambda: runtime)
+    monkeypatch.setattr(cli, "_attach_temporary_overlay", lambda current: None)
+    monkeypatch.setattr(api, "run_task", run_task)
+
+    plain = CliRunner().invoke(cli.app, [command, "Click Save"])
+    scoped = CliRunner().invoke(cli.app, [command, "Click Save", "--app", " TextEdit "])
+    empty = CliRunner().invoke(cli.app, [command, "Click Save", "--app", " "])
+    help_text = unstyle(CliRunner().invoke(cli.app, [command, "--help"]).output)
+
+    assert (plain.exit_code, scoped.exit_code) == (0, 0)
+    assert apps == [None, "TextEdit"]
+    assert empty.exit_code == 2 and "--app" in unstyle(empty.output)
+    assert "--app" in help_text
+
+
 def test_no_command_runs_up(monkeypatch: pytest.MonkeyPatch) -> None:
     called: list[bool] = []
     monkeypatch.setattr(cli, "up", lambda: called.append(True))

@@ -18,6 +18,7 @@ from localdive.agent.executor import Executor, StepResult
 from localdive.agent.instant import carry_out
 from localdive.agent.loop import AgentLoop
 from localdive.agent.result import AgentResult, ConfirmationUnavailable, failure
+from localdive.agent.scope import ScopedWindows, scoped
 from localdive.config import load_config, resolve_model
 from localdive.decide.types import Decider
 from localdive.events import EventBus
@@ -260,12 +261,12 @@ def _log_path(runtime: Runtime) -> Path:
     return Path(str(runtime.config.get("action_log") or default))
 
 
-def _executor() -> Executor:
+def _executor(windows: WindowSource | None = None) -> Executor:
     runtime = _get_runtime()
     return Executor(
         runtime.screen,
         runtime.get_elements(),
-        runtime.windows,
+        windows or runtime.windows,
         runtime.get_grounder(),
         runtime.get_actuator,
         ask=_ask,
@@ -479,19 +480,36 @@ def _watch_takeover(runtime: Runtime, mode: str) -> AbstractContextManager[Any]:
     return TakeoverWatcher(runtime.stop, position, actuator=actuator, bus=runtime.bus)
 
 
-def run_task(goal: str, mode: str = "do", max_steps: int = 25, context: str = "") -> dict[str, Any]:
-    """Finish a whole request. context is the conversation so far, kept apart from the request."""
+def run_task(
+    goal: str,
+    mode: str = "do",
+    max_steps: int = 25,
+    context: str = "",
+    app: str | None = None,
+) -> dict[str, Any]:
+    """Finish a whole request. context is the conversation so far, kept apart from the request.
+
+    app keeps every step inside the windows of that app.
+    """
     try:
         runtime = _get_runtime()
     except Exception as exc:
         return _failed(exc)
-    with logged_run(runtime.bus, goal, runtime.config), _watch_takeover(runtime, mode):
+    app = (app or "").strip()
+    with (
+        logged_run(runtime.bus, goal, runtime.config, scope=app),
+        _watch_takeover(runtime, mode),
+    ):
         try:
+            windows = scoped(runtime.windows, app)
+            if isinstance(windows, ScopedWindows):
+                # Before any model starts: an app without a window ends the task at once.
+                windows.bring_forward()
             commands = parse(goal)
             result = (
-                carry_out(commands, _executor(), show=mode == "show")
+                carry_out(commands, _executor(windows), show=mode == "show")
                 if commands
-                else _loop(runtime, mode).run(goal, mode, max_steps, context)
+                else _loop(runtime, mode, windows).run(goal, mode, max_steps, context)
             )
         except Exception as exc:
             # The loops report how they end. This one could not start.
@@ -513,7 +531,9 @@ def _answer(result: AgentResult) -> dict[str, Any]:
     return response
 
 
-def _loop(runtime: Runtime, mode: str) -> AgentLoop | DecisionLoop:
+def _loop(
+    runtime: Runtime, mode: str, windows: WindowSource | None = None
+) -> AgentLoop | DecisionLoop:
     planner = str(runtime.config.get("planner", "decision"))
     if planner not in {"decision", "llm"}:
         raise ValueError("planner must be 'decision' or 'llm'")
@@ -527,9 +547,9 @@ def _loop(runtime: Runtime, mode: str) -> AgentLoop | DecisionLoop:
         "max_side": int(runtime.config.get("max_side", 1280)),
         "log_path": _log_path(runtime),
         "instructions": str(runtime.config.get("instructions", "")),
-        "windows": runtime.windows,
+        "windows": windows or runtime.windows,
     }
-    executor = _executor()
+    executor = _executor(windows)
     hands = (runtime.screen, runtime.get_grounder(), runtime.get_actuator())
     if planner == "llm" and mode != "auto":
         return AgentLoop(runtime.get_brain(), *hands, executor=executor, **common)

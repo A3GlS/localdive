@@ -8,8 +8,10 @@ from typing import Any
 import pytest
 from PIL import Image
 
+from fake_desktop import Desktop, Pane
 from localdive.agent.executor import StepResult
 from localdive.agent.loop import AgentLoop, parse_json_calls
+from localdive.agent.scope import ScopedWindows
 from localdive.agent.tools import tool_names, tool_schemas
 from localdive.events import EventBus
 from localdive.interfaces import BrainReply, Point, Shot
@@ -566,3 +568,40 @@ def test_agent_loop_confirms_type_text_with_enter_in_messenger() -> None:
     assert actuator.events == []
     assert overlay.prompts and "Allow type_text?" in overlay.prompts[0]
 
+
+
+def scoped_agent(app: str, brain: FakeBrain) -> tuple[AgentLoop, Desktop]:
+    desktop = Desktop(Pane(1, "Start Page", app="Browser"), Pane(2, "Shopping list", app="Notes"))
+    loop = AgentLoop(
+        brain,
+        FakeScreen(),
+        FakeGrounder(),
+        RecordingActuator(),
+        sleep=lambda seconds: None,
+        windows=ScopedWindows(desktop, app),
+    )
+    return loop, desktop
+
+
+def test_a_scoped_llm_step_names_the_app_window_and_brings_it_forward() -> None:
+    brain = FakeBrain([native("done", {"summary": "Saved"})])
+    loop, desktop = scoped_agent("Notes", brain)
+
+    result = loop.run("save the list")
+
+    assert result.ok
+    prompt = brain.calls[0][0][1]["content"][0]["text"]
+    assert "Active window: Notes Shopping list" in prompt
+    assert ("activate", "Shopping list") in desktop.events
+
+
+def test_a_scoped_llm_task_without_a_window_of_the_app_never_asks_the_model() -> None:
+    brain = FakeBrain([])
+    loop, desktop = scoped_agent("Calculator", brain)
+
+    result = loop.run("add 2 and 2")
+
+    assert (result.ok, result.steps, result.code) == (False, 0, "not_found")
+    assert "Calculator" in result.summary
+    assert brain.calls == []
+    assert desktop.events == []
