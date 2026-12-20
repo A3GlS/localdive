@@ -1,5 +1,7 @@
 import asyncio
+import errno
 import json
+import socket
 import sys
 import threading
 from pathlib import Path
@@ -54,11 +56,31 @@ def test_http_rejects_non_loopback_and_invalid_ports(address: str) -> None:
         mcp_server.main(http=address)
 
 
-@pytest.mark.parametrize(
-    "address,host",
-    [("127.0.0.1:8765", "127.0.0.1"), ("localhost:8765", "localhost")],
-)
-def test_http_accepts_loopback(address: str, host: str, monkeypatch: Any) -> None:
+def fake_port_probe(monkeypatch: Any, *, in_use: bool) -> list[tuple[int, tuple[str, int]]]:
+    """Answer the port check of main() without a real socket, since another program may hold
+    the port on the machine that runs the tests."""
+    probed: list[tuple[int, tuple[str, int]]] = []
+
+    class Probe:
+        def __init__(self, family: int) -> None:
+            self.family = family
+
+        def __enter__(self) -> "Probe":
+            return self
+
+        def __exit__(self, *args: object) -> None:
+            return None
+
+        def connect_ex(self, address: tuple[str, int]) -> int:
+            probed.append((self.family, address))
+            return 0 if in_use else errno.ECONNREFUSED
+
+    fake = SimpleNamespace(socket=Probe, AF_INET=socket.AF_INET, AF_INET6=socket.AF_INET6)
+    monkeypatch.setattr(mcp_server, "socket", fake)
+    return probed
+
+
+def fake_http_server(monkeypatch: Any) -> list[tuple[str, int, str]]:
     calls: list[tuple[str, int, str]] = []
 
     class FakeServer:
@@ -70,8 +92,35 @@ def test_http_accepts_loopback(address: str, host: str, monkeypatch: Any) -> Non
         return FakeServer()
 
     monkeypatch.setattr(mcp_server, "create_server", fake_create_server)
+    return calls
+
+
+@pytest.mark.parametrize(
+    "address,host,family",
+    [
+        ("127.0.0.1:8765", "127.0.0.1", socket.AF_INET),
+        ("localhost:8765", "localhost", socket.AF_INET),
+        ("[::1]:8765", "::1", socket.AF_INET6),
+    ],
+)
+def test_http_accepts_loopback(address: str, host: str, family: int, monkeypatch: Any) -> None:
+    probed = fake_port_probe(monkeypatch, in_use=False)
+    calls = fake_http_server(monkeypatch)
+
     mcp_server.main(http=address)
+
+    assert probed == [(family, (host, 8765))]
     assert calls == [(host, 8765, "streamable-http")]
+
+
+def test_http_refuses_a_port_in_use(monkeypatch: Any) -> None:
+    fake_port_probe(monkeypatch, in_use=True)
+    calls = fake_http_server(monkeypatch)
+
+    with pytest.raises(ValueError, match="Port 8765 is in use"):
+        mcp_server.main(http="127.0.0.1:8765")
+
+    assert calls == []
 
 
 class FakeScreen:
