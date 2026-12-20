@@ -3,7 +3,8 @@ from collections.abc import Callable
 
 import pytest
 import shiboken6
-from PySide6.QtCore import QEvent, QObject, QPoint, QRect, Qt
+from PySide6.QtCore import QEvent, QObject, QPoint, QPointF, QRect, Qt
+from PySide6.QtGui import QMouseEvent
 from PySide6.QtTest import QTest
 from PySide6.QtWidgets import QLabel, QStyle, QWidget
 
@@ -594,3 +595,107 @@ def test_the_focus_callback_of_the_expanding_bar_ends_with_the_bar(qapp, capfd) 
     QTest.qWait(20)
 
     assert "already deleted" not in capfd.readouterr().err
+
+
+def test_bar_drags_the_window_by_its_background(pill: Pill) -> None:
+    start = pill.pos()
+    local = QPointF(5, pill._bar_top + pill._bar.height() / 2)
+    global_start = QPointF(pill.mapToGlobal(local.toPoint()))
+    press = QMouseEvent(
+        QEvent.Type.MouseButtonPress,
+        local,
+        global_start,
+        Qt.MouseButton.LeftButton,
+        Qt.MouseButton.LeftButton,
+        Qt.KeyboardModifier.NoModifier,
+    )
+    pill.mousePressEvent(press)
+    global_moved = global_start + QPointF(40, -25)
+    move = QMouseEvent(
+        QEvent.Type.MouseMove,
+        local,
+        global_moved,
+        Qt.MouseButton.NoButton,
+        Qt.MouseButton.LeftButton,
+        Qt.KeyboardModifier.NoModifier,
+    )
+    pill.mouseMoveEvent(move)
+    release = QMouseEvent(
+        QEvent.Type.MouseButtonRelease,
+        local,
+        global_moved,
+        Qt.MouseButton.LeftButton,
+        Qt.MouseButton.NoButton,
+        Qt.KeyboardModifier.NoModifier,
+    )
+    pill.mouseReleaseEvent(release)
+
+    assert pill.pos() == start + QPoint(40, -25)
+    assert pill._drag_offset is None
+
+
+def test_press_outside_the_bar_does_not_drag(pill: Pill) -> None:
+    start = pill.pos()
+    local = QPointF(5, 0)
+    global_start = QPointF(pill.mapToGlobal(local.toPoint()))
+    press = QMouseEvent(
+        QEvent.Type.MouseButtonPress,
+        local,
+        global_start,
+        Qt.MouseButton.LeftButton,
+        Qt.MouseButton.LeftButton,
+        Qt.KeyboardModifier.NoModifier,
+    )
+    pill.mousePressEvent(press)
+    move = QMouseEvent(
+        QEvent.Type.MouseMove,
+        local,
+        global_start + QPointF(40, 25),
+        Qt.MouseButton.NoButton,
+        Qt.MouseButton.LeftButton,
+        Qt.KeyboardModifier.NoModifier,
+    )
+    pill.mouseMoveEvent(move)
+
+    assert pill.pos() == start
+
+
+def test_the_orb_can_be_dragged_after_the_bar_folds(pill: Pill) -> None:
+    pill.collapse_to_orb()
+    QTest.qWait(20)
+    assert pill._orb.isVisibleTo(pill)
+    start = pill.pos()
+    local = QPointF(pill._orb.mapTo(pill, pill._orb.rect().center()))
+    global_start = QPointF(pill.mapToGlobal(local.toPoint()))
+    press = QMouseEvent(
+        QEvent.Type.MouseButtonPress,
+        local,
+        global_start,
+        Qt.MouseButton.LeftButton,
+        Qt.MouseButton.LeftButton,
+        Qt.KeyboardModifier.NoModifier,
+    )
+    pill.mousePressEvent(press)
+    global_moved = global_start + QPointF(30, -20)
+    pill.mouseMoveEvent(
+        QMouseEvent(
+            QEvent.Type.MouseMove,
+            local,
+            global_moved,
+            Qt.MouseButton.NoButton,
+            Qt.MouseButton.LeftButton,
+            Qt.KeyboardModifier.NoModifier,
+        )
+    )
+    pill.mouseReleaseEvent(
+        QMouseEvent(
+            QEvent.Type.MouseButtonRelease,
+            local,
+            global_moved,
+            Qt.MouseButton.LeftButton,
+            Qt.MouseButton.NoButton,
+            Qt.KeyboardModifier.NoModifier,
+        )
+    )
+
+    assert pill.pos() == start + QPoint(30, -20)
