@@ -14,6 +14,23 @@ check_docs = importlib.util.module_from_spec(_SPEC)
 _SPEC.loader.exec_module(check_docs)
 
 
+def test_markdown_files_includes_translated_pages(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setattr(check_docs, "ROOT", tmp_path)
+    translations = tmp_path / "docs" / "i18n"
+    guide = translations / "de" / "install.md"
+    guide.parent.mkdir(parents=True)
+    guide.touch()
+    readme = translations / "README.de.md"
+    readme.touch()
+
+    files = check_docs.markdown_files()
+
+    assert files.count(readme) == 1
+    assert files.count(guide) == 1
+
+
 def test_a_package_requirement_is_not_a_command() -> None:
     requirement = "localdive @ git+https://github.com/EschatiaLabs/localdive"
 

@@ -198,7 +198,7 @@ Wenn localdive nach dem Anmelden automatisch bereit sein soll, aktivieren Sie �
 localdive autostart enable
 ```
 
-Das Schließen der Leiste blendet sie nur aus. Über das Symbol im Infobereich oder in der Menüleiste holen Sie sie zurück, schalten das Mikrofon stumm, aktivieren oder deaktivieren Sprachantworten und beenden localdive. Der [Installationsleitfaden](../install.md) erklärt Betriebssystemberechtigungen, X11 und Wayland sowie sämtliche Installationsoptionen.
+Das Schließen der Leiste blendet sie nur aus. Über das Symbol im Infobereich oder in der Menüleiste holen Sie sie zurück, schalten das Mikrofon stumm, aktivieren oder deaktivieren Sprachantworten und beenden localdive. Der [Installationsleitfaden](de/install.md) erklärt Betriebssystemberechtigungen, X11 und Wayland sowie sämtliche Installationsoptionen.
 
 ## Sprechen Sie mit Ihrem Computer
 
@@ -436,7 +436,7 @@ Keine Telemetrie. Kein Konto. Mit lokalen Endpunkten bleiben Bildschirmaufnahmen
 
 ## Dokumentation
 
-- [Installation](../install.md)
+- [Installation](de/install.md)
 - [Modelle](../models.md)
 - [Sprache](../voice.md)
 - [Duplex-Sitzungen](../duplex.md)
@@ -466,7 +466,7 @@ localdive ist kostenlos und unter Apache-2.0 lizenziert. Es nutzt Modelle auf Ih
 
 ### Funktioniert es unter Windows?
 
-Ja. Reguläre Windows-Anwendungen werden unterstützt. Um eine Anwendung mit Administratorrechten zu steuern, muss localdive ebenfalls mit erhöhten Rechten gestartet werden. Der [Installationsleitfaden](../install.md) erklärt diese Berechtigungsgrenze.
+Ja. Reguläre Windows-Anwendungen werden unterstützt. Um eine Anwendung mit Administratorrechten zu steuern, muss localdive ebenfalls mit erhöhten Rechten gestartet werden. Der [Installationsleitfaden](de/install.md) erklärt diese Berechtigungsgrenze.
 
 ### Hört es ständig zu?
 
