@@ -1,6 +1,7 @@
 """The Quartz events of the macOS backend, built for real and recorded instead of sent."""
 
 import sys
+from types import SimpleNamespace
 from typing import Any
 
 import pytest
@@ -64,6 +65,96 @@ def test_shortcut_carries_its_modifiers(sent: list[Any]) -> None:
 
     flags = [Quartz.CGEventGetFlags(event) for event in sent]
     assert flags == [COMMAND, COMMAND, COMMAND, 0]
+
+
+@pytest.mark.parametrize(
+    "key, expected_code",
+    [
+        ("a", 12),
+        ("q", 0),
+    ],
+)
+def test_shortcut_uses_active_keyboard_layout(
+    sent: list[Any],
+    monkeypatch: pytest.MonkeyPatch,
+    key: str,
+    expected_code: int,
+) -> None:
+    layout = {
+        "a": (12, 0),
+        "q": (0, 0),
+    }
+
+    monkeypatch.setattr(MacBackend, "_layout", lambda self: layout)
+
+    backend = MacBackend()
+    backend.key_down("cmd")
+    backend.key_down(key)
+    backend.key_up(key)
+    backend.key_up("cmd")
+
+    field = Quartz.kCGKeyboardEventKeycode
+
+    assert Quartz.CGEventGetIntegerValueField(sent[1], field) == expected_code
+    assert Quartz.CGEventGetIntegerValueField(sent[2], field) == expected_code
+    assert Quartz.CGEventGetFlags(sent[1]) == COMMAND
+
+
+def test_shortcut_falls_back_to_us_layout(sent: list[Any], monkeypatch: pytest.MonkeyPatch) -> None:
+    layout = {"α": (0, 0), "ψ": (8, 0)}
+    monkeypatch.setattr(MacBackend, "_layout", lambda self: layout)
+
+    backend = MacBackend()
+    backend.key_down("cmd")
+    backend.key_down("c")
+    backend.key_up("c")
+    backend.key_up("cmd")
+
+    field = Quartz.kCGKeyboardEventKeycode
+
+    assert Quartz.CGEventGetIntegerValueField(sent[1], field) == 8
+    assert Quartz.CGEventGetIntegerValueField(sent[2], field) == 8
+    assert Quartz.CGEventGetFlags(sent[1]) == COMMAND
+
+
+def test_shortcut_respects_dvorak_command_switch(
+    sent: list[Any],
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+
+    def simulated_event(event: Any) -> SimpleNamespace:
+        code = Quartz.CGEventGetIntegerValueField(event, Quartz.kCGKeyboardEventKeycode)
+        flags = Quartz.CGEventGetFlags(event)
+        expected_code = 8 if flags & COMMAND else 34
+        character = "c" if code == expected_code else ""
+
+        return SimpleNamespace(characters=lambda: character)
+
+    monkeypatch.setattr(
+        macos,
+        "NSEvent",
+        SimpleNamespace(eventWithCGEvent_=simulated_event),
+    )
+    monkeypatch.setattr(
+        macos,
+        "time",
+        SimpleNamespace(monotonic=lambda: 0.0),
+    )
+
+    backend = MacBackend()
+    assert backend._layout()["c"] == (34, 0)
+    backend.key_down("cmd")
+    assert backend._layout()["c"] == (8, 0)
+    backend.key_down("c")
+    backend.key_up("c")
+    backend.key_up("cmd")
+
+    field = Quartz.kCGKeyboardEventKeycode
+
+    assert Quartz.CGEventGetIntegerValueField(sent[1], field) == 8
+    assert Quartz.CGEventGetIntegerValueField(sent[2], field) == 8
+    assert Quartz.CGEventGetFlags(sent[1]) == COMMAND
+    assert backend._layout()["c"] == (34, 0)
 
 
 def test_keyboard_event_is_posted_to_the_front_app(

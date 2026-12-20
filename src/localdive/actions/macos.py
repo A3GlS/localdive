@@ -90,6 +90,7 @@ class MacBackend:
         self._place: tuple[int, int] | None = None
         self._characters: dict[str, tuple[int, int]] = {}
         self._characters_read = float("-inf")
+        self._characters_command = 0
 
     def position(self) -> tuple[int, int]:
         place = Quartz.CGEventGetLocation(Quartz.CGEventCreate(None))
@@ -137,13 +138,14 @@ class MacBackend:
     def _press(self, key: str, down: bool) -> None:
         code, flags = _KEYS.get(key), 0
         if code is None:
-            if key in _US_LETTERS:
+            layout = self._layout()
+
+            if key in layout:
+                code, flags = layout[key]
+            elif key in _US_LETTERS:
                 code = _US_LETTERS[key]
             else:
-                layout = self._layout()
-                if key not in layout:
-                    raise ValueError(f"The keyboard layout in use has no key for {key!r}.")
-                code, flags = layout[key]
+                raise ValueError(f"The keyboard layout in use has no key for {key!r}.")
         event = Quartz.CGEventCreateKeyboardEvent(self._source, code, down)
         self._post(event, self._flags | flags, release=not down, keyboard=True)
 
@@ -171,15 +173,18 @@ class MacBackend:
 
     def _layout(self) -> dict[str, tuple[int, int]]:
         """Return key code and modifiers for every character the layout in use can type."""
-        if time.monotonic() - self._characters_read < 1:
+        command = self._flags & _MODIFIERS["cmd"]
+        if self._characters_command == command and time.monotonic() - self._characters_read < 1:
             return self._characters
         found: dict[str, tuple[int, int]] = {}
         for flags in (0, _MODIFIERS["shift"]):
             for code in range(51):
                 event = Quartz.CGEventCreateKeyboardEvent(self._source, code, True)
-                Quartz.CGEventSetFlags(event, flags)
+                Quartz.CGEventSetFlags(event, command | flags)
                 character = NSEvent.eventWithCGEvent_(event).characters()
                 if character and character.isprintable():
                     found.setdefault(character, (code, flags))
-        self._characters, self._characters_read = found, time.monotonic()
+        self._characters = found
+        self._characters_read = time.monotonic()
+        self._characters_command = command
         return found
