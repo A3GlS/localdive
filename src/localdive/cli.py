@@ -31,6 +31,7 @@ from localdive.config import (
     save_config,
 )
 from localdive.doctor import Check, prove, prove_models
+from localdive.gpu import adapter_memory_gb
 from localdive.install import (
     NoRuntime,
     keep_settings,
@@ -789,7 +790,8 @@ def system_ram_gb() -> float:
 def gpu_memory_gb() -> float:
     executable = shutil.which("nvidia-smi")
     if executable is None:
-        return 0.0
+        # AMD and Intel cards, and NVIDIA cards without the tool.
+        return adapter_memory_gb()
     try:
         result = subprocess.run(
             [executable, "--query-gpu=memory.total", "--format=csv,noheader,nounits"],

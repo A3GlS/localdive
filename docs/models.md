@@ -36,7 +36,7 @@ Pull both Ollama models and select a profile in one step:
 localdive models pull balanced
 ```
 
-`localdive setup` recommends `tiny` below 16 GB RAM, `balanced` at 16 GB or more, and `max` when it detects a 24 GB GPU or Apple Silicon with 32 GB RAM. `localdive setup --yes` approves the displayed pulls and saves the recommendation.
+`localdive setup` recommends `tiny` below 16 GB RAM, `balanced` at 16 GB or more, and `max` when it detects a 24 GB GPU or Apple Silicon with 32 GB RAM. It asks `nvidia-smi` for the GPU size, and without it reads the display driver: the registry on Windows and the amdgpu driver on Linux. `localdive setup --yes` approves the displayed pulls and saves the recommendation.
 
 ## Recommended models by RAM
 
