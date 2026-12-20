@@ -184,15 +184,22 @@ The `verified` key appears inside `brain`, `eyes`, `stt` and `tts` in shipped pr
 
 ## Voice keys
 
+With the default `sherpa-onnx` engine, localdive resolves speech models from `language`, `listen.model`, `reply.model`, and `reply.voice_name`.
+
 | Key | Type and default | Meaning |
 |---|---|---|
+| `listen.model` | String, unset | Explicit sherpa-onnx STT registry key (for example `stt-moonshine-tiny-en` or `stt-gigaam-v4`) or preset (`light`, `accurate`). When unset, `resolve_voice` picks `stt-moonshine-tiny-en` for an empty `language` or `en`, `stt-whisper-tiny` for `tiny` on other languages, and `stt-parakeet-tdt-0.6b-v3` (or `stt-sense-voice` for `zh`/`yue`, `stt-whisper-base` fallback) for other profiles. |
+| `reply.model` | String, unset | Explicit sherpa-onnx TTS registry key (for example `tts-kokoro-en` or `tts-supertonic-3`) or preset (`light`, `multilingual`). When unset, `resolve_voice` picks `tts-kokoro-en` for an empty `language` or `en`, and `tts-supertonic-3` for supported non-English languages such as `de`. |
+| `reply.voice_name` | String, unset | Speaker or voice name for the active sherpa-onnx TTS model (for example `M1` or `F2` on Supertonic 3). |
 | `stt.engine` | String, `sherpa-onnx` | Speech recognition engine |
-| `stt.model` | String, profile value | STT model tag |
-| `tts.engine` | String, `sherpa-onnx` | Speech synthesis engine |
-| `tts.model` | String, profile value | TTS model tag |
-| `tts.voice` | String, profile value | Speaker or voice name |
+| `stt.model` | String, profile value | Profile metadata only; ignored at runtime by `sherpa-onnx` (use `listen.model` instead). |
+| `tts.engine` | String, `sherpa-onnx` | Speech synthesis engine (`sherpa-onnx` or `voxcpm`) |
+| `tts.model` | String, profile value | Used only when `tts.engine = "voxcpm"` (defaults to `openbmb/VoxCPM2`); ignored by `sherpa-onnx` (use `reply.model` instead). |
+| `tts.voice` | String, profile value | Profile metadata only; ignored at runtime by `sherpa-onnx` (use `reply.voice_name`) and by VoxCPM (use `tts.prompt_wav`, `tts.prompt_text`, and `tts.reference_wav`). |
 
-See [voice](voice.md) for registry behavior and [models](models.md) for every profile tag.
+When `tts.engine = "voxcpm"`, VoxCPM reads `tts.model` along with `tts.prompt_wav`, `tts.prompt_text`, `tts.reference_wav`, `tts.cfg_value`, `tts.inference_timesteps`, `tts.min_len`, `tts.max_len`, `tts.normalize`, `tts.denoise`, `tts.retry_badcase`, `tts.retry_badcase_max_times`, `tts.retry_badcase_ratio_threshold`, `tts.device`, and `tts.optimize`.
+
+See [voice](voice.md) for registry behavior and [models](models.md) for the resolved voice defaults by profile and language.
 
 ## Hotkey keys
 

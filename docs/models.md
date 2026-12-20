@@ -181,14 +181,18 @@ The language model is optional. With no brain configured, `run` never routes to 
 
 ## Voice models in profiles
 
-| Profile | STT model | TTS model | Voice |
-|---|---|---|---|
-| `tiny` | `csukuangfj/sherpa-onnx-moonshine-tiny-en-int8` | `csukuangfj/vits-piper-en_US-lessac-low` | `en_US-lessac-low` |
-| `balanced` | `csukuangfj/sherpa-onnx-moonshine-base-en-int8` | `csukuangfj/kokoro-int8-multi-lang-v1_1` | `af_heart` |
-| `max` | `csukuangfj/sherpa-onnx-moonshine-base-en-int8` | `csukuangfj/kokoro-int8-multi-lang-v1_1` | `af_heart` |
-| `hermes` | `csukuangfj/sherpa-onnx-moonshine-base-en-int8` | `csukuangfj/kokoro-int8-multi-lang-v1_1` | `af_heart` |
+With the default `sherpa-onnx` engine, `resolve_voice` picks downloadable registry keys from `language`, `profile`, `listen.model`, and `reply.model` (with `reply.voice_name` selecting a speaker). Setting `stt.model`, `tts.model`, or `tts.voice` does not change sherpa-onnx voice selection.
 
-The shipped profile defaults use `sherpa-onnx` for STT and TTS. VoxCPM from OpenBMB is the other voice option: `voxcpm` 2.0.3 on PyPI, Apache-2.0, with VoxCPM2 as its current model and PyTorch required. It provides natural speech and voice cloning. The lighter sherpa-onnx path uses Kokoro or Piper to speak and Moonshine to listen. See [voice](voice.md) for the downloadable registry and first-use behavior.
+| Profile | Default (`language = ""` or `"en"`) STT / TTS | Example non-English (`language = "de"`) STT / TTS |
+|---|---|---|
+| `tiny` | `stt-moonshine-tiny-en` / `tts-kokoro-en` | `stt-whisper-tiny` / `tts-supertonic-3` |
+| `balanced` | `stt-moonshine-tiny-en` / `tts-kokoro-en` | `stt-parakeet-tdt-0.6b-v3` / `tts-supertonic-3` |
+| `max` | `stt-moonshine-tiny-en` / `tts-kokoro-en` | `stt-parakeet-tdt-0.6b-v3` / `tts-supertonic-3` |
+| `hermes` | `stt-moonshine-tiny-en` / `tts-kokoro-en` | `stt-parakeet-tdt-0.6b-v3` / `tts-supertonic-3` |
+
+Override the resolved sherpa-onnx models with `listen.model`, `reply.model`, and `reply.voice_name`.
+
+VoxCPM from OpenBMB is the other TTS option (`tts.engine = "voxcpm"`): `voxcpm` 2.0.3 on PyPI, Apache-2.0, with `openbmb/VoxCPM2` as its default model and PyTorch required. When enabled, VoxCPM reads `tts.model` plus its synthesis and voice-cloning options (`tts.prompt_wav`, `tts.prompt_text`, `tts.reference_wav`, `tts.cfg_value`, `tts.inference_timesteps`, `tts.device`, etc.). The lighter sherpa-onnx path uses Kokoro or Supertonic 3 (or Piper via `reply.model = "light"`) to speak and Moonshine, Parakeet, Whisper, or SenseVoice to listen. See [voice](voice.md) for the downloadable registry and first-use behavior.
 
 The separate Ollama model [`lfm3-audio:2b`](https://ollama.com/library/lfm3-audio:2b) transcribed three locally generated English speech samples exactly, with a 0.49 s median warm response through Ollama's `/v1/audio/transcriptions` endpoint. This is a small synthetic smoke test, not a speech benchmark; the current localdive voice path does not use this Ollama endpoint. LFM3 weights use the LFM Open License v1.0, separate from this repository's Apache-2.0 license, and are not bundled.
 
