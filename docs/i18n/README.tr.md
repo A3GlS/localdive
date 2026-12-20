@@ -9,11 +9,10 @@
 
 <p align="center">
   <b>OpenAI Skydive'ın tamamen yerel olarak çalışan, ücretsiz ve açık kaynaklı 1 numaralı alternatifi.</b><br>
-  localdive, bilgisayarınızda çalışan yerel modellerle sizi dinler, size yanıt verir ve istediğiniz işi yapar.
+  localdive, kendi Mac, Windows veya Linux bilgisayarınızda çalışan modellerle sizi dinler, yanıt verir, ekranda işaret eder ve tıklar.
 </p>
 
 <!-- mcp-name: io.github.EschatiaLabs/localdive -->
-
 <p align="center">
   <a href="https://www.npmjs.com/package/localdive"><img alt="npm sürümü" src="https://img.shields.io/npm/v/localdive?style=flat-square&logo=npm&label=npm&color=176B58"></a>
   <a href="../../LICENSE"><img alt="Lisans" src="https://img.shields.io/badge/license-Apache--2.0-14231E?style=flat-square"></a>
@@ -22,10 +21,12 @@
   <img alt="Python 3.11, 3.12 ve 3.13" src="https://img.shields.io/badge/python-3.11%20%7C%203.12%20%7C%203.13-14231E?style=flat-square">
   <a href="https://github.com/EschatiaLabs/localdive"><img alt="Yıldızlar" src="https://img.shields.io/github/stars/EschatiaLabs/localdive?style=flat-square&logo=github&color=8A6D3B"></a>
   <a href="https://github.com/EschatiaLabs/localdive/discussions"><img alt="Tartışmalar" src="https://img.shields.io/badge/Discussions-14231E?style=flat-square"></a>
+  <a href="https://github.com/EschatiaLabs/localdive/issues?q=is%3Aissue%20is%3Aopen%20label%3A%22good%20first%20issue%22"><img alt="Yeni başlayanlara uygun konular" src="https://img.shields.io/github/issues/EschatiaLabs/localdive/good%20first%20issue?style=flat-square&label=good%20first%20issues&color=176B58"></a>
+  <a href="https://github.com/EschatiaLabs/localdive/issues?q=is%3Aissue%20is%3Aopen%20label%3A%22help%20wanted%22"><img alt="Yardım beklenen konular" src="https://img.shields.io/github/issues/EschatiaLabs/localdive/help%20wanted?style=flat-square&label=help%20wanted&color=14231E"></a>
 </p>
 
 <p align="center">
-  <a href="#hızlı-başlangıç"><img alt="Install" src="https://img.shields.io/badge/Install-176B58?style=for-the-badge&logo=data%3Aimage%2Fsvg%2Bxml%3Bbase64%2CPHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHZpZXdCb3g9IjAgMCAyNCAyNCIgd2lkdGg9IjI0IiBoZWlnaHQ9IjI0Ij48ZyBmaWxsPSJub25lIiBzdHJva2U9IiNmZmZmZmYiIHN0cm9rZS1saW5lY2FwPSJyb3VuZCIgc3Ryb2tlLWxpbmVqb2luPSJyb3VuZCIgc3Ryb2tlLXdpZHRoPSIyIj48cGF0aCBkPSJNMTIgMjJWMTIiLz48cGF0aCBkPSJtMTYgMTcgMiAyIDQtNCIvPjxwYXRoIGQ9Ik0yMSAxMS4xMjdWOGEyIDIgMCAwIDAtMS0xLjczbC03LTRhMiAyIDAgMCAwLTIgMGwtNyA0QTIgMiAwIDAgMCAzIDh2OGEyIDIgMCAwIDAgMSAxLjcyOWw3IDRhMiAyIDAgMCAwIDIgLjAwMWwxLjMyLS43NTMiLz48cGF0aCBkPSJNMy4yOSA3IDEyIDEybDguNzEtNSIvPjxwYXRoIGQ9Im03LjUgNC4yNyA4Ljk5NyA1LjE0OCIvPjwvZz48L3N2Zz4%3D&logoColor=white"></a>
+  <a href="#install"><img alt="Install" src="https://img.shields.io/badge/Install-176B58?style=for-the-badge&logo=data%3Aimage%2Fsvg%2Bxml%3Bbase64%2CPHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHZpZXdCb3g9IjAgMCAyNCAyNCIgd2lkdGg9IjI0IiBoZWlnaHQ9IjI0Ij48ZyBmaWxsPSJub25lIiBzdHJva2U9IiNmZmZmZmYiIHN0cm9rZS1saW5lY2FwPSJyb3VuZCIgc3Ryb2tlLWxpbmVqb2luPSJyb3VuZCIgc3Ryb2tlLXdpZHRoPSIyIj48cGF0aCBkPSJNMTIgMjJWMTIiLz48cGF0aCBkPSJtMTYgMTcgMiAyIDQtNCIvPjxwYXRoIGQ9Ik0yMSAxMS4xMjdWOGEyIDIgMCAwIDAtMS0xLjczbC03LTRhMiAyIDAgMCAwLTIgMGwtNyA0QTIgMiAwIDAgMCAzIDh2OGEyIDIgMCAwIDAgMSAxLjcyOWw3IDRhMiAyIDAgMCAwIDIgLjAwMWwxLjMyLS43NTMiLz48cGF0aCBkPSJNMy4yOSA3IDEyIDEybDguNzEtNSIvPjxwYXRoIGQ9Im03LjUgNC4yNyA4Ljk5NyA1LjE0OCIvPjwvZz48L3N2Zz4%3D&logoColor=white"></a>
   <a href="https://localdive.info/tr/?utm_source=github&utm_medium=readme&utm_campaign=localdive-repo&utm_content=demo-badge-tr#demo-title"><img alt="Demo" src="https://img.shields.io/badge/Demo-176B58?style=for-the-badge&logo=data%3Aimage%2Fsvg%2Bxml%3Bbase64%2CPHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHZpZXdCb3g9IjAgMCAyNCAyNCIgd2lkdGg9IjI0IiBoZWlnaHQ9IjI0Ij48cGF0aCBmaWxsPSJub25lIiBzdHJva2U9IiNmZmZmZmYiIHN0cm9rZS1saW5lY2FwPSJyb3VuZCIgc3Ryb2tlLWxpbmVqb2luPSJyb3VuZCIgc3Ryb2tlLXdpZHRoPSIyIiBkPSJNNSA1YTIgMiAwIDAgMSAzLjAwOC0xLjcyOGwxMS45OTcgNi45OThhMiAyIDAgMCAxIC4wMDMgMy40NThsLTEyIDdBMiAyIDAgMCAxIDUgMTl6Ii8%2BPC9zdmc%2B&logoColor=white"></a>
   <a href="#belgeler"><img alt="Docs" src="https://img.shields.io/badge/Docs-14231E?style=for-the-badge&logo=data%3Aimage%2Fsvg%2Bxml%3Bbase64%2CPHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHZpZXdCb3g9IjAgMCAyNCAyNCIgd2lkdGg9IjI0IiBoZWlnaHQ9IjI0Ij48cGF0aCBmaWxsPSJub25lIiBzdHJva2U9IiNmZmZmZmYiIHN0cm9rZS1saW5lY2FwPSJyb3VuZCIgc3Ryb2tlLWxpbmVqb2luPSJyb3VuZCIgc3Ryb2tlLXdpZHRoPSIyIiBkPSJNMTIgNXYxNm04LjAwMS0yQTIgMiAwIDAgMCAyMiAxN1Y1YTIgMiAwIDAgMC0xLjk5OS0yTDE2IDMuMDAyQTUgNSAwIDAgMCAxMiA1YTUgNSAwIDAgMC00LTJINGEyIDIgMCAwIDAtMiAydjEyYTIgMiAwIDAgMCAxLjk5OSAySDhhNSA1IDAgMCAxIDQgMmE1IDUgMCAwIDEgNC0yeiIvPjwvc3ZnPg%3D%3D&logoColor=white"></a>
   <a href="https://localdive.info/tr/?utm_source=github&utm_medium=readme&utm_campaign=localdive-repo&utm_content=website-badge-tr"><img alt="Website" src="https://img.shields.io/badge/Website-14231E?style=for-the-badge&logo=data%3Aimage%2Fsvg%2Bxml%3Bbase64%2CPHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHZpZXdCb3g9IjAgMCAyNCAyNCIgd2lkdGg9IjI0IiBoZWlnaHQ9IjI0Ij48ZyBmaWxsPSJub25lIiBzdHJva2U9IiNmZmZmZmYiIHN0cm9rZS1saW5lY2FwPSJyb3VuZCIgc3Ryb2tlLWxpbmVqb2luPSJyb3VuZCIgc3Ryb2tlLXdpZHRoPSIyIj48Y2lyY2xlIGN4PSIxMiIgY3k9IjEyIiByPSIxMCIvPjxwYXRoIGQ9Ik0xMiAyYTE0LjUgMTQuNSAwIDAgMCAwIDIwYTE0LjUgMTQuNSAwIDAgMCAwLTIwTTIgMTJoMjAiLz48L2c%2BPC9zdmc%2B&logoColor=white"></a>
@@ -44,15 +45,17 @@
 
 <div align="center">
 <details>
-<summary><b>Anlatımlı demoyu izleyin</b></summary>
+<summary><b>30 saniyelik demoyu sesli izleyin</b></summary>
 
 https://github.com/user-attachments/assets/da34d2e6-b15f-401c-9997-2b272642d655
 
 </details>
 </div>
 
+Bir kez başlatın ve konuşun. localdive arka planda hazır bekler; düşünürken, yanıt verirken ve çalışırken de sizi dinlemeyi sürdürür. Claude, Cursor, Codex, Hermes Agent veya başka bir MCP istemcisini bağladığınızda o ajan yerel ekran, giriş ve ses araçlarına erişir.
+
 <a id="contributors"></a>
-<p align="center"><a href="https://github.com/EschatiaLabs/localdive/graphs/contributors"><img src="https://contrib.rocks/image?repo=EschatiaLabs/localdive&columns=7" alt="Katkıda bulunanlar"></a></p>
+<p align="center"><a href="https://github.com/EschatiaLabs/localdive/graphs/contributors"><img src="https://contrib.rocks/image?repo=EschatiaLabs/localdive&columns=7" alt="localdive'a katkıda bulunan kişilerin avatarları"></a></p>
 
 <p align="center"><sub>
 <a href="../../README.md">English</a>&nbsp;·&nbsp;<a href="README.tr.md"><strong>Türkçe</strong></a>&nbsp;·&nbsp;<a href="README.de.md">Deutsch</a>&nbsp;·&nbsp;<a href="README.es.md">Español</a>&nbsp;·&nbsp;<a href="README.fr.md">Français</a>&nbsp;·&nbsp;<a href="README.pt-BR.md">Português (Brasil)</a>&nbsp;·&nbsp;<a href="README.ar.md">العربية</a>&nbsp;·&nbsp;<a href="README.sw.md">Kiswahili</a>&nbsp;·&nbsp;<a href="README.hi.md">हिन्दी</a>&nbsp;·&nbsp;<a href="README.bn.md">বাংলা</a>&nbsp;·&nbsp;<a href="README.zh-CN.md">简体中文</a>&nbsp;·&nbsp;<a href="README.ja.md">日本語</a>&nbsp;·&nbsp;<a href="README.ko.md">한국어</a>&nbsp;·&nbsp;<a href="README.md"><strong>Tüm diller</strong></a>
@@ -60,67 +63,41 @@ https://github.com/user-attachments/assets/da34d2e6-b15f-401c-9997-2b272642d655
 
 > Bize destek olmak ister misiniz? Sponsorluk için: **[founders@eschatialabs.com](mailto:founders@eschatialabs.com?subject=Sponsorship%20inquiry%3A%20localdive)**. GPU sponsorluklarını da kabul ediyoruz.
 
-## Hızlı başlangıç
+<a id="quick-start"></a><a id="install"></a><a id="hızlı-başlangıç"></a>
 
-Varsayılan model profillerini kullanmak için [Ollama](https://ollama.com)'nın 0.12.11 sürümünü veya daha yeni bir sürümünü kurup başlatın. Karar modeli ilk token için hesaplanan logaritmik olasılıkları (logprobs) okur. Ardından localdive'ı kurun.
+## Kurulum
 
-Tüm işletim sistemlerinde başlamanın en kolay yolu npm kullanmaktır. [Node.js](https://nodejs.org) 18 veya daha yeni bir sürüm kurulu olmalı ve `PATH` üzerinden [uv](https://docs.astral.sh/uv/getting-started/installation/) ya da pipx'e erişilebilmelidir:
+Önce [Ollama](https://ollama.com)'nın 0.12.11 veya daha yeni bir sürümünü kurup başlatın. Varsayılan modeller Ollama üzerinde çalışır ve karar modeli ilk token için hesaplanan logaritmik olasılıkları (logprobs) Ollama'dan okur. Ardından sisteminize uygun satırı seçin.
+
+**Node.js 18 veya daha yeni bir sürümün kurulu olduğu her işletim sistemi.** Sistem genelinde kurmadan bir kez çalıştırın:
 
 ```sh
 npx localdive
 ```
 
-`localdive` komutunu kalıcı olarak kullanmak için sistem genelinde kurun:
+Ya da `localdive` komutunu bilgisayarınızda kalıcı olarak tutun:
 
 ```sh
 npm install -g localdive
 ```
 
-### macOS
+**Homebrew ile macOS ve Linux:**
 
 ```sh
 brew install eschatialabs/tap/localdive
 ```
 
-Homebrew, uv'yi de kurar. Node.js kullanıyorsanız bunun yerine `npx localdive` ya da `npm install -g localdive` komutlarından birini çalıştırın.
-
-### Windows
-
-PowerShell'de şu komutları çalıştırın:
+**Scoop ile Windows**, PowerShell'de:
 
 ```powershell
 scoop bucket add eschatialabs https://github.com/EschatiaLabs/scoop-bucket
 scoop install localdive
 ```
 
-Scoop, uv'yi de kurar. Node.js kullanıyorsanız bunun yerine `npx localdive` ya da `npm install -g localdive` komutlarından birini çalıştırın.
+Homebrew ve Scoop uv'yi sizin için kurar. npm başlatıcısı için `PATH` üzerinde uv veya pipx bulunmalıdır. İkisi de yoksa başlatıcı uv kurulum sayfasının bağlantısını gösterir.
 
-### Linux
-
-```sh
-brew install eschatialabs/tap/localdive
-```
-
-Node.js kullanıyorsanız bunun yerine `npx localdive` ya da `npm install -g localdive` komutlarından birini çalıştırın.
-
-Debian veya Ubuntu'da ses ve Qt kitaplıkları eksikse kurun:
-
-```sh
-sudo apt install libportaudio2 libegl1 libgl1 libxkbcommon-x11-0 libxcb-cursor0
-```
-
-X11 oturumu kullanın. Bu sürümde Wayland oturumlarında giriş ve ekran yakalama desteği sınırlıdır.
-
-### Her işletim sistemi (npm, pnpm, Bun)
-
-Node.js tabanlı başlatıcılar için Node.js 18 veya daha yeni bir sürüm gerekir. Ayrıca `PATH` üzerinden uv ya da pipx'e erişilebilmelidir. Başlatıcı bu iki araçtan hiçbirini bulamazsa uv kurulum sayfasına bağlantı verir.
-
-npm ile bir kez çalıştırın ya da sistem genelinde kurun:
-
-```sh
-npx localdive
-npm install -g localdive
-```
+<details>
+<summary><strong>pnpm, Bun, uv, pipx ve Linux kitaplıkları</strong></summary>
 
 pnpm ile bir kez çalıştırın ya da sistem genelinde kurun:
 
@@ -135,60 +112,66 @@ Bun ile:
 bunx localdive
 ```
 
-### Kaynaktan
-
-uv ile:
+uv ile kaynaktan:
 
 ```sh
 uv tool install "localdive[all] @ git+https://github.com/EschatiaLabs/localdive"
 ```
 
-pipx ile:
+pipx ile kaynaktan:
 
 ```sh
 pipx install "localdive[all] @ git+https://github.com/EschatiaLabs/localdive"
 ```
 
-Önerilen profili inceleyin ve modellerin indirilmesini onaylayın:
+Debian veya Ubuntu'da ses ve Qt kitaplıkları eksikse kurun:
+
+```sh
+sudo apt install libportaudio2 libegl1 libgl1 libxkbcommon-x11-0 libxcb-cursor0
+```
+
+Linux'ta X11 oturumu kullanın. Bu sürümde Wayland oturumlarında giriş ve ekran yakalama desteği sınırlıdır.
+
+</details>
+
+### İlk çalıştırma
+
+localdive donanımınızı kontrol etsin, bir model profili seçsin ve onayınızdan sonra modelleri indirsin:
 
 ```sh
 localdive setup
 ```
 
-Asistanı bir kez başlatın:
+Asistanı başlatın. Sistem tepsisinde veya menü çubuğunda kalır ve tıpkı Skydive gibi sizi dinlemeyi sürdürür:
 
 ```sh
 localdive up
 ```
 
-Sistem tepsisinden veya menü çubuğundan "Oturum açılışında başlat" seçeneğini etkinleştirebilir ya da şu komutu çalıştırabilirsiniz:
-
-```sh
-localdive autostart enable
-```
-
-Çubuğu kapattığınızda yalnızca çubuk gizlenir. localdive arka planda çalışmaya devam eder. Mikrofon açıkken tıpkı Skydive gibi sizi dinlemeyi sürdürür.
-
-Sistem tepsisindeki veya menü çubuğundaki localdive simgesini kullanarak çubuğu yeniden gösterebilir ya da mikrofonu istediğiniz an sessize alabilirsiniz. Aynı menüden sesli yanıtları açıp kapatabilir, "Oturum açılışında başlat" seçeneğini etkinleştirebilir ya da uygulamadan çıkabilirsiniz.
-
-Ardından bir görev deneyin:
+Ardından ona bir görev verin:
 
 ```sh
 localdive do "Open https://github.com/EschatiaLabs/localdive in my browser"
 ```
 
-İşletim sistemi izinleri, X11 ve Wayland ile ilgili notlar ve kurulum seçenekleri için [kurulum kılavuzunu](../install.md) okuyun.
+Oturum açtığınızda hazır olması için sistem tepsisinden veya menü çubuğundan "Oturum açılışında başlat" seçeneğini etkinleştirin ya da şu komutu çalıştırın:
+
+```sh
+localdive autostart enable
+```
+
+Çubuğu kapattığınızda yalnızca çubuk gizlenir. Sistem tepsisindeki veya menü çubuğundaki simgeyle çubuğu yeniden gösterebilir, mikrofonu sessize alabilir, sesli yanıtları açıp kapatabilir ve uygulamadan çıkabilirsiniz. İşletim sistemi izinleri, X11 ve Wayland ile tüm kurulum seçenekleri için [kurulum kılavuzuna](../install.md) bakın.
 
 ## Bilgisayarınızla konuşun
 
 `localdive up` komutunu bir kez çalıştırıp konuşmaya başlayın. localdive arka planda hazır bekler. Düşünürken, yanıt verirken ve bir görevi yerine getirirken de sizi dinler. Mikrofonu istediğiniz an sessize alabilirsiniz.
 
-- **Hazır bekler.** Sistem tepsisindeki veya menü çubuğundaki simgeden localdive'a erişebilirsiniz. Oturum açar açmaz kullanabilmek için "Oturum açılışında başlat" seçeneğini etkinleştirin.
-- **Dinlemeyi sürdürür.** Mikrofon açıkken yüzen çubuk, siz konuştukça söylediklerinizi yazıya döker ve yanıtı gösterir.
-- **Sesli yanıtlar isteğe bağlıdır.** Yanıtı ekrandaki çubuktan okuyabilir veya hoparlörü açıp cümle cümle dinleyebilirsiniz.
-- **Sözünü kesebilirsiniz.** Siz konuşmaya başladığınızda localdive sesli yanıtını ya da o sırada yaptığı işi durdurur. Görevi iptal etmek için "dur" deyin.
-- **Talimatınızı düzeltebilirsiniz.** Görev sürerken yeni bir talimat verirseniz localdive önceki görevi bırakır ve düzeltmenizi esas alır.
-- **İsterseniz yazın.** Konuşmak yerine isteğinizi aynı alana yazabilirsiniz.
+- **Hazır bekler.** Sistem tepsisindeki veya menü çubuğundaki simgeden localdive'a her an ulaşabilirsiniz. Oturum açar açmaz kullanabilmek için "Oturum açılışında başlat" seçeneğini etkinleştirin.
+- **Dinlemeyi sürdürür.** Mikrofon açıkken yüzen çubuk, siz konuştukça söylediklerinizi gösterir ve yanıtı ekrana yazar.
+- **Yanıtlar ekranda görünür. Ses isteğe bağlıdır.** Yanıtı çubuktan okuyabilir veya hoparlörü açıp cümle cümle dinleyebilirsiniz.
+- **Sözünü kesebilirsiniz.** localdive konuşurken ya da çalışırken siz konuşmaya başlarsanız durur. Görevi iptal etmek için "dur" deyin.
+- **Talimatınızı düzeltebilirsiniz.** Görev sürerken yeni bir talimat verirseniz localdive önceki talimatı bırakır. Düzeltmeniz yeni bağlam olur.
+- **İsterseniz yazın.** Aynı alana isteğinizi yazarak da verebilirsiniz.
 
 Hoparlör kullanıldığında localdive kendi sesini duyabilir. Kulaklık en iyi sonucu verir. Ayarlar için [çift yönlü oturumlar](../duplex.md) ve [ses](../voice.md) belgelerini okuyun.
 
@@ -202,13 +185,13 @@ Hoparlör kullanıldığında localdive kendi sesini duyabilir. Kulaklık en iyi
     <td align="center"><sub>Koyu modda eylem</sub></td>
   </tr>
 </table>
-<p align="center"><sub>Yerleşik FakeSession ile oluşturuldu. Kalıcı çubuk bir istek geldiğinde genişler, yeni bir istek beklerken küçük, yuvarlak bir simgeye dönüşür.</sub></p>
+<p align="center"><sub>Yerleşik FakeSession ile oluşturuldu. Kalıcı çubuk bir istek geldiğinde genişler, istekler arasında küçük, yuvarlak bir simgeye dönüşür.</sub></p>
 
 ## Neler yapar?
 
-- **Karar döngüsü** her eylemi tek bir ileri geçiş ve olasılık değeriyle seçer. İsteğe bağlı beyin modeli yanıtları, yazılacak metni ve sesli durum cümlelerini hazırlar.
+- **Karar döngüsü** her eylemi tek bir ileri geçiş ve bir olasılık değeriyle seçer. İsteğe bağlı beyin modeli yanıtları, yazılacak metni ve sesli durum cümlelerini hazırlar.
 - **Yap modu** görevi yerine getirir. Tıklayabilir, yazabilir, kaydırabilir, sürükleyebilir, uygulama açabilir ve tuşlara basabilir.
-- **Bana göster modu** doğru denetimi işaretler, çevresine halka veya kutu çizer ve sonraki adımı açıklar. Bu modda tıklamaz.
+- **Bana göster modu** doğru denetimi işaretler, çevresine halka veya kutu çizer ve sonraki adımı açıklar. Bu modda asla tıklamaz.
 - **Ses özelliği** sizi dinlemeyi sürdürür, konuşma dökümünü ve yanıtı ekranda gösterir, istediğinizde yanıtı seslendirir.
 - **MCP** diğer ajanlara yerel ekran, giriş ve ses araçları verir.
 - **Hermes Agent eklentisi** aynı MCP sunucusunu Hermes Agent için başlatır.
@@ -219,14 +202,14 @@ Kalıcı çubuğu, ses girişini ve genel klavye kısayollarını kullanmak içi
 localdive up
 ```
 
-Otomasyon olmadan yardım isteyin:
+Otomasyon olmadan yol gösterilmesini isteyin:
 
 ```sh
 localdive do "Show me where to change the wallpaper" --show
 localdive point "the Save button"
 ```
 
-Bir isteği `act`, `show`, `answer` veya `ask` rotasına yönlendirin:
+Tek bir isteği `act`, `show`, `answer` veya `ask` rotasına yönlendirin:
 
 ```sh
 localdive run "Show me where to change the wallpaper"
@@ -238,20 +221,29 @@ localdive run "Show me where to change the wallpaper"
 
 localdive yerel olarak çalışan dört bileşenden oluşur. Her birini değiştirebilir, yalnızca ihtiyacınız olanları kullanabilirsiniz:
 
-1. **Ses, isteğe bağlı:** VoxCPM konuşma sentezi ve ses klonlama özellikleri sunar. Daha hafif bir seçenek olan sherpa-onnx ile konuşma sentezi için Kokoro veya Piper, konuşma tanıma için Moonshine kullanılır. İsterseniz konuşmak yerine yazabilirsiniz.
+<p align="center">
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="../assets/readme/how-it-works-dark.png">
+    <img src="../assets/readme/how-it-works-light.png" alt="Siz konuşur veya yazarsınız, localdive ekranı okur, karar modeli bir eylem seçer ya da size sorar, Deixis veya öğe kutusu hedefi işaretler ya da tıklar, ardından döngü yeniden başlar; hepsi sizin bilgisayarınızda." width="680">
+  </picture>
+</p>
+
+1. **Ses, isteğe bağlı:** VoxCPM konuşma sentezi ve ses klonlama sunar. Daha hafif bir seçenek olan sherpa-onnx ile konuşma sentezi için Kokoro veya Piper, konuşma tanıma için Moonshine kullanılır. İsterseniz konuşmak yerine yazabilirsiniz.
 2. **Deixis, tıklayıcı ve işaretçi:** ekranı görür, hedefi işaretler veya tıklar.
 3. **Karar modeli:** her eylemi seçer. İngilizce için Deem-4B, Türkçe için Karar-4B, Almanca için Wähler-4B, standart bir Qwen modeli veya logprob sağlayan başka bir model kullanabilirsiniz.
 4. **Dil modeli, isteğe bağlı:** sesli ya da yazılı yanıtları, yazılacak metni ve asistan yanıtlarını hazırlar.
 
-Dört bileşeni birlikte kullanarak bilgisayarınızı yöneten sesli bir asistan elde edebilir veya yalnızca tıklayıcıyı (Deixis ve karar modeli) CLI, MCP istemcisi ya da Hermes üzerinden çalıştırabilirsiniz.
+Dört bileşeni birlikte kullanarak bilgisayarınızı yöneten sesli bir asistan elde edebilir veya yalnızca tıklayıcıyı (Deixis ve bir karar modeli) CLI, bir MCP istemcisi ya da Hermes üzerinden çalıştırabilirsiniz.
 
-localdive her eylem için ekran görüntüsü alır ve işletim sisteminin erişilebilirlik ağacını okur. Karar modeli kısa bir listedeki etiketli eylemleri tek bir ileri geçişte puanlar. localdive olasılıkları yanıtın ilk tokenından okur. Seçilen eylemin olasılığı `act_min_confidence` eşiğine eşitse veya eşiği aşıyorsa localdive güvenlik politikasını uyguladıktan sonra eylemi gerçekleştirir. Eşiğin altındaysa size sorar. Hedefleri belirlemek için erişilebilir öğelerin ekrandaki sınırlarını kullanır. Bu bilgiler yetersiz kaldığında hedefi görsel olarak bulmak için Deixis'e başvurur. Her eylemin ardından, bir sonraki kararı vermeden önce ekranda bir değişiklik olup olmadığını kontrol eder.
+localdive her eylem için ekran görüntüsü alır ve işletim sisteminin erişilebilirlik ağacını okur. Karar modeli kısa bir listedeki etiketli eylemleri tek bir ileri geçişte puanlar ve localdive olasılıkları yanıtın ilk tokenından okur. Olasılık `act_min_confidence` eşiğine eşit veya eşiğin üzerindeyse localdive güvenlik politikasını uyguladıktan sonra eylemi gerçekleştirir. Eşiğin altındaysa size sorar. Hedefleri erişilebilir öğelerin ekrandaki kutuları sağlar; bunlar yetmediğinde Deixis hedefi görsel olarak bulur. Her eylemin ardından, bir sonraki kararı vermeden önce ekranda bir değişiklik olup olmadığını kontrol eder.
 
-Eski dil modeli araç çağrısı döngüsü `--planner llm` ile kullanılabilir. [Modeller](../models.md), [mimari](../architecture.md) ve [yapılandırma](../configuration.md) belgelerine bakın.
+Eski dil modeli araç çağrısı döngüsü `--planner llm` ile hâlâ kullanılabilir. [Modeller](../models.md), [mimari](../architecture.md) ve [yapılandırma](../configuration.md) belgelerine bakın.
 
-## localdive ve Skydive
+<a id="localdive-and-skydive"></a>
 
-Bu karşılaştırma 14 Aralık 2026'da yayımlanan lansman bilgilerine dayanır. localdive bağımsız bir projedir ve OpenAI ile bağlantısı yoktur.
+## localdive ve Skydive karşılaştırması
+
+Bu karşılaştırma 14 Aralık 2026'da yayımlanan lansman bilgilerine dayanır. localdive bağımsız bir projedir ve OpenAI ile bir bağlantısı yoktur.
 
 | | localdive | OpenAI Skydive |
 |---|---|---|
@@ -263,11 +255,11 @@ Bu karşılaştırma 14 Aralık 2026'da yayımlanan lansman bilgilerine dayanır
 | Açık kaynak | Apache-2.0 | Kaynak gösterilen lansman bilgilerinde bir kaynak kod sürümü yer almıyor |
 | MCP | Yerel MCP sunucusu ve Hermes Agent eklentisi | Kaynak gösterilen lansman bilgilerinde MCP arayüzü yer almıyor |
 
-İki ürünün avantajları ve sınırlamaları farklıdır. Yerel olarak veya uzak sunucularda çalışan diğer seçenekler için [kaynaklarıyla birlikte sunulan karşılaştırmaya](../comparison.md) bakın.
+İki ürün farklı ödünleşimler yapar. Yerel olarak veya uzak sunucularda çalışan diğer seçenekler için [kaynaklarıyla birlikte sunulan karşılaştırmaya](../comparison.md) bakın.
 
 ## Modeller
 
-`src/localdive/models.toml` dosyasındaki profiller hangi beyin ve grounding modellerinin kullanılacağını belirler. Beyin modeli aynı zamanda varsayılan karar modelidir; karar döngüsü için ek bir indirme gerekmez. Aşağıdaki etiketler kodda kullanılan model etiketleriyle aynıdır.
+`src/localdive/models.toml` dosyasındaki profiller bir beyin modeli ve bir grounding modeli seçer. Beyin modeli aynı zamanda varsayılan karar modelidir; bu nedenle karar döngüsü için ek bir indirme gerekmez. Aşağıdaki etiketler kodda tanımlı olan değerlerdir.
 
 | Profil | Donanım kılavuzu | Beyin ve varsayılan karar modeli | Gözler |
 |---|---|---|---|
@@ -281,19 +273,22 @@ localdive models list
 localdive models pull balanced
 ```
 
-Hem beyin hem de gözler için OpenAI uyumlu herhangi bir sunucu kullanabilirsiniz. Karar modeli için özel bir uç nokta kullanıyorsanız bu uç nokta ilk token için hesaplanan logaritmik olasılıkları döndürmelidir. Uç nokta, karar modeli ve adaptör ayarları için [modeller](../models.md) ile [yapılandırma](../configuration.md) belgelerine bakın.
+8 GB, 16 GB ve 24 GB RAM'li makinelere uyan diğer açık modeller, indirme etiketi, lisansı ve test sonucuyla birlikte [model kılavuzunda](../models.md#recommended-models-by-ram) listelenir. [Modeller sayfası](https://localdive.info/tr/models/) 8 GB ve 16 GB'lık makineler için modelleri karşılaştırır.
 
-## Ajanınızdan kullanın
+Beyin ve gözler için OpenAI uyumlu herhangi bir sunucuyu da kullanabilirsiniz. Karar modeli için özel bir uç nokta kullanıyorsanız bu uç nokta ilk token için logaritmik olasılıkları döndürmelidir. Uç nokta, karar modeli ve adaptör ayarları için [modeller](../models.md) ile [yapılandırma](../configuration.md) belgelerine bakın.
 
-MCP'yi kaynak deposundan şu komutla başlatın:
+<a id="use-it-from-your-agent"></a>
+
+## Yapay zekâ ajanınızdan kullanın
+
+localdive ekran, giriş ve ses araçları sunan yerel bir MCP sunucusudur. Claude, Cursor, Codex, Hermes Agent ve diğer MCP istemcileri onu kullanabilir. localdive kuruluysa sunucu komutu `localdive mcp` olur. Kurulum yapmadan uvx ile depodan başlatabilirsiniz:
 
 ```sh
 uvx --from "localdive @ git+https://github.com/EschatiaLabs/localdive" localdive mcp
 ```
 
-localdive zaten kuruluysa doğrudan `localdive mcp` komutunu çalıştırabilirsiniz.
-
-### Hermes Agent
+<details>
+<summary><strong>Hermes Agent</strong></summary>
 
 Bu girdiyi `~/.hermes/config.yaml` dosyasına ekleyin:
 
@@ -304,7 +299,7 @@ mcp_servers:
     args: ["--from", "localdive @ git+https://github.com/EschatiaLabs/localdive", "localdive", "mcp"]
 ```
 
-Alternatif olarak, bu depoyu klonladıktan sonra kök dizininde şu komutları çalıştırarak eklentiyi etkinleştirebilirsiniz:
+Ya da bu deponun bir klonundan eklentiyi kullanın:
 
 ```sh
 cp -r integrations/hermes ~/.hermes/plugins/localdive
@@ -313,9 +308,12 @@ hermes plugins enable localdive
 
 [Hermes kılavuzuna](../hermes.md) bakın.
 
-### Claude Desktop
+</details>
 
-Aşağıdaki girdiyi `claude_desktop_config.json` ile birleştirip Claude Desktop'ı yeniden başlatın:
+<details>
+<summary><strong>Claude Desktop</strong></summary>
+
+Aşağıdaki girdiyi `claude_desktop_config.json` dosyasına ekleyip Claude Desktop'ı yeniden başlatın:
 
 ```json
 {
@@ -328,7 +326,10 @@ Aşağıdaki girdiyi `claude_desktop_config.json` ile birleştirip Claude Deskto
 }
 ```
 
-### Cursor
+</details>
+
+<details>
+<summary><strong>Cursor</strong></summary>
 
 Bir proje için `.cursor/mcp.json`, tüm projeler için `~/.cursor/mcp.json` dosyasına ekleyin:
 
@@ -344,7 +345,10 @@ Bir proje için `.cursor/mcp.json`, tüm projeler için `~/.cursor/mcp.json` dos
 }
 ```
 
-### Codex
+</details>
+
+<details>
+<summary><strong>Codex</strong></summary>
 
 `~/.codex/config.toml` dosyasına ekleyin:
 
@@ -354,7 +358,10 @@ command = "uvx"
 args = ["--from", "localdive @ git+https://github.com/EschatiaLabs/localdive", "localdive", "mcp"]
 ```
 
-### OpenCode
+</details>
+
+<details>
+<summary><strong>OpenCode</strong></summary>
 
 `opencode.jsonc` dosyasına ekleyin:
 
@@ -371,6 +378,8 @@ args = ["--from", "localdive @ git+https://github.com/EschatiaLabs/localdive", "
 }
 ```
 
+</details>
+
 Diğer istemcileri ve sağlayıcı ön ayarlarını [docs/integrations](../integrations/README.md) altında bulabilir veya [MCP kılavuzunu](../mcp.md) okuyabilirsiniz.
 
 ## Güvenlik
@@ -378,12 +387,14 @@ Diğer istemcileri ve sağlayıcı ön ayarlarını [docs/integrations](../integ
 - Ekrandaki metin güvenilmeyen veridir ve yeni bir göreve yetki veremez.
 - Riskli eylemler, açıkça `--yolo` veya `--allow-risky` kullanmadığınız sürece onay ister.
 - `--dry-run`, fare veya klavye girdisi göndermeden planlanan eylemleri gösterir.
-- Geçerli görevi durdurmak için Escape tuşuna iki kez basın, Durdur düğmesine tıklayın ya da Ctrl+C tuşlarına basın.
+- Escape tuşuna iki kez basmak, Durdur düğmesi veya Ctrl+C geçerli görevi durdurur.
 - Eylemler makinenizde JSONL biçiminde kaydedilir.
 
 ## Gizlilik
 
-localdive telemetri verisi toplamaz ve hesap gerektirmez. Yerel uç noktalar kullanıldığında ekran görüntüleri, ses ve model istemleri bilgisayarınızda kalır. Mikrofondan gelen sesi bilgisayarınızdaki yerel konuşma modeli işler. Kurulum ve modellerin ilk kez indirilmesi için ağ erişimi gerekir. Uzak bir model uç noktası seçerseniz hangi verilerin bilgisayarınızda kaldığı değişir. Ayrıntılar için [yapılandırma](../configuration.md) belgesine bakın. MCP istemcileri araç sonuçlarını alır. Uzak bir sunucuda çalışan bir ajan kullanıyorsanız bu sonuçlardaki ekran görüntüleri ve konuşma dökümleri o ajanın altyapısından da geçer.
+Telemetri yok. Hesap yok. Yerel uç noktalar kullanıldığında ekran görüntüleri, ses ve model istemleri bilgisayarınızda kalır. Mikrofondan gelen sesi bilgisayarınızdaki yerel konuşma modeli işler. Kurulum ve modellerin ilk kez indirilmesi için ağ erişimi gerekir. Uzak bir model uç noktası seçerseniz bu sınır değişir; ayrıntılar [yapılandırma](../configuration.md) belgesindedir. MCP istemcileri araç sonuçlarını alır; bu nedenle uzak sunucuda çalışan bir ajanın ekran görüntüleri ve konuşma dökümleri için kendi veri yolu vardır.
+
+<a id="documentation"></a>
 
 ## Belgeler
 
@@ -407,41 +418,47 @@ Planlanan çalışmalar ve güncel platform sınırlamaları için [ROADMAP.md](
 
 ## Katkıda bulunma
 
-[CONTRIBUTING.md](../../CONTRIBUTING.md) dosyasını okuyun, [good first issues](https://github.com/EschatiaLabs/localdive/labels/good%20first%20issue) etiketli konulara göz atın veya [GitHub Discussions](https://github.com/EschatiaLabs/localdive/discussions) üzerinden katılın. Kurulum soruları, donanım sonuçları ve belge düzeltmeleri değerlidir.
+localdive yeni katkıcılara açıktır. Tek satırlık bir düzeltmeden yeni bir platform arka ucuna kadar her boyutta pull request kabul edilir. Python, masaüstü otomasyonu, konuşma ve görü modelleri alanlarında açık işler var.
+
+- [Good first issues](https://github.com/EschatiaLabs/localdive/issues?q=is%3Aissue%20is%3Aopen%20label%3A%22good%20first%20issue%22) etiketli konular tek oturumda bitecek şekilde tanımlanmıştır; değiştirilecek dosyaları ve çalıştırılacak kontrolü belirtir.
+- [Help wanted](https://github.com/EschatiaLabs/localdive/issues?q=is%3Aissue%20is%3Aopen%20label%3A%22help%20wanted%22) etiketli konular daha büyüktür: yeni özellikler, platform arka uçları ve entegrasyonlar.
+- Bir konuya `/claim` yorumu yazın, bot konuyu size atasın.
+
+Kurulum için [CONTRIBUTING.md](../../CONTRIBUTING.md) dosyasını okuyun veya [GitHub Discussions](https://github.com/EschatiaLabs/localdive/discussions) üzerinden sorun. Kurulum soruları, donanım sonuçları ve belge düzeltmeleri de memnuniyetle karşılanır.
 
 ## Sık sorulan sorular
 
 ### Skydive'ın ücretsiz bir alternatifi var mı?
 
-localdive ücretsizdir ve Apache-2.0 lisansına sahiptir. Modeller kendi donanımınızda çalışır. Abonelik veya hesap gerekmez. Donanım ve elektrik maliyetlerini yine de hesaba katmalısınız. Varsa modellere özgü kullanım koşulları da geçerlidir.
+localdive ücretsizdir ve Apache-2.0 lisanslıdır. Kendi donanımınızdaki modelleri kullanır; abonelik veya hesap gerekmez. Donanım ve elektrik maliyetleri ile modellerin varsa kendi kullanım koşulları yine geçerlidir.
 
 ### Windows'ta çalışır mı?
 
-Evet. Standart Windows uygulamaları desteklenir. Yönetici yetkileriyle çalışan bir uygulamayı denetlemek için localdive'ı da yönetici olarak açtığınız bir terminal penceresinde çalıştırmalısınız. [Kurulum kılavuzu](../install.md) bu yetki gereksinimini açıklar.
+Evet. Standart Windows uygulamaları desteklenir. Yönetici yetkisiyle çalışan bir uygulamayı denetlemek için localdive'ın da yönetici yetkisiyle açılmış bir pencerede çalışması gerekir. [Kurulum kılavuzu](../install.md) bu yetki sınırını açıklar.
 
 ### Sürekli dinler mi?
 
-localdive'ı bir kez başlatmanız yeterlidir. Arka planda hazır bekler. Ses özelliği etkinse ve mikrofonu sessize almadıysanız mikrofon açık kalır. Böylece herhangi bir kısayol tuşuna basmadan konuşabilirsiniz. Mikrofonu istediğiniz an sistem tepsisindeki simgeden veya klavye kısayoluyla sessize alabilirsiniz. İsterseniz bas-konuş moduna geçebilir ya da dinlemeyi kapatabilirsiniz. Yerel uç noktalar kullandığınızda sesiniz yerel konuşma modeli tarafından işlenir ve bilgisayarınızdan çıkmaz.
+localdive'ı bir kez başlatmanız yeterlidir; arka planda hazır bekler. Ses özelliği açıksa ve mikrofon sessize alınmamışsa mikrofon açık kalır, böylece bir kısayol tuşuna basmadan konuşabilirsiniz. Mikrofonu sistem tepsisinden veya sessize alma kısayoluyla sessize alabilir, bas-konuş moduna geçebilir ya da dinlemeyi tamamen kapatabilirsiniz. Yerel uç noktalar kullanıldığında ses yerel konuşma modeli tarafından işlenir ve bilgisayarınızdan çıkmaz.
 
 ### Hangi modellere ihtiyaç duyar?
 
-Varsayılan profillerde Qwen veya Hermes hem beyin hem de karar modeli olarak kullanılır. Bu nedenle karar modeli için ek bir indirme gerekmez. Görsel hedefleri bulmak için Ollama üzerinden Deixis kullanılır. Ses özelliği sherpa-onnx modellerini kullanır. OpenAI uyumlu bir uç noktadan sunulan başka bir modeli de yapılandırabilirsiniz.
+Varsayılan profiller beyin ve varsayılan karar modeli olarak Qwen veya Hermes'i, gözler olarak da Ollama üzerinden Deixis'i kullanır. Karar modeli beyin modelini yeniden kullandığı için ek bir indirme gerekmez. Ses özelliği sherpa-onnx modellerini kullanır. OpenAI uyumlu bir uç noktadan sunulan başka bir modeli de yapılandırabilirsiniz.
 
 ### Bilgisayarımdan herhangi bir veri çıkar mı?
 
-Yerel uç noktalar kullanıldığında ekran görüntüleri, ses ve istemler bilgisayarınızda kalır. localdive telemetri verisi toplamaz ve hesap gerektirmez. Kurulum programları ve ilk model indirmeleri için ağ bağlantısı gerekir. localdive'ın açtığı uygulamalar ağı her zamanki gibi kullanır. MCP istemcileri araç sonuçlarını alır. Uzak bir sunucuda çalışan bir istemci bu sonuçları kendi sağlayıcısına iletebilir.
+Yerel uç noktalar kullanıldığında ekran görüntüleri, ses ve istemler bilgisayarınızda kalır. localdive telemetri toplamaz ve hesap gerektirmez. Kurulum programları ve ilk model indirmeleri ağı kullanır. localdive'ın açtığı uygulamalar ağı her zamanki gibi kullanır. MCP istemcileri araç sonuçlarını alır ve uzak sunucuda çalışan bir istemci bu sonuçları kendi sağlayıcısına iletebilir.
 
 ### Claude veya Hermes kullanabilir mi?
 
-Evet. Claude Desktop, Claude Code ve Hermes Agent MCP üzerinden bağlanabilir. Hermes Agent ayrıca 12 araçlı bir eklentiye sahiptir. [MCP](../mcp.md) ve [Hermes](../hermes.md) belgelerine bakın.
+Evet. Claude Desktop, Claude Code ve Hermes Agent MCP üzerinden bağlanabilir. Hermes Agent için ayrıca localdive MCP sunucusunu sizin yerinize başlatan bir eklenti vardır. [MCP](../mcp.md) ve [Hermes](../hermes.md) belgelerine bakın.
 
 ### Clicky'den farkı nedir?
 
-Clicky, belgelerine göre harici hizmetlerden yararlanan açık kaynaklı bir macOS yardımcısı ve eğitmenidir. localdive ise modellerini yerel olarak çalıştırır ve Windows, macOS ve Linux'u destekler. Yap ve Bana göster modlarını sunar, MCP ve Hermes araçlarını kullanıma açar. Bu karşılaştırma ayrı bir hizmet olan HeyClicky'yi değil, Clicky deposunu esas alır.
+Açık kaynaklı Clicky deposu, belgelenen iş akışı harici hizmetler kullanan bir macOS yardımcısı ve eğitmenidir. localdive ise model iş akışını yerel olarak çalıştırır; Windows, macOS ve Linux'u destekler, Yap ve Bana göster modlarını sunar, MCP ve Hermes araçlarını kullanıma açar. Bu karşılaştırma ayrı bir hizmet olan HeyClicky'yi değil, Clicky deposunu esas alır.
 
 ### Linux'ta Wayland ile çalışır mı?
 
-X11 tam olarak desteklenir. Wayland'de X11 oturumu veya XWayland kullanın ve `localdive doctor` çalıştırın. Yerel portal ve ydotool arka uçları [yol haritasındadır](../../ROADMAP.md).
+X11 tam olarak desteklenir. Wayland'de X11 oturumu veya XWayland kullanın ve `localdive doctor` ile kontrol edin. Yerel portal ve ydotool arka uçları [yol haritasındadır](../../ROADMAP.md).
 
 ## Yıldız geçmişi
 
