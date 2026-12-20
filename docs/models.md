@@ -15,14 +15,14 @@ Use all four as a voice assistant that works your computer, or run only the clic
 
 The tags below come directly from `src/localdive/models.toml`.
 
-| Profile | Hardware guide | Brain and default decider | Vision | Eyes | Adapter |
-|---|---|---|---|---|---|
-| `tiny` | CPU, 8 GB RAM | `qwen3.5:2b` | Yes | `mertkayacs/deixis-0.8b:q4_k_m` | `deixis` |
-| `balanced` | 16 GB RAM | `qwen3.5:4b` | Yes | `mertkayacs/deixis-4b:q4_k_m` | `deixis` |
-| `max` | 24 GB GPU or Apple Silicon with 32 GB RAM | `qwen3.5:27b` | Yes | `mertkayacs/deixis-4b:q4_k_m` | `deixis` |
-| `hermes` | 16 GB RAM | `hermes3:8b` | No | `mertkayacs/deixis-4b:q4_k_m` | `deixis` |
+| Profile | Hardware guide | Brain | Default decider | Brain vision | Eyes | Adapter |
+|---|---|---|---|---|---|---|
+| `tiny` | CPU, 8 GB RAM | `qwen3.5:2b` | `qwen3.5:2b` | Yes | `mertkayacs/deixis-0.8b:q4_k_m` | `deixis` |
+| `balanced` | 16 GB RAM | `qwen3.5:4b` | `qwen3.5:4b` | Yes | `mertkayacs/deixis-4b:q4_k_m` | `deixis` |
+| `max` | 24 GB GPU or Apple Silicon with 32 GB RAM | `qwen3.5:27b` | `qwen3.5:27b` | Yes | `mertkayacs/deixis-4b:q4_k_m` | `deixis` |
+| `hermes` | 16 GB RAM | `hermes3:8b` | `qwen3.5:4b` | No | `mertkayacs/deixis-4b:q4_k_m` | `deixis` |
 
-The default `planner = "decision"` uses each profile's brain model as its decider. No extra model download is needed. The brain client is separate from the decision runtime and writes words only when they are needed. The tiny profile is designed to keep only one model active at a time. The Hermes profile uses the Deixis eyes to supply screen coordinates because its brain has no vision input.
+`tiny`, `balanced` and `max` reuse their brain model for decisions. The `hermes` profile needs a separate download of `qwen3.5:4b` to choose actions. The brain client is separate from the decision runtime and writes words only when they are needed. The tiny profile is designed to keep only one model active at a time. The Hermes profile uses the Deixis eyes to supply screen coordinates because its brain has no vision input.
 
 List the profiles before downloading anything:
 
@@ -244,7 +244,7 @@ model = "Terminus-1"
 vision = false
 ```
 
-The decider uses the brain model unless you override it. To keep the decider on a profile's own model, set its `[<profile>.decider]` table, for example `runtime = "ollama"` and `model = "qwen3.5:2b"` for `tiny`.
+The default decider depends on the profile. To keep the decider on a profile's own model, set its `[<profile>.decider]` table, for example `runtime = "ollama"` and `model = "qwen3.5:2b"` for `tiny`.
 
 This run used localdive 0.2.3 with `llama-server` from llama.cpp b13171 and `compactintelligence-ai/Terminus-1-GGUF:Q4_K_M` (1.30 GB), on 4 CPU threads of an 8 vCPU Intel Xeon VM with 16 GB RAM and no GPU:
 

@@ -5,7 +5,7 @@ Hermes Agent can connect to localdive in two independent ways:
 - Install the plugin, which starts the MCP server of your localdive installation.
 - Add the MCP server to the Hermes configuration yourself.
 
-The `hermes` model profile is a separate option. It selects a Nous Research Hermes model as localdive's brain and default decider, and works with or without Hermes Agent. In the default decision loop, the decider chooses actions and the language client writes replies and text to type.
+The `hermes` model profile is a separate option. It works with or without Hermes Agent. In the default decision loop, the decider chooses actions and the language client writes replies and text to type.
 
 ## Requirements
 
@@ -56,14 +56,18 @@ hermes mcp list
 
 ## Use the Hermes model profile
 
-This selects the Hermes brain and default decider, plus Deixis eyes, inside localdive:
+The `hermes` profile needs three models. Download any you don't already have with the first command below:
+
+- `hermes3:8b` writes replies and text to type.
+- `qwen3.5:4b` chooses actions as the default decider.
+- `mertkayacs/deixis-4b:q4_k_m` locates targets on screen.
 
 ```sh
 localdive models pull hermes
 localdive do "Open the download page and scroll to the summary" --profile hermes
 ```
 
-The exact brain tag is `hermes3:8b`. It has no vision input in this profile, so Deixis supplies coordinates from screenshots.
+Hermes has no vision input in this profile, so Deixis supplies coordinates from screenshots.
 
 ## Validate a plugin checkout
 

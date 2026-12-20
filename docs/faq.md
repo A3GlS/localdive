@@ -14,7 +14,7 @@ Four swappable local parts cover different roles: optional voice, the Deixis cli
 
 The decision catalog offers Deem-4B for English, Karar-4B for Turkish, Wähler-4B for German, and stock qwen3.5 0.8B, 2B and 4B models. Other Ollama tags and runtime models with logprobs also work. Ollama 0.12.11 or newer is required because the decider reads first-token logprobs.
 
-With a brain configured, the shipped profiles reuse its Qwen or Hermes model as the default decider, so no extra download is needed. `tiny` targets 8 GB RAM, `balanced` and `hermes` target 16 GB, and `max` targets a 24 GB GPU or Apple Silicon with 32 GB RAM. Exact tags, calibration and selection settings are listed in [models](models.md). You can use another OpenAI-compatible server and select a matching grounding adapter.
+`tiny`, `balanced` and `max` reuse their brain model for decisions. The `hermes` profile needs a separate download of `qwen3.5:4b` to choose actions. `tiny` targets 8 GB RAM, `balanced` and `hermes` target 16 GB, and `max` targets a 24 GB GPU or Apple Silicon with 32 GB RAM. Exact tags, calibration and selection settings are listed in [models](models.md). You can use another OpenAI-compatible server and select a matching grounding adapter.
 
 ## Why a decision model?
 

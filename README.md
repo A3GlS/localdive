@@ -299,14 +299,14 @@ The products make different trade-offs. See the [sourced comparison](docs/compar
 
 ## Models
 
-Profiles in `src/localdive/models.toml` select a brain model and a grounding model. The brain model is also the default decider, so the decision loop needs no extra download. These tags are the values shipped in the code.
+`tiny`, `balanced` and `max` reuse their brain model for decisions. The `hermes` profile needs a separate download of `qwen3.5:4b` to choose actions. These are the tags shipped in `src/localdive/models.toml`.
 
-| Profile | Hardware guide | Brain and default decider | Eyes |
-|---|---|---|---|
-| `tiny` | CPU, 8 GB RAM | `qwen3.5:2b` | `mertkayacs/deixis-0.8b:q4_k_m` |
-| `balanced` | 16 GB RAM | `qwen3.5:4b` | `mertkayacs/deixis-4b:q4_k_m` |
-| `max` | 24 GB GPU or Apple Silicon with 32 GB RAM | `qwen3.5:27b` | `mertkayacs/deixis-4b:q4_k_m` |
-| `hermes` | 16 GB RAM | `hermes3:8b` | `mertkayacs/deixis-4b:q4_k_m` |
+| Profile | Hardware guide | Brain | Default decider | Eyes |
+|---|---|---|---|---|
+| `tiny` | CPU, 8 GB RAM | `qwen3.5:2b` | `qwen3.5:2b` | `mertkayacs/deixis-0.8b:q4_k_m` |
+| `balanced` | 16 GB RAM | `qwen3.5:4b` | `qwen3.5:4b` | `mertkayacs/deixis-4b:q4_k_m` |
+| `max` | 24 GB GPU or Apple Silicon with 32 GB RAM | `qwen3.5:27b` | `qwen3.5:27b` | `mertkayacs/deixis-4b:q4_k_m` |
+| `hermes` | 16 GB RAM | `hermes3:8b` | `qwen3.5:4b` | `mertkayacs/deixis-4b:q4_k_m` |
 
 ```sh
 localdive models list
@@ -481,7 +481,7 @@ localdive starts once and stays ready in the background. While voice is on and u
 
 ### Which models does it need?
 
-The default profiles use Qwen or Hermes as the brain and default decider, with Deixis eyes through Ollama. The decider reuses the brain model, so no extra download is needed. Voice uses sherpa-onnx models. You can configure another model served through an OpenAI-compatible endpoint.
+The shipped profiles use Qwen or Hermes for text, Qwen for decisions and Deixis for grounding through Ollama. Voice uses sherpa-onnx models. You can configure another model served through an OpenAI-compatible endpoint.
 
 ### Does anything leave my computer?
 

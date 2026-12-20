@@ -116,7 +116,7 @@ The CLI flags `localdive up --listen`, `--voice` and `--no-voice` override these
 
 ## Decider keys
 
-Each profile can have a `[<profile>.decider]` table. Without an override, the decider uses that profile's brain model, so no extra download is needed. This example selects the trained Deem-4B model and its built-in calibration for the balanced profile:
+Each profile can have a `[<profile>.decider]` table. `tiny`, `balanced` and `max` reuse their brain model for decisions. The `hermes` profile needs a separate download of `qwen3.5:4b` to choose actions. This example selects the trained Deem-4B model and its built-in calibration for the balanced profile:
 
 ```toml
 [balanced.decider]
@@ -128,7 +128,7 @@ calibration = "builtin:deem-4b"
 | Key | Type and default | Meaning |
 |---|---|---|
 | `<profile>.decider.runtime` | String, `ollama` in shipped profiles | Decision runtime: `ollama` or `openai` |
-| `<profile>.decider.model` | String, profile brain model | Model that scores the labeled action options |
+| `<profile>.decider.model` | String, `qwen3.5:4b` for `hermes`, otherwise the profile brain model | Model that scores the labeled action options |
 | `<profile>.decider.calibration` | String, unset | Optional calibration JSON path or `builtin:deem-4b` |
 | `<profile>.decider.base_url` | String, runtime default | Optional decision endpoint override |
 | `<profile>.decider.api_key_env` | String, unset | Environment variable name holding the Bearer token (inherited from `brain` when sharing the runtime; a literal `api_key` takes precedence over `api_key_env`) |
