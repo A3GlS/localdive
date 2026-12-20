@@ -418,6 +418,39 @@ def test_linux_desktop_entries_skip_hidden_and_respect_precedence(tmp_path: Path
     assert resolve_linux_desktop_entry("konsole", dirs=dirs) == konsole
 
 
+def test_linux_desktop_entries_match_translated_names(tmp_path: Path) -> None:
+    apps = tmp_path / "applications"
+    calculator = _write_desktop_entry(
+        apps,
+        "calculator.desktop",
+        Name="Calculator",
+        Exec="calculator",
+        **{"Name[de]": "Taschenrechner", "Name[tr]": "Hesap Makinesi"},
+    )
+    # This entry sorts first, but its match is only a translated name, so the
+    # entry whose plain Name matches below should still win.
+    _write_desktop_entry(
+        apps,
+        "a-other.desktop",
+        Name="Other",
+        Exec="other",
+        **{"Name[de]": "Rechner"},
+    )
+    plain = _write_desktop_entry(apps, "z-rechner.desktop", Name="Rechner", Exec="rechner")
+    _write_desktop_entry(
+        apps,
+        "secret.desktop",
+        Name="Secret",
+        Hidden="true",
+        **{"Name[de]": "Geheim"},
+    )
+
+    for name in ("Calculator", "taschenrechner", "HESAP MAKINESI"):
+        assert resolve_linux_desktop_entry(name, dirs=[apps]) == calculator
+    assert resolve_linux_desktop_entry("rechner", dirs=[apps]) == plain
+    assert resolve_linux_desktop_entry("Geheim", dirs=[apps]) is None
+
+
 def test_linux_desktop_entry_dirs_follow_xdg_variables(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:

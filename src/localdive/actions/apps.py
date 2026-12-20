@@ -184,14 +184,18 @@ def _read_desktop_entry(path: Path) -> dict[str, str]:
 def resolve_linux_desktop_entry(name: str, *, dirs: Iterable[Path] | None = None) -> Path | None:
     """Find the .desktop file whose Name matches ``name``, ignoring case.
 
-    Entries with NoDisplay=true or Hidden=true are skipped. As in the XDG spec, an
-    entry hides the entries with the same desktop file ID in later directories, so a
-    user's own copy, even a hidden one, wins over the system's.
+    Translated names such as Name[de] match too, because those are the names a
+    desktop in that language shows. A plain Name match wins over a translated
+    one when two entries fit. Entries with NoDisplay=true or Hidden=true are
+    skipped. As in the XDG spec, an entry hides the entries with the same
+    desktop file ID in later directories, so a user's own copy, even a hidden
+    one, wins over the system's.
     """
     wanted = name.strip().casefold()
     if not wanted:
         return None
     seen_ids: set[str] = set()
+    translated_match: Path | None = None
     for root in _default_desktop_entry_dirs() if dirs is None else dirs:
         if not root.is_dir():
             continue
@@ -207,7 +211,12 @@ def resolve_linux_desktop_entry(name: str, *, dirs: Iterable[Path] | None = None
                 continue
             if entry.get("Name", "").casefold() == wanted:
                 return path
-    return None
+            if translated_match is None and any(
+                key.startswith("Name[") and key.endswith("]") and value.casefold() == wanted
+                for key, value in entry.items()
+            ):
+                translated_match = path
+    return translated_match
 
 
 def _desktop_entry_command(path: Path) -> list[str] | None:
