@@ -188,9 +188,31 @@ _SYSTEM_APPS = re.compile(
     r"|.*polkit.*|.*policykit.*|lxpolkit|pinentry.*|gcr-prompter|gksu.*|kdesu.*|.*askpass)$"
 )
 _SYSTEM_TITLES = re.compile(
-    r"^(?:user account control|benutzerkontensteuerung|kullanici hesabi denetimi|windows security"
-    r"|windows-sicherheit|windows guvenligi|authenticat(?:e|ion required)|authentifizierung.*"
-    r"|kimlik dogrulama.*|.* (?:setup|installer|setup wizard|installationsassistent|kurulumu))$"
+    # User Account Control and Windows Security. The incoming title is folded.
+    r"^(?:user account control|benutzerkontensteuerung|control de cuentas de usuario"
+    r"|controle de compte d['’]utilisateur|controllo dell['’]account utente"
+    r"|controle de conta de usuario|kullanici hesabi denetimi|udhibiti wa akaunti ya mtumiaji"
+    r"|التحكم في حساب المستخدم|उपयोगकर्ता खाता नियंत्रण|ব্যবহারকারীর অ্যাকাউন্ট নিয়ন্ত্রণ"
+    r"|ユーザー アカウント制御|사용자 계정 컨트롤|用户帐户控制"
+    r"|windows security|windows-sicherheit|seguridad de windows|securite windows"
+    r"|sicurezza di windows|seguranca do windows|windows guvenligi|usalama wa windows"
+    r"|أمن windows|أمان windows|windows सुरक्षा|windows নিরাপত্তা"
+    r"|windows セキュリティ|windows 보안|windows 安全中心"
+    # GNOME Shell and KDE's polkit agent sometimes translate the same prompt differently.
+    r"|authenticat(?:e|ion required)|authentifizierung.*|anmeldung erforderlich"
+    r"|se necesita autenticacion|authentification (?:necessaire|requise)"
+    r"|richiesta autenticazione|autenticazione richiesta|autenticacao necessaria"
+    r"|kimlik dogrulama.*|uthibitishaji unahitajika|الاستيثاق مطلوب"
+    r"|सत्यापन आवश्यक|प्रमाणित करना|প্রমাণীকরণ আবশ্যক"
+    r"|認証が必要です|인증이 필요합니다|인증 필요함|需要认证|需要进行身份验证"
+    r"|.* (?:setup|installer|setup wizard|installationsassistent|kurulumu))$"
+)
+# Product names can also be browser tabs or documents. Check the app when available.
+_INSTALLER_APPS = re.compile(r"(?:setup|install(?:er)?)(?![a-z])")
+_INSTALLER_TITLES = re.compile(
+    r"^(?:(?:installation de|instalacion de|installazione di|instalacao do|usanidi wa|تثبيت) .+"
+    r"|(?:setup|installation|instalar|설치) - .+|.+ - (?:instalador|kurulum yardimcisi)"
+    r"|.+-installation|.+ (?:সেটআপ|の?セットアップ|설치|安装))$"
 )
 
 _PLUS = re.compile(r"(?<=[^\s+])\s*\+\s*")
@@ -286,9 +308,12 @@ def press_risk(name: str, role: str = "", *, closes_window: bool = False) -> str
 def is_system_dialog(window: Window | None) -> bool:
     if window is None:
         return False
+    app = fold(window.app).strip()
+    title = fold(window.title).strip()
     return bool(
-        _SYSTEM_APPS.match(fold(window.app).strip())
-        or _SYSTEM_TITLES.match(fold(window.title).strip())
+        _SYSTEM_APPS.match(app)
+        or _SYSTEM_TITLES.match(title)
+        or ((not app or _INSTALLER_APPS.search(app)) and _INSTALLER_TITLES.match(title))
     )
 
 

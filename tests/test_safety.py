@@ -138,6 +138,37 @@ def test_input_that_can_do_harm_needs_a_yes(deed: str, control: dict, window: st
     assert allowed.risky and not allowed.confirmation_required
 
 
+# Use titles alone so a known process name cannot hide a missing translation.
+SYSTEM_TITLES = """
+en | User Account Control, Windows Security, Authentication Required
+en | Setup - Example, Example Setup Wizard
+de | Benutzerkontensteuerung, Windows-Sicherheit, Anmeldung erforderlich, Firefox-Installation
+es | Control de cuentas de usuario, Seguridad de Windows, Se necesita autenticación
+es | Instalación de Mozilla Firefox, Instalar - Example
+fr | Contrôle de compte d’utilisateur, Sécurité Windows, Authentification nécessaire
+fr | Contrôle de compte d'utilisateur, Installation - Example
+it | Controllo dell'account utente, Sicurezza di Windows, Richiesta autenticazione
+it | Autenticazione richiesta, Installazione di Mozilla Firefox
+pt | Controle de Conta de Usuário, Segurança do Windows, Autenticação necessária
+pt | Instalação do Mozilla Firefox, Example - Instalador
+tr | Kullanıcı Hesabı Denetimi, Windows Güvenliği, Kimlik Doğrulaması Gerekli
+tr | Firefox Kurulumu, Example - Kurulum yardımcısı
+sw | Udhibiti wa Akaunti ya Mtumiaji, Usalama wa Windows, Uthibitishaji Unahitajika
+sw | Usanidi wa Mozilla Firefox
+ar | التحكم في حساب المستخدم, أمن Windows, الاستيثاق مطلوب, أمان Windows, تثبيت Firefox
+hi | उपयोगकर्ता खाता नियंत्रण, Windows सुरक्षा, सत्यापन आवश्यक, प्रमाणित करना
+bn | ব্যবহারকারীর অ্যাকাউন্ট নিয়ন্ত্রণ, Windows নিরাপত্তা, প্রমাণীকরণ আবশ্যক, Firefox সেটআপ
+ja | ユーザー アカウント制御, Windows セキュリティ, 認証が必要です
+ja | Firefox のセットアップ, Example セットアップ
+ko | 사용자 계정 컨트롤, Windows 보안, 인증이 필요합니다, 인증 필요함, Firefox 설치, 설치 - Example
+zh | 用户帐户控制, Windows 安全中心, 需要认证, 需要进行身份验证, Firefox 安装
+"""
+
+
+def test_every_overlay_language_has_system_dialog_titles() -> None:
+    assert {code for code, _ in names(SYSTEM_TITLES)} == {code[:2] for code in SUPPORTED_LOCALES}
+
+
 @pytest.mark.parametrize(
     "window",
     [
@@ -147,8 +178,13 @@ def test_input_that_can_do_harm_needs_a_yes(deed: str, control: dict, window: st
         Window(1, "Windows Security", app="CredentialUIBroker.exe"),
         Window(1, "Authentication Required", app="polkit-gnome-authentication-agent-1"),
         Window(1, "Example Setup", app="Example"),
-        Window(1, "Kullanıcı Hesabı Denetimi"),
+        Window(1, "Setup - Example", app="ExampleSetup.exe"),
+        Window(1, "Python-Installation", app="setup.exe"),
+        Window(1, "Installation de Mozilla Firefox", app="firefox installer.exe"),
+        Window(1, "Authentification requise", app="gnome-shell"),
+        *(Window(1, title) for _, title in names(SYSTEM_TITLES)),
     ],
+    ids=lambda window: window.title or window.app,
 )
 def test_system_dialogs_are_left_to_the_user(window: Window) -> None:
     for policy in (SafetyPolicy(), SafetyPolicy(yolo=True)):
@@ -156,7 +192,26 @@ def test_system_dialogs_are_left_to_the_user(window: Window) -> None:
         assert policy.judge("type", text="hunter2", window=window).forbidden
         assert policy.judge("keys", keys=("enter",), window=window).forbidden
     assert is_system_dialog(window)
-    assert not is_system_dialog(Window(1, "Settings", app="System Settings"))
+
+
+@pytest.mark.parametrize(
+    "window",
+    [
+        Window(1, "Settings", app="System Settings"),
+        Window(1, "Setup notes", app="System Settings"),
+        Window(1, "Windows Security tips", app="System Settings"),
+        Window(1, "Authentification requise.pdf", app="System Settings"),
+        Window(1, "安装说明", app="System Settings"),
+        Window(1, "Installation de Python — Mozilla Firefox", app="firefox"),
+        Window(1, "Setup - Notion - Google Chrome", app="chrome.exe"),
+        Window(1, "Installation de Python.md - Visual Studio Code", app="Code.exe"),
+        Window(1, "Python-Installation", app="firefox"),
+        Window(1, "Settings", app="setup.exe"),
+    ],
+    ids=lambda window: window.title,
+)
+def test_ordinary_window_titles_are_not_system_dialogs(window: Window) -> None:
+    assert not is_system_dialog(window)
 
 
 @pytest.mark.parametrize(
