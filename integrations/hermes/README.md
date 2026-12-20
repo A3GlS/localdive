@@ -39,6 +39,7 @@ Hermes lists every tool as `mcp__localdive__NAME`:
 |---|---|
 | `status` | Version, profile, stop, overlay and voice state |
 | `screenshot` | Picture of the screen |
+| `controls` | Controls of the front window, without field values |
 | `locate` | Find an element without clicking |
 | `click` | Click a described target, or x and y |
 | `type_text` | Type text, optionally into a target and with Enter |

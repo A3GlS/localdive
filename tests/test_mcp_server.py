@@ -13,6 +13,7 @@ from PIL import Image
 
 from fake_desktop import Desktop, Pane
 from localdive import api, mcp_server
+from localdive.a11y.base import NullSource
 from localdive.a11y.types import Element, Snapshot
 from localdive.agent.result import ConfirmationUnavailable
 from localdive.decide.types import Decision, FieldResult
@@ -152,6 +153,7 @@ def test_mcp_tools_screenshot_and_risk_refusal(tmp_path: Path) -> None:
             names = {tool.name for tool in tools.tools}
             assert {
                 "screenshot",
+                "controls",
                 "locate",
                 "click",
                 "type_text",
@@ -488,6 +490,104 @@ def test_mcp_run_task_passes_the_app_scope(monkeypatch: Any) -> None:
 
     asyncio.run(scenario())
     assert calls == [{"app": "TextEdit"}, {}]
+
+
+class FormElements:
+    def snapshot(
+        self, max_elements: int = 200, timeout_s: float = 1.5, window: Window | None = None
+    ) -> Snapshot:
+        return Snapshot(
+            "Mail",
+            "New message",
+            (
+                Element(0, "textbox", "To", "secret@example.com", (10, 20, 300, 24), focused=True),
+                Element(1, "checkbox", "Copy me", None, (10, 50, 80, 20), checked=True),
+                Element(2, "button", "Send", None, (10, 80, 60, 24), enabled=False),
+            ),
+            "uia",
+        )
+
+
+class BrokenElements:
+    def snapshot(
+        self, max_elements: int = 200, timeout_s: float = 1.5, window: Window | None = None
+    ) -> Snapshot:
+        raise OSError("UI Automation timed out")
+
+
+def call_controls(elements: Any) -> dict[str, Any]:
+    api.use_runtime(
+        api.Runtime(
+            {}, screen=FakeScreen(), elements=elements, windows=NoWindows("no desktop in tests")
+        )
+    )
+
+    async def scenario() -> dict[str, Any]:
+        async with Client(create_server()) as session:
+            return structured(await session.call_tool("controls", {}))
+
+    return asyncio.run(scenario())
+
+
+def test_mcp_controls_lists_the_front_window_without_values() -> None:
+    result = call_controls(FormElements())
+
+    assert result["ok"]
+    assert (result["app"], result["window"], result["source"], result["note"]) == (
+        "Mail",
+        "New message",
+        "uia",
+        "",
+    )
+    assert result["controls"] == [
+        {
+            "id": 0,
+            "role": "textbox",
+            "name": "To",
+            "state": {"enabled": True, "focused": True, "visible": True},
+            "box": [10, 20, 300, 24],
+        },
+        {
+            "id": 1,
+            "role": "checkbox",
+            "name": "Copy me",
+            "state": {"enabled": True, "focused": False, "visible": True, "checked": True},
+            "box": [10, 50, 80, 20],
+        },
+        {
+            "id": 2,
+            "role": "button",
+            "name": "Send",
+            "state": {"enabled": False, "focused": False, "visible": True},
+            "box": [10, 80, 60, 24],
+        },
+    ]
+    assert "secret@example.com" not in json.dumps(result)
+
+
+@pytest.mark.parametrize(
+    "elements,note",
+    [
+        (NullSource("Accessibility backend is unavailable"), "backend is unavailable"),
+        (BrokenElements(), "UI Automation timed out"),
+    ],
+)
+def test_mcp_controls_without_a_tree_returns_an_empty_list_and_the_reason(
+    elements: Any, note: str
+) -> None:
+    result = call_controls(elements)
+
+    assert result["ok"]
+    assert result["controls"] == []
+    assert note in result["note"]
+
+
+def test_mcp_controls_is_read_only() -> None:
+    tools = {tool.name: tool for tool in asyncio.run(create_server().list_tools())}
+    annotations = tools["controls"].annotations
+    assert annotations is not None
+    assert annotations.read_only_hint
+    assert annotations == tools["screenshot"].annotations
 
 
 def test_every_tool_and_argument_is_described() -> None:

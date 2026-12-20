@@ -10,7 +10,7 @@ import numpy as np
 from platformdirs import user_data_dir
 
 from localdive import __version__
-from localdive.a11y.types import ElementSource
+from localdive.a11y.types import Element, ElementSource
 from localdive.agent import route as router
 from localdive.agent.commands import Command, parse
 from localdive.agent.decision import DecisionLoop
@@ -361,6 +361,50 @@ def locate(target: str) -> dict[str, Any]:
         "box": spot.box,
         "note": spot.name,
         "how": spot.how,
+    }
+
+
+def _control(element: Element) -> dict[str, Any]:
+    # No value: a text field can hold what the person typed.
+    state: dict[str, bool] = {
+        "enabled": element.enabled,
+        "focused": element.focused,
+        "visible": element.visible,
+    }
+    for name in ("checked", "selected", "expanded"):
+        flag = getattr(element, name)
+        if flag is not None:
+            state[name] = flag
+    return {
+        "id": element.id,
+        "role": element.role,
+        "name": element.name,
+        "state": state,
+        "box": list(element.box),
+    }
+
+
+def controls() -> dict[str, Any]:
+    """List the controls of the front window from the accessibility tree, without values."""
+    try:
+        snapshot = _get_runtime().get_elements().snapshot()
+    except Exception as exc:
+        # An empty list with a note tells the client to fall back to a screenshot.
+        return {
+            "ok": True,
+            "app": "",
+            "window": "",
+            "source": "none",
+            "note": f"The accessibility tree could not be read: {exc}",
+            "controls": [],
+        }
+    return {
+        "ok": True,
+        "app": snapshot.app,
+        "window": snapshot.window,
+        "source": snapshot.source,
+        "note": snapshot.note,
+        "controls": [_control(element) for element in snapshot.elements],
     }
 
 

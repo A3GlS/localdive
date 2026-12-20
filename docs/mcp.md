@@ -35,6 +35,7 @@ localdive doctor
 | Tool | Arguments | Result |
 |---|---|---|
 | `screenshot` | `monitor=None` (1 or higher when set), `max_side=1280` | PNG from the specified monitor, the configured monitor, or the monitor under the pointer, in that order. Also returns width, height and monitor. |
+| `controls` | None | `app`, `window`, `source` and `note` of the front window, and `controls`: each control's `id`, `role`, `name`, `state` and `box`, without field values. An empty list with a `note` means the window shows no controls to other programs, so use `screenshot` |
 | `locate` | `target` | Coordinates, found state, optional box and note |
 | `click` | `target=None`, `x=None`, `y=None`, `button="left"`, `double=False` | Click by description or global coordinates |
 | `type_text` | `text`, `target=None`, `enter=False` | Type into focus or a target |

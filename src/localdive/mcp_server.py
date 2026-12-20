@@ -309,6 +309,13 @@ def create_server(
         return content
 
     @server.tool(annotations=_LOOK)
+    async def controls() -> dict[str, Any]:
+        """List the controls of the front window: id, role, name, state and box. Field values
+        are left out. An empty list means the window shows no controls, so use screenshot.
+        """
+        return _checked(await asyncio.to_thread(api.controls))
+
+    @server.tool(annotations=_LOOK)
     async def locate(ctx: Context, target: Target) -> dict[str, Any]:
         """Find one control on the screen and return its position. Does not click."""
         return await use_desktop(ctx, lambda: api.locate(target))
