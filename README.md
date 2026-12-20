@@ -55,7 +55,34 @@ https://github.com/user-attachments/assets/b92372a7-d7c9-4b97-8861-c4478f78353d
 Start it once and speak. It stays ready in the background and keeps listening while it thinks, replies and works. Connect Claude, Cursor, Codex, Hermes Agent or another MCP client, and that agent gets local screen, input and voice tools.
 
 <a id="contributors"></a>
-<p align="center"><a href="https://github.com/EschatiaLabs/localdive/graphs/contributors"><img src="https://contrib.rocks/image?repo=EschatiaLabs/localdive&columns=7" alt="Avatars of the people who contributed to localdive"></a></p>
+<p align="center">
+  <a href="https://github.com/mertkayacs"><img src="https://github.com/mertkayacs.png?size=64" width="48" height="48" alt="mertkayacs"></a>
+  <a href="https://github.com/Tretboot"><img src="https://github.com/Tretboot.png?size=64" width="48" height="48" alt="Tretboot"></a>
+  <a href="https://github.com/luckey8031"><img src="https://github.com/luckey8031.png?size=64" width="48" height="48" alt="luckey8031"></a>
+  <a href="https://github.com/suirindo"><img src="https://github.com/suirindo.png?size=64" width="48" height="48" alt="suirindo"></a>
+  <a href="https://github.com/kanalia7355"><img src="https://github.com/kanalia7355.png?size=64" width="48" height="48" alt="kanalia7355"></a>
+  <a href="https://github.com/inanitynoupcase"><img src="https://github.com/inanitynoupcase.png?size=64" width="48" height="48" alt="inanitynoupcase"></a>
+  <a href="https://github.com/Pybsama"><img src="https://github.com/Pybsama.png?size=64" width="48" height="48" alt="Pybsama"></a>
+  <a href="https://github.com/zt90nqm"><img src="https://github.com/zt90nqm.png?size=64" width="48" height="48" alt="zt90nqm"></a>
+  <a href="https://github.com/dyagdi"><img src="https://github.com/dyagdi.png?size=64" width="48" height="48" alt="dyagdi"></a>
+  <a href="https://github.com/loaff123"><img src="https://github.com/loaff123.png?size=64" width="48" height="48" alt="loaff123"></a>
+  <a href="https://github.com/A3GlS"><img src="https://github.com/A3GlS.png?size=64" width="48" height="48" alt="A3GlS"></a>
+  <a href="https://github.com/askadityapandey"><img src="https://github.com/askadityapandey.png?size=64" width="48" height="48" alt="askadityapandey"></a>
+  <a href="https://github.com/ap0calypse9"><img src="https://github.com/ap0calypse9.png?size=64" width="48" height="48" alt="ap0calypse9"></a>
+  <a href="https://github.com/RishiGoswami-code"><img src="https://github.com/RishiGoswami-code.png?size=64" width="48" height="48" alt="RishiGoswami-code"></a>
+  <a href="https://github.com/Song-d-s"><img src="https://github.com/Song-d-s.png?size=64" width="48" height="48" alt="Song-d-s"></a>
+  <a href="https://github.com/bferanmi806-sketch"><img src="https://github.com/bferanmi806-sketch.png?size=64" width="48" height="48" alt="bferanmi806-sketch"></a>
+  <a href="https://github.com/jay23606"><img src="https://github.com/jay23606.png?size=64" width="48" height="48" alt="jay23606"></a>
+  <a href="https://github.com/khushiYadav-01"><img src="https://github.com/khushiYadav-01.png?size=64" width="48" height="48" alt="khushiYadav-01"></a>
+  <a href="https://github.com/pranaykhodade1922-dot"><img src="https://github.com/pranaykhodade1922-dot.png?size=64" width="48" height="48" alt="pranaykhodade1922-dot"></a>
+  <a href="https://github.com/rajvveer"><img src="https://github.com/rajvveer.png?size=64" width="48" height="48" alt="rajvveer"></a>
+  <a href="https://github.com/tolgacodes-dev"><img src="https://github.com/tolgacodes-dev.png?size=64" width="48" height="48" alt="tolgacodes-dev"></a>
+  <a href="https://github.com/Erfouni"><img src="https://github.com/Erfouni.png?size=64" width="48" height="48" alt="Erfouni"></a>
+  <a href="https://github.com/varun29-git"><img src="https://github.com/varun29-git.png?size=64" width="48" height="48" alt="varun29-git"></a>
+  <a href="https://github.com/MikhailSagalaev"><img src="https://github.com/MikhailSagalaev.png?size=64" width="48" height="48" alt="MikhailSagalaev"></a>
+  <a href="https://github.com/princsh"><img src="https://github.com/princsh.png?size=64" width="48" height="48" alt="princsh"></a>
+  <a href="https://github.com/yyh9527J"><img src="https://github.com/yyh9527J.png?size=64" width="48" height="48" alt="yyh9527J"></a>
+</p>
 
 <p align="center"><sub>
   <a href="README.md"><strong>English</strong></a>&nbsp;·&nbsp;
@@ -470,6 +497,12 @@ The open source Clicky repository is a macOS companion and tutor whose documente
 ### Does Linux work on Wayland?
 
 X11 is fully supported. On Wayland, use an X11 session or XWayland and check `localdive doctor`. Native portal and ydotool backends are on the [roadmap](ROADMAP.md).
+
+## Listed on
+
+<p align="center">
+  <a href="https://www.tensorblock.co/mcp/servers/github-eschatialabs-localdive-bbfd2cfd"><img src="https://mcp-index.tensorblock.co/v1/servers/github-eschatialabs-localdive-bbfd2cfd/badge.svg" alt="Indexed on TensorBlock MCP Index" height="32"></a>
+</p>
 
 ## Star history
 
