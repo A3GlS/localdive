@@ -286,6 +286,15 @@ def test_open_target_per_os(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> 
     ]
 
 
+def test_open_target_macos_unknown_app_raises() -> None:
+    def fake_launcher(command: list[str]) -> int | None:
+        # `open -a` exits 1 when macOS cannot find the app.
+        return 1 if command[-1] == "Unknown App" else None
+
+    with pytest.raises(FileNotFoundError):
+        open_target("Unknown App", platform="darwin", launcher=fake_launcher)
+
+
 def test_open_target_windows(monkeypatch: pytest.MonkeyPatch) -> None:
     opened: list[str] = []
     monkeypatch.setattr(os, "startfile", opened.append, raising=False)

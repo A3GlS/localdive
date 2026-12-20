@@ -66,7 +66,18 @@ _WIN_ALIASES: dict[str, tuple[str, ...]] = {
 }
 
 
-def _launch(command: list[str]) -> None:
+def _launch(command: list[str]) -> int | None:
+    if command[:2] == ["open", "-a"]:
+        # `open -a` exits non-zero at once when the app is missing, so wait for it.
+        completed = subprocess.run(
+            command,
+            stdin=subprocess.DEVNULL,
+            stdout=subprocess.DEVNULL,
+            stderr=subprocess.DEVNULL,
+            start_new_session=True,
+            check=False,
+        )
+        return completed.returncode
     subprocess.Popen(
         command,
         stdin=subprocess.DEVNULL,
@@ -74,6 +85,7 @@ def _launch(command: list[str]) -> None:
         stderr=subprocess.DEVNULL,
         start_new_session=True,
     )
+    return None
 
 
 def _normalize(text: str) -> str:
@@ -311,7 +323,7 @@ def open_target(
     what: str,
     *,
     platform: str | None = None,
-    launcher: Callable[[list[str]], None] = _launch,
+    launcher: Callable[[list[str]], int | None] = _launch,
     startfile: Callable[[str], None] | None = None,
     start_menu_dirs: Iterable[Path] | None = None,
     app_paths_lookup: Callable[[str], str | None] = _lookup_app_path_registry,
@@ -352,7 +364,9 @@ def open_target(
         if is_url or is_path:
             launcher(["open", str(path) if is_path else what])
         else:
-            launcher(["open", "-a", what])
+            # A launcher that returns a non-zero exit code means macOS could not find the app.
+            if launcher(["open", "-a", what]):
+                raise FileNotFoundError(f"Cannot find an app, URL or path named {what}")
         return
     if is_url or is_path:
         launcher(["xdg-open", str(path) if is_path else what])
