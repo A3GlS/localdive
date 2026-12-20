@@ -16,7 +16,11 @@ OWN_TITLE = "localdive"
 
 @dataclass(frozen=True)
 class Window:
-    """One visible window. box is x, y, width, height in the units the mouse uses."""
+    """One visible window. box is x, y, width, height in the units the mouse uses.
+
+    elevated is True when its app runs as administrator and localdive does not, so Windows
+    drops the input localdive sends it.
+    """
 
     id: int
     title: str = ""
@@ -26,6 +30,7 @@ class Window:
     focused: bool = False
     own: bool = False
     launcher: bool = False
+    elevated: bool = False
 
 
 class WindowSource(Protocol):

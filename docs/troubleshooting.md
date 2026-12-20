@@ -88,7 +88,7 @@ Without the permission for screen recording, macOS still gives localdive a pictu
 
 ## Windows input fails for one app
 
-Check whether that app runs as administrator. A standard localdive process cannot control an elevated target. Use an elevated PowerShell window for localdive only when the target requires it.
+Check whether that app runs as administrator. A standard localdive process cannot control an elevated target. When a click in such an app changes nothing, localdive says that the app runs with administrator rights. Use an elevated PowerShell window for localdive only when the target requires it.
 
 ## Linux display problems
 

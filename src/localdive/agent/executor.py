@@ -1029,6 +1029,16 @@ def _unproven(error: str, reason: str = "", fix: str = "") -> CommandFailed:
 def _no_effect(verb: str, spot: Spot, scene: Scene) -> CommandFailed:
     by_eye = spot.how == "eyes"
     where = f" at {spot.place[0]},{spot.place[1]}" if by_eye else ""
+    if scene.window is not None and scene.window.elevated:
+        app = scene.window.app or title(scene.window)
+        return _unproven(
+            f"I {verb.lower()}ed {spot.name}{where} in {title(scene.window)}, "
+            "but nothing changed on the screen.",
+            f"{app} runs with administrator rights and localdive does not, "
+            "so Windows ignores the input localdive sends it.",
+            "Start localdive from a PowerShell window opened with Run as administrator, "
+            f"or run {app} without administrator rights.",
+        )
     return _unproven(
         f"I {verb.lower()}ed {spot.name}{where} in {title(scene.window)}, "
         "but nothing changed on the screen.",

@@ -448,6 +448,46 @@ def test_no_effect_by_eye_tells_the_place(bench: Any) -> None:
     assert desk.desktop.presses("Refresh") == 1
 
 
+def test_no_effect_in_an_elevated_app_names_the_administrator_rights(bench: Any) -> None:
+    app = practice("settings")
+    app.elevated = True
+    desk = bench(app)
+
+    result = desk.say("Click Back")
+
+    assert (result.ok, result.code) == (False, "unverified")
+    assert result.summary == "I clicked Back in Practice App, but nothing changed on the screen."
+    assert result.reason == (
+        "Practice runs with administrator rights and localdive does not, "
+        "so Windows ignores the input localdive sends it."
+    )
+    assert "Run as administrator" in result.fix
+    assert "run Practice without administrator rights" in result.fix
+    assert app.done == []
+
+
+def test_no_effect_by_eye_in_an_elevated_app_also_names_the_rights(bench: Any) -> None:
+    app = practice("settings")
+    app.elevated = True
+    desk = bench(app, tree=False)
+
+    result = desk.say("Click Back")
+
+    assert result.code == "unverified"
+    assert "I clicked Back at" in result.summary
+    assert "administrator rights" in result.reason
+    assert "Run as administrator" in result.fix
+
+
+def test_no_effect_in_a_standard_app_keeps_todays_text(bench: Any) -> None:
+    desk = bench(practice("settings"))
+
+    result = desk.say("Click Refresh")
+
+    assert result.reason == "The control may do nothing right now, or it works without showing it."
+    assert "administrator" not in result.fix
+
+
 def test_a_greyed_out_button_is_not_pressed(bench: Any) -> None:
     desk = bench(practice("settings"))
 

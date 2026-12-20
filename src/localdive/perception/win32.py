@@ -31,6 +31,9 @@ _user32 = ctypes.WinDLL("user32", use_last_error=True)
 _kernel32 = ctypes.WinDLL("kernel32", use_last_error=True)
 _dwmapi = ctypes.WinDLL("dwmapi")
 _version = ctypes.WinDLL("version")
+_advapi32 = ctypes.WinDLL("advapi32", use_last_error=True)
+_shell32 = ctypes.WinDLL("shell32")
+_QUERY_LIMITED, _TOKEN_QUERY, _TOKEN_ELEVATION = 0x1000, 0x0008, 20
 
 _EnumProc = ctypes.WINFUNCTYPE(BOOL, HWND, LPARAM)
 _SHELL_CLASSES = {"Progman", "WorkerW", "Shell_TrayWnd", "Shell_SecondaryTrayWnd"}
@@ -97,6 +100,9 @@ for _library, _name, _result, *_arguments in (
     (_kernel32, "CreateToolhelp32Snapshot", HANDLE, DWORD, DWORD),
     (_kernel32, "Process32FirstW", BOOL, HANDLE, POINTER(_Process)),
     (_kernel32, "Process32NextW", BOOL, HANDLE, POINTER(_Process)),
+    (_advapi32, "OpenProcessToken", BOOL, HANDLE, DWORD, POINTER(HANDLE)),
+    (_advapi32, "GetTokenInformation", BOOL, HANDLE, INT, c_void_p, DWORD, POINTER(DWORD)),
+    (_shell32, "IsUserAnAdmin", BOOL),
     (_version, "GetFileVersionInfoW", BOOL, LPCWSTR, DWORD, DWORD, c_void_p),
     (_version, "GetFileVersionInfoSizeW", DWORD, LPCWSTR, POINTER(DWORD)),
     (_version, "VerQueryValueW", BOOL, c_void_p, LPCWSTR, POINTER(c_void_p), POINTER(UINT)),
@@ -137,6 +143,7 @@ class Win32Windows(DesktopWindows):
                 pid=pid,
                 box=box,
                 focused=handle == front,
+                elevated=not _self_elevated() and _runs_elevated(pid),
             )
             found.append((window, bool(style & _EX_TOPMOST)))
         return found
@@ -261,6 +268,31 @@ def _image(pid: int) -> str:
     _kernel32.QueryFullProcessImageNameW(process, 0, buffer, byref(size))
     _kernel32.CloseHandle(process)
     return buffer.value
+
+
+def _runs_elevated(pid: int) -> bool:
+    """Whether a process runs as administrator. A standard process may ask this of any process."""
+    process = _kernel32.OpenProcess(_QUERY_LIMITED, False, pid)
+    if not process:
+        return False
+    token = HANDLE()
+    try:
+        if not _advapi32.OpenProcessToken(process, _TOKEN_QUERY, byref(token)):
+            return False
+        elevated, size = DWORD(), DWORD()
+        read = _advapi32.GetTokenInformation(
+            token, _TOKEN_ELEVATION, byref(elevated), sizeof(elevated), byref(size)
+        )
+        return bool(read and elevated.value)
+    finally:
+        if token:
+            _kernel32.CloseHandle(token)
+        _kernel32.CloseHandle(process)
+
+
+@cache
+def _self_elevated() -> bool:
+    return bool(_shell32.IsUserAnAdmin())
 
 
 @cache

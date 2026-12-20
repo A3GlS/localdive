@@ -2,6 +2,8 @@ from __future__ import annotations
 
 import os
 import subprocess
+import sys
+from dataclasses import replace
 from types import SimpleNamespace
 
 import pytest
@@ -54,6 +56,21 @@ def test_target_is_the_front_window_behind_the_terminal_and_localdive() -> None:
     assert [found.own for found in desk.windows()] == [True, False, False, False]
     assert [found.launcher for found in desk.windows()] == [False, True, False, False]
     assert desk.target().id == 3
+
+
+def test_target_keeps_whether_its_app_runs_as_administrator() -> None:
+    elevated = replace(window(1, 100, focused=True), elevated=True)
+    desk = Desk(elevated, window(2, 200))
+    assert desk.target() == elevated
+    assert [found.elevated for found in desk.windows()] == [True, False]
+
+
+@pytest.mark.skipif(sys.platform != "win32", reason="reads processes with the Win32 API")
+def test_own_process_does_not_run_elevated_unless_localdive_does() -> None:
+    from localdive.perception import win32
+
+    assert win32._runs_elevated(os.getpid()) == win32._self_elevated()
+    assert not win32._runs_elevated(0)
 
 
 def test_window_that_stays_on_top_is_the_last_choice() -> None:

@@ -48,6 +48,7 @@ class Pane:
     focused: Control | None = None
     own: bool = False
     launcher: bool = False
+    elevated: bool = False  # Runs as administrator: input from localdive has no effect.
     typed: str = ""
     keys: list[tuple[str, ...]] = field(default_factory=list)
     on_key: Callable[[tuple[str, ...]], None] | None = None
@@ -118,7 +119,17 @@ class Desktop:
 
     def windows(self) -> list[Window]:
         return [
-            Window(p.id, p.title, p.app, p.pid or p.id, p.box, p is self.active, p.own, p.launcher)
+            Window(
+                p.id,
+                p.title,
+                p.app,
+                p.pid or p.id,
+                p.box,
+                p is self.active,
+                p.own,
+                p.launcher,
+                p.elevated,
+            )
             for p in self.panes
         ]
 
@@ -252,7 +263,7 @@ class Desktop:
         kind = "double" if double else button
         self.events.append((kind, control.name if control else pane.title if pane else None))
         in_menu, self.menu = pane is self.menu, None
-        if pane is None:
+        if pane is None or pane.elevated:
             return
         if not in_menu:
             self.raise_(pane)
@@ -288,7 +299,7 @@ class Desktop:
     def type_text(self, text: str) -> None:
         self.events.append(("type", text))
         pane = self.active
-        if pane is None:
+        if pane is None or pane.elevated:
             return
         if pane.focused is not None:
             pane.focused.value = (pane.focused.value or "") + text
@@ -298,7 +309,7 @@ class Desktop:
     def press_keys(self, keys: list[str]) -> None:
         self.events.append(("keys", *keys))
         pane = self.active
-        if pane is None:
+        if pane is None or pane.elevated:
             return
         pane.keys.append(tuple(keys))
         if keys == ["mod", "a"] and pane.focused is not None:
