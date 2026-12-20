@@ -325,7 +325,8 @@ class Executor:
             return None
         text = f'{question} Reply with JSON: {{"answer": "yes"}}, "no" or "unclear".'
         message = vision_message(text, picture, image_first=True)
-        reply = self.stop.during(lambda: brain.step([message], [], schema=_YES_NO, max_tokens=24))
+        # Reasoning models spend their budget thinking; 24 tokens leaves the JSON answer empty.
+        reply = self.stop.during(lambda: brain.step([message], [], schema=_YES_NO, max_tokens=512))
         with suppress(ValueError, AttributeError):
             return {"yes": True, "no": False}.get(json.loads(reply.content or "{}").get("answer"))
         return None
