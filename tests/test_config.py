@@ -92,6 +92,23 @@ def test_saving_keeps_only_what_differs_from_the_profile(tmp_path: Path) -> None
     assert load_config(path) == config
 
 
+def test_saving_never_stores_a_literal_api_key(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    config = profile_config("tiny")
+    config["brain"]["api_key"] = "sk-super-secret"
+    config["brain"]["api_key_env"] = "TEST_KEY_VAR"
+
+    path = save_config(config, tmp_path / "config.toml")
+
+    with path.open("rb") as handle:
+        stored = tomllib.load(handle)
+    assert "api_key" not in stored.get("brain", {})
+    assert stored["brain"]["api_key_env"] == "TEST_KEY_VAR"
+    assert "sk-super-secret" not in path.read_text(encoding="utf-8")
+    assert "api_key_env" in capsys.readouterr().err
+
+
 def test_roles_with_the_same_model_share_the_context() -> None:
     config = profile_config("balanced")
     assert resolve_model(config, "brain")["context"] == 8192

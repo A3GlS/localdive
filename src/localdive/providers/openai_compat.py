@@ -373,11 +373,18 @@ class OpenAICompatBrain:
         detail = self._scrub(error_text(response))
         lowered = detail.lower()
         status = response.status_code
-        if status in (401, 403):
+        if status == 401:
             return ProviderError(
-                f"The model server at {self.base_url} wants an API key.",
+                f"The model server at {self.base_url} rejected the API key.",
                 "error",
-                f"Set api_key_env or api_key for the {self.role} in the configuration.",
+                f"Check api_key_env or api_key for the {self.role} in the configuration.",
+            )
+        if status == 403:
+            return ProviderError(
+                f"The model server at {self.base_url} refused the request for the {self.role}.",
+                "error",
+                "The API key may be valid, but the server does not allow it; check the server's "
+                "access list or the key's permissions.",
             )
         if "model" in lowered and (status == 404 or "not found" in lowered):
             served = ", ".join(self._served()) or "no model"

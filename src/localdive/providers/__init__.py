@@ -21,6 +21,7 @@ RUNTIME_URLS = {
     "mlx-vlm": "http://127.0.0.1:8080/v1",
     "vllm": "http://127.0.0.1:8000/v1",
 }
+_LOOPBACK = {"127.0.0.1", "localhost", "::1"}
 
 
 def _resolve_api_key(settings: dict[str, Any], role: str) -> tuple[str | None, list[str]]:
@@ -48,6 +49,14 @@ def _resolve_api_key(settings: dict[str, Any], role: str) -> tuple[str | None, l
     return (literal_key or env_key), secrets
 
 
+def _wants_api_key(settings: dict[str, Any]) -> bool:
+    """Whether a request to this server would carry an API key."""
+    literal = settings.get("api_key")
+    if isinstance(literal, str) and literal.strip():
+        return True
+    return bool(str(settings.get("api_key_env") or "").strip())
+
+
 def make_brain(
     settings: dict[str, Any],
     *,
@@ -70,6 +79,14 @@ def make_brain(
             f"Set base_url, or choose one of: {', '.join(RUNTIME_URLS)}.",
         )
     if "://" not in base_url:
+        host = base_url.split("/", 1)[0].split("@")[-1].split(":")[0].strip().lower()
+        if host not in _LOOPBACK and _wants_api_key(settings):
+            raise ProviderError(
+                f"The address {base_url} has no scheme and is not a local loopback host.",
+                "invalid",
+                "Write it with a scheme, e.g. https://host:port/v1, "
+                "so the API key is not sent in the clear.",
+            )
         base_url = f"http://{base_url}"
     options: dict[str, Any] = {
         "role": role,

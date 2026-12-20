@@ -403,7 +403,9 @@ class Executor:
     ) -> StepResult:
         """Click a control once and say what came of it."""
         verb = "Double-click" if double else "Right-click" if button == "right" else "Click"
-        if button == "left":
+        if double and (spot.role in ENTRIES or _FILE.search(spot.name)):
+            self._permit("open", scene, f'Open "{spot.name}"', spot)
+        else:
             self._permit("press", scene, f'{verb} "{spot.name}" in {title(scene.window)}', spot)
         point = self._show(spot, verb)
         if self.policy.dry_run:
@@ -913,6 +915,12 @@ class Executor:
             return StepResult(True, f"Would search for {_quoted(text)}.")
         if spot is None:
             return self._go(scene, WEB_SEARCH.format(quote_plus(text)))
+        self._permit(
+            "type", scene, f"Search for {_quoted(text)} in {title(scene.window)}", spot, text=text
+        )
+        self._permit(
+            "keys", scene, f"Send the search in {title(scene.window)}", spot, keys=("enter",)
+        )
         point = self._show(spot, "Search here")
         self._hit(scene, spot)
         self._fill(spot, text)

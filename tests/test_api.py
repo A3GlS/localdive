@@ -185,7 +185,15 @@ def test_a_direct_action_without_an_effect_is_no_success(
 ) -> None:
     desk = desktop_runtime(tmp_path, monkeypatch)
 
-    nothing = api.click(x=300, y=300)
+    gated = api.click(x=300, y=300)
+    assert (gated["ok"], gated["code"]) == (False, "needs_user")
+    assert (
+        gated["reason"]
+        == 'Click "300,300" in Letter? This clicks a place localdive could not identify.'
+    )
+
+    with api._with_task_confirmer(lambda prompt: True):
+        nothing = api.click(x=300, y=300)
     missing = api.click(target="Export")
     still = api.scroll("down")
 

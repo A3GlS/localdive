@@ -20,6 +20,7 @@ _PAY = "This can cost money."
 _INSTALL = "This installs or removes software."
 _QUIT = "This can close programs with unsaved work."
 _UNSAVED = "This can close work that is not saved."
+_UNIDENTIFIED = "This clicks a place localdive could not identify."
 
 # What a button says that does it. Latin words stand without accents and match as whole words.
 # English, German, Spanish, French, Italian, Portuguese, Turkish, Swahili, then other scripts.
@@ -131,6 +132,8 @@ _CHOICES = {
     "checkbox", "radio", "switch", "tab", "textbox", "combobox", "slider", "listitem", "treeitem"
 }  # fmt: skip
 _LINK_WORDS = 4  # a longer link is a headline, "How to delete your account"
+#: A coordinate pair like "200,150" is where a click was aimed at, not a control localdive found.
+_COORD = re.compile(r"-?\d+(?:[.,]\d+)?, ?-?\d+(?:[.,]\d+)?$")
 
 _SECRET = re.compile(
     r"(?<!\w)(?:pass ?(?:word|code|phrase)|pin(?: code)?|cvv|cvc|card number|security code"
@@ -241,6 +244,11 @@ _CLOSING = (
     {"cmd", "shift", "w"}, {"mod", "shift", "w"}, {"ctrl", "shift", "w"}, {"win", "shift", "w"},
 )  # fmt: skip
 _ENTER = {"enter", "return"}
+_LAUNCHERS = (  # fmt: skip
+    ({"win", "r"}, "This opens the run dialog, where typed text can start a program."),
+    ({"cmd", "r"}, "This opens the run dialog, where typed text can start a program."),
+    ({"win", "x"}, "This opens a system menu with administrative options."),
+)
 
 
 def _collapse_key(part: str) -> str:
@@ -300,6 +308,8 @@ def press_risk(name: str, role: str = "", *, closes_window: bool = False) -> str
     if closes_window:
         return _UNSAVED
     plain = " ".join(fold(name).split())
+    if _COORD.match(plain):
+        return _UNIDENTIFIED
     if role in _CHOICES or (role == "link" and len(plain.split()) > _LINK_WORDS):
         return ""
     return next((reason for reason, verbs in _RISKS if verbs.search(plain)), "")
@@ -388,12 +398,21 @@ class SafetyPolicy:
         window: Window | None,
         closes_window: bool = False,
     ) -> str:
+        for known, reason in _LAUNCHERS:
+            if keys == known:
+                return reason
         if keys in _CLOSING:
             return _UNSAVED
         if _in(_TERMINALS, window):
             return "Keys in a terminal can run a command."
         if keys & _ENTER and _in(_MESSENGERS, window) and "search" not in fold(name):
             return _SEND
+        if (
+            keys & _ENTER
+            and role in {"listitem", "treeitem"}
+            and (_PROGRAM.search(name) or _LOCAL_EXEC.search(name))
+        ):
+            return "This runs the selected file."
         if keys <= _ENTER | {"space"}:
             return press_risk(name, role, closes_window=closes_window)
         if "delete" in keys and role in {"listitem", "treeitem"}:
@@ -445,6 +464,9 @@ class SafetyPolicy:
     ) -> PolicyDecision:
         """Judge a tool call of a model that names what it wants to use."""
         target = str(arguments.get("target") or arguments.get("what") or "")
+        x, y = arguments.get("x"), arguments.get("y")
+        if not target and action == "click" and x is not None and y is not None:
+            target = f"{x},{y}"
         deed: dict[str, Deed] = {
             "click": "press", "type_text": "type", "press_keys": "keys", "open": "open"
         }  # fmt: skip
