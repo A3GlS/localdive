@@ -42,12 +42,89 @@ The npm launcher runs the pinned GitHub release wheel with the `all` extra.
 
 The `all` extra includes the PySide6 overlay, sherpa-onnx voice support, sounddevice and the platform frameworks. The base package includes the CLI, MCP server, local runtime clients, screen capture, actions and agent loop.
 
+## Update
+
+Check the installed version with:
+
+```sh
+localdive --version
+```
+
+### Any OS with npm
+
+```sh
+npm update -g localdive
+```
+
+Or for a one-off run of the latest:
+
+```sh
+npx localdive@latest
+```
+
+### macOS and Linux with Homebrew
+
+```sh
+brew update
+brew upgrade localdive
+```
+
+### Windows with Scoop
+
+```powershell
+scoop update localdive
+```
+
+### Any OS with uv
+
+```sh
+uv tool upgrade localdive
+```
+
+### Any OS with pipx
+
+When localdive was installed from a git URL, `pipx upgrade` does not check for a newer commit. Reinstall with the same command, or install by package name if you want index upgrades later:
+
+```sh
+pipx install --force "localdive[all] @ git+https://github.com/EschatiaLabs/localdive"
+```
+
+If you installed from PyPI instead:
+
+```sh
+pipx upgrade localdive
+```
+
 ## Uninstall
 
-If you installed localdive with uv, remove the tool with:
+### Any OS with npm
+
+```sh
+npm uninstall -g localdive
+```
+
+### macOS and Linux with Homebrew
+
+```sh
+brew uninstall localdive
+```
+
+### Windows with Scoop
+
+```powershell
+scoop uninstall localdive
+```
+
+### Any OS with uv
 
 ```sh
 uv tool uninstall localdive
+```
+
+### Any OS with pipx
+
+```sh
+pipx uninstall localdive
 ```
 
 Uninstalling the tool may leave your local files behind. If you want to remove them too, check the user config directory for `config.toml`, the user data directory for `actions.jsonl` (the default action log), and the platformdirs cache under `localdive/models` for downloaded voice models. Run `localdive config path` **before uninstalling** to find the exact config location on your system. See [Local files](architecture.md#local-files) for what each directory contains. Delete only the files you no longer need.
