@@ -470,6 +470,8 @@ X11 es totalmente compatible. En Wayland, usa una sesión X11 o XWayland y ejecu
 
 <p align="center">
   <a href="https://www.tensorblock.co/mcp/servers/github-eschatialabs-localdive-bbfd2cfd"><img src="https://mcp-index.tensorblock.co/v1/servers/github-eschatialabs-localdive-bbfd2cfd/badge.svg" alt="Indexed on TensorBlock MCP Index" height="32"></a>
+  <a href="https://origintech.live/products/localdive"><img src="https://origintech.live/badge.svg" alt="Featured on Origin Tech" height="32"></a>
+  <a href="https://hol.org/registry/plugins/EschatiaLabs%2Flocaldive"><img src="https://img.shields.io/endpoint?url=https%3A%2F%2Fhol.org%2Fapi%2Fregistry%2Fbadges%2Fplugin%3Fslug%3DEschatiaLabs%252Flocaldive%26metric%3Dlisted&style=flat-square" alt="Listed on HOL Registry" height="32"></a>
 </p>
 
 ## Historial de estrellas
